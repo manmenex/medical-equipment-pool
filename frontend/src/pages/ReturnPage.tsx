@@ -12,7 +12,7 @@ import { useWardRefs } from "@/components/entry/useWardRefs";
 import { WardSection } from "@/components/entry/WardSection";
 import { OfflineStaleGate } from "@/components/OfflineStaleGate";
 import { UNDO_WINDOW_SECONDS, UndoToast, type UndoTarget } from "@/components/entry/UndoToast";
-import { SourceBadge } from "@/components/SourceBadge";
+import { DeviceRow } from "@/components/entry/DeviceRow";
 import { useDirtyForm } from "@/hooks/useDirtyForm";
 import { useOfflineMode } from "@/hooks/useOfflineMode";
 import { effectiveCachedEquipment, enqueueOfflineReceipt, listReceiptCandidates, LocalOpError } from "@/offline/localOps";
@@ -35,6 +35,7 @@ interface PoolItem {
   equipmentId: string;
   bcm: string;
   name: string;
+  source?: EquipmentSource;
 }
 
 export interface ReceiptItem {
@@ -162,7 +163,7 @@ export function ReturnPage() {
         if (!offline && fresh === "available_at_pool") {
           setNotice(null);
           setPoolItems((prev) =>
-            prev.some((p) => p.equipmentId === eq.id) ? prev : [...prev, { equipmentId: eq.id, bcm: label, name: eq.equipment_name }],
+            prev.some((p) => p.equipmentId === eq.id) ? prev : [...prev, { equipmentId: eq.id, bcm: label, name: eq.equipment_name, source: eq.equipment_source }],
           );
           return `${label} ยังไม่ได้ถูกจ่ายออก ต้องเลือกสลับไปเบิก`;
         }
@@ -408,19 +409,25 @@ export function ReturnPage() {
             <ul className="mt-2 flex flex-col gap-1.5">
               {poolItems.map((p) => (
                 <li key={`pool-${p.equipmentId}`} className="flex flex-col gap-1">
-                  <div className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-amber-500/60 bg-amber-500/10 px-3 py-2">
-                    <strong className="text-sm">{p.bcm}</strong>
-                    <span className="min-w-0 flex-1 truncate text-xs text-[var(--text-muted)]">{p.name}</span>
-                    <span className="whitespace-nowrap text-xs font-medium text-amber-400">⚠ อยู่ในคลัง</span>
-                    <button
-                      type="button"
-                      aria-label={`ยกเลิก ${p.bcm}`}
-                      onClick={() => setPoolItems((prev) => prev.filter((x) => x.equipmentId !== p.equipmentId))}
-                      className="min-h-11 min-w-11 rounded-md border border-[var(--border)] px-2 text-xs"
-                    >
-                      ยกเลิก
-                    </button>
-                  </div>
+                  <DeviceRow
+                    bcm={p.bcm}
+                    name={p.name}
+                    source={p.source}
+                    warn
+                    summary={
+                      <>
+                        <span className="whitespace-nowrap text-xs font-medium text-amber-400">⚠ อยู่ในคลัง</span>
+                        <button
+                          type="button"
+                          aria-label={`ยกเลิก ${p.bcm}`}
+                          onClick={() => setPoolItems((prev) => prev.filter((x) => x.equipmentId !== p.equipmentId))}
+                          className="min-h-11 min-w-11 rounded-md border border-[var(--border)] px-2 text-xs"
+                        >
+                          ยกเลิก
+                        </button>
+                      </>
+                    }
+                  />
                   <div role="alert" className="flex items-center gap-2 rounded-lg border border-amber-500/60 bg-amber-500/10 px-3 py-2 text-sm">
                     <span className="min-w-0 flex-1">เครื่องนี้อยู่ในคลัง — จ่ายแทน?</span>
                     <button
@@ -440,20 +447,20 @@ export function ReturnPage() {
                 return (
                   <li key={it.transactionId} className="flex flex-col gap-1">
                     {!open && (
-                      <button
-                        type="button"
-                        aria-label={`แก้ไข ${it.bcm}`}
+                      <DeviceRow
+                        bcm={it.bcm}
+                        name={it.name}
+                        source={it.source}
+                        ariaLabel={`แก้ไข ${it.bcm}`}
                         onClick={() => setEditing(it.transactionId)}
-                        className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-[var(--border)] px-3 py-2 text-left"
-                      >
-                        <strong className="text-sm">{it.bcm}</strong>
-                        <SourceBadge source={it.source} />
-                        <span className="min-w-0 flex-1 truncate text-xs text-[var(--text-muted)]">{it.name}</span>
-                        {partial && <span className="whitespace-nowrap text-xs text-amber-400">Cuff {totalCuffs(cuffs)}/{totalCuffs(it.issuedCuffs)}</span>}
-                        {it.outcome === "defective" && <span className="whitespace-nowrap text-xs font-medium text-status-repair">เสีย</span>}
-                        <CheckGlyphs checks={it.checks} />
-                        <span aria-hidden="true">›</span>
-                      </button>
+                        summary={
+                          <>
+                            {partial && <span className="whitespace-nowrap text-xs text-amber-400">Cuff {totalCuffs(cuffs)}/{totalCuffs(it.issuedCuffs)}</span>}
+                            {it.outcome === "defective" && <span className="whitespace-nowrap text-xs font-medium text-status-repair">เสีย</span>}
+                            <CheckGlyphs checks={it.checks} />
+                          </>
+                        }
+                      />
                     )}
                     {open && (
                       <ItemEditPanel

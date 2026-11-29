@@ -106,4 +106,15 @@ describe("SettingsPage hub", () => {
     expect(screen.getByRole("link", { name: /ตรวจสอบข้อมูลย้อนหลัง/ })).toBeInTheDocument();
     expect(fetchSyncConflicts).not.toHaveBeenCalled();
   });
+
+  it("shows the quick-presets editors to an administrator only", async () => {
+    mockUser = makeUser("administrator");
+    const { unmount } = renderPage();
+    expect(await screen.findByRole("heading", { name: "ตัวเลือกด่วน" })).toBeInTheDocument();
+    expect(await screen.findByLabelText("เหตุผลการแก้ไขรายการ")).toBeInTheDocument();
+    unmount();
+    mockUser = makeUser("equipment_pool_staff");
+    renderPage();
+    expect(screen.queryByRole("heading", { name: "ตัวเลือกด่วน" })).not.toBeInTheDocument();
+  });
 });

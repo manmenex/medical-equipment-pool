@@ -7581,8 +7581,8 @@ async def test_migration_0013_fresh_database_all_foreign_keys_are_restrict():
                 # + 3 added by migration 0039 (D28 corrections):
                 # borrow_transactions.closed_by_redispatch_transaction_id,
                 # .corrected_by_transaction_id -> borrow_transactions,
-                # .voided_by_user_id -> users (3). 93 + 3 = 96.
-                assert len(rows) == 96, f"expected exactly 96 foreign keys, found {len(rows)}: {rows}"
+                # .voided_by_user_id -> users (3). 93 + 3 = 96, + app_settings.updated_by = 97.
+                assert len(rows) == 97, f"expected exactly 97 foreign keys, found {len(rows)}: {rows}"
                 for conname, confdeltype in rows:
                     assert confdeltype == "r", f"{conname} has confdeltype={confdeltype!r}, expected 'r' (RESTRICT)"
         finally:
