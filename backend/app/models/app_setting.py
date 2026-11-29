@@ -2,11 +2,15 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import ForeignKey, String, Uuid
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.types import JSON
 
 from app.db.base import Base
 from app.models.mixins import UTCDateTime
-from app.models.user import JSONType
+
+# Defined locally: importing it from app.models.user creates an import cycle at app start.
+JSONType = JSONB().with_variant(JSON(), "sqlite")
 
 SETTING_WARD_QUICK_PICKS = "ward_quick_picks"
 SETTING_CORRECTION_REASONS = "correction_reasons"
