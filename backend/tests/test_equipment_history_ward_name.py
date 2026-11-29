@@ -71,6 +71,13 @@ async def _issued_wards(client, headers, eq_id):
     return [r["ward_name"] for r in rows if r["to_status"] == "issued_to_ward"]
 
 
+async def test_real_timestamps_without_spread_label_the_dispatch_row(client, seeded_users):
+    headers, eq = await _setup(client, "AST-HW-REAL")
+    ward = await _create_ward(client, headers, "W-HW-REAL", "Ward Real")
+    await _dispatch(client, headers, eq, ward)
+    assert await _issued_wards(client, headers, eq) == ["Ward Real"]
+
+
 async def test_return_then_dispatch_elsewhere_labels_each_row(client, seeded_users, db_session):
     headers, eq = await _setup(client, "AST-HW-1")
     wa = await _create_ward(client, headers, "W-HW-A", "Ward Alpha")
