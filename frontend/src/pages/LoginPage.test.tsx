@@ -117,3 +117,12 @@ describe("LoginPage waits for the logout wipe (PR25E S4)", () => {
     await waitFor(() => expect(login).toHaveBeenCalledTimes(1));
   });
 });
+
+describe("LoginPage identifier hint", () => {
+  it("shows a neutral placeholder that does not suggest an admin account", () => {
+    renderPage();
+    const field = screen.getByLabelText("รหัสพนักงาน / อีเมล");
+    expect(field).toHaveAttribute("placeholder", "กรอกรหัสพนักงานหรืออีเมล");
+    expect(field.getAttribute("placeholder")).not.toMatch(/admin/i);
+  });
+});

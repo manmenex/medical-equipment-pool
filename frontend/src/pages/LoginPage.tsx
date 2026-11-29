@@ -88,7 +88,7 @@ export function LoginPage() {
           value={identifier}
           onChange={(e) => setIdentifier(e.target.value)}
           className="mb-4 w-full rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 outline-none focus:border-status-borrowed"
-          placeholder="ADMIN001"
+          placeholder="กรอกรหัสพนักงานหรืออีเมล"
           required
         />
 
