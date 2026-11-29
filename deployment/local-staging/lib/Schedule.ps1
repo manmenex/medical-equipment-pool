@@ -108,6 +108,38 @@ function Get-MepBackupSchedule {
     return Get-ScheduledTask -TaskName $Script:BackupTaskName -ErrorAction SilentlyContinue
 }
 
+function Register-MepScheduledTaskChecked {
+    <#
+    .SYNOPSIS
+    Registers a scheduled task and only returns once Get-ScheduledTask proves
+    it exists. Register-ScheduledTask can emit a NON-terminating error (wrong
+    Windows password) and carry on, so callers used to print "registered" for
+    a task that was never created. -ErrorAction Stop plus the read-back make
+    failure terminal. The password is never logged or echoed.
+    #>
+    param(
+        [Parameter(Mandatory)] [string]$TaskName,
+        [Parameter(Mandatory)] $Action,
+        [Parameter(Mandatory)] $Trigger,
+        [Parameter(Mandatory)] $Settings,
+        [Parameter(Mandatory)] [string]$User,
+        [Parameter(Mandatory)] [string]$Password,
+        [string]$Description = ''
+    )
+    try {
+        Register-ScheduledTask -TaskName $TaskName `
+            -Action $Action -Trigger $Trigger -Settings $Settings `
+            -User $User -Password $Password -RunLevel Limited `
+            -Description $Description -Force -ErrorAction Stop | Out-Null
+    }
+    catch {
+        throw (New-MepFailure ("ลงทะเบียนไม่สำเร็จ: รหัสผ่าน Windows ไม่ถูกต้อง หรือสิทธิ์ไม่พอ (ถ้าล็อกอินด้วย PIN ให้ใช้รหัสผ่านจริงของบัญชี) / Registration failed: the Windows password is wrong or the account cannot register tasks (if you sign in with a PIN, use the real account password). Windows said: " + $_.Exception.Message))
+    }
+    if ($null -eq (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)) {
+        throw (New-MepFailure 'ลงทะเบียนไม่สำเร็จ: ตรวจไม่พบงานหลังลงทะเบียน / Registration failed: the task was not found after registering.')
+    }
+}
+
 function Register-MepBackupSchedule {
     <#
     .SYNOPSIS
@@ -173,11 +205,10 @@ function Register-MepBackupSchedule {
     $plain = $null
     try {
         $plain = [System.Net.NetworkCredential]::new('', $Password).Password
-        Register-ScheduledTask -TaskName $Script:BackupTaskName `
+        Register-MepScheduledTaskChecked -TaskName $Script:BackupTaskName `
             -Action $action -Trigger $trigger -Settings $settings `
-            -User $UserName -Password $plain -RunLevel Limited `
-            -Description "Runs deployment/local-staging/backup.ps1 (local backup + Google Drive upload) every $IntervalHours hour(s). Registered by schedule-backup.ps1." `
-            -Force | Out-Null
+            -User $UserName -Password $plain `
+            -Description "Runs deployment/local-staging/backup.ps1 (local backup + Google Drive upload) every $IntervalHours hour(s). Registered by schedule-backup.ps1."
     }
     finally {
         $plain = $null

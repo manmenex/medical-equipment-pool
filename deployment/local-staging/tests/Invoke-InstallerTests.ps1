@@ -92,6 +92,7 @@ function New-MockContext {
         [int]$PrerequisiteFailures = 0,
         [bool]$ScheduleRegistered = $false,
         [int]$ScheduleLastResult = 0,
+        [string]$ScheduleFailMode = '',
         [bool]$DriveConfigured = $false,
         [bool]$DriveDownloadNoFile = $false,
         [bool]$LegacySyncEnabled = $false
@@ -102,6 +103,7 @@ function New-MockContext {
         LegacySyncEnabled    = $LegacySyncEnabled
         ScheduleRegistered   = $ScheduleRegistered
         ScheduleLastResult   = $ScheduleLastResult
+        ScheduleFailMode     = $ScheduleFailMode
         ExitCodeRules        = $ExitCodeRules
         EnvFileExists        = $EnvFileExists
         InstallCompleted     = $InstallCompleted
@@ -164,6 +166,7 @@ function Invoke-WithMocks {
             LastDescription = $null
             LastRegistration = $null
             Unregistered = $false
+            FailMode = $ctx.ScheduleFailMode
         }
         function New-ScheduledTaskAction {
             param([string]$Execute, [string]$Argument, [string]$WorkingDirectory)
@@ -201,8 +204,13 @@ function Invoke-WithMocks {
             return $script:ScheduledTaskState.LastPrincipal
         }
         function Register-ScheduledTask {
+            [CmdletBinding()]
             param([string]$TaskName, $Action, $Trigger, $Settings, $Principal, [string]$User, [string]$Password, [string]$RunLevel, [string]$Description, [switch]$Force)
-            $script:ScheduledTaskState.Registered = $true
+            if ($script:ScheduledTaskState.FailMode -eq 'throw') {
+                Write-Error 'The user name or password is incorrect.' -ErrorAction Stop
+            }
+            # FailMode 'silent' = Windows returned without creating the task.
+            if ($script:ScheduledTaskState.FailMode -ne 'silent') { $script:ScheduledTaskState.Registered = $true }
             $script:ScheduledTaskState.LastDescription = $Description
             $script:ScheduledTaskState.LastRegistration = [pscustomobject]@{
                 User = $User; Password = $Password; RunLevel = $RunLevel; Principal = $Principal
@@ -2595,6 +2603,48 @@ Test-Case 'drill schedule: weekly Sunday 03:17 trigger, pwsh, non-interactive, -
     Assert-True ((Split-Path -Leaf $a.Execute) -in @('pwsh', 'pwsh.exe')) 'must run pwsh'
     Assert-True ($a.Argument -match '-NonInteractive' -and $a.Argument -match 'run-restore-drill\.ps1' -and $a.Argument -match '-Scheduled') 'non-interactive run-restore-drill.ps1 -Scheduled'
     Assert-Equal 'HOST\deptuser' $state.State.LastRegistration.User 'same account pattern as the backup task'
+}
+
+Test-Case 'drill schedule: a failed registration throws bilingual, never reports registered, no password leak' {
+    $ctx = New-MockContext -EnvFileExists $true -InstallCompleted $true
+    $ctx.ScheduleFailMode = 'throw'
+    $r = Invoke-WithMocks -Context $ctx -Body {
+        $script:Logged = @()
+        function Write-InstallLog { param($Phase, $Message, $Level) $script:Logged += $Message }
+        $msg = $null
+        try { Register-MepRestoreDrillSchedule -Password $script:TestPassword -UserName 'HOST\deptuser' | Out-Null } catch { $msg = $_.Exception.Message }
+        [pscustomobject]@{ Msg = $msg; Logged = ($script:Logged -join "`n") }
+    }
+    Assert-True ($null -ne $r.Msg -and $r.Msg -match 'Registration failed' -and $r.Msg -match 'ลงทะเบียนไม่สำเร็จ') 'must throw the bilingual failure'
+    Assert-True ($r.Logged -notmatch 'registered \(task') 'must not log a success line'
+}
+
+Test-Case 'schedule: success is reported only when Get-ScheduledTask verifies the task' {
+    $ctx = New-MockContext -EnvFileExists $true -InstallCompleted $true
+    $ctx.ScheduleFailMode = 'silent'
+    $r = Invoke-WithMocks -Context $ctx -Body {
+        $script:Logged = @()
+        function Write-InstallLog { param($Phase, $Message, $Level) $script:Logged += $Message }
+        $d = $false; $b = $false
+        try { Register-MepRestoreDrillSchedule -Password $script:TestPassword | Out-Null } catch { $d = $true }
+        try { Register-MepBackupSchedule -IntervalHours 1 -Password $script:TestPassword | Out-Null } catch { $b = $true }
+        [pscustomobject]@{ Drill = $d; Backup = $b; Logged = ($script:Logged -join "`n") }
+    }
+    Assert-True ($r.Drill -and $r.Backup) 'a task that cannot be read back must fail both registrations'
+    Assert-True ($r.Logged -notmatch 'schedule registered') 'no success log without verification'
+}
+
+Test-Case 'schedule scripts: wrong password path exits non-zero and success text follows registration' {
+    foreach ($f in 'schedule-restore-drill.ps1', 'schedule-backup.ps1') {
+        $code = Get-Content -LiteralPath (Join-Path $script:DeploymentRootForTests $f) -Raw
+        Assert-True ($code -match 'catch\s*\{[^}]*exit 1') "$f must exit 1 from catch"
+    }
+    foreach ($f in 'lib/Schedule.ps1', 'lib/RestoreDrill.ps1') {
+        $code = Get-Content -LiteralPath (Join-Path $script:DeploymentRootForTests $f) -Raw
+        Assert-True (-not ($code -match 'Write-InstallLog[^\n]*\$Password|Write-Host[^\n]*\$plain')) "$f must never log the password"
+    }
+    $h = Get-Content -LiteralPath (Join-Path $script:DeploymentRootForTests 'lib/Schedule.ps1') -Raw
+    Assert-True ($h -match '-ErrorAction Stop') 'registration must use -ErrorAction Stop'
 }
 
 Test-Case 'drill schedule: only the first Sunday (or a missed month) is due' {
