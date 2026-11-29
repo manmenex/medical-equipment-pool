@@ -449,3 +449,29 @@ describe("D28 partial undo (receipt)", () => {
     expect(screen.queryByRole("button", { name: "จ่ายแทน" })).not.toBeInTheDocument();
   });
 });
+
+describe("inline dispatch of a Cryo-Cuff", () => {
+  it("sends the cuffs entered in the modal, not zero", async () => {
+    getEquipment.mockImplementation(async (id: string) => {
+      const e = Object.values(EQ).find((x) => x.id === id)!;
+      return id === "f1" ? { ...e, status: "available_at_pool" } : e;
+    });
+    getDispatchCheck.mockResolvedValue({ checklist_kind: "cryo_cuff", warning: null, dispatchable: true });
+    dispatchBatch.mockResolvedValue({ total: 1, succeeded: 1, failed: 0, results: [{ index: 0, ok: true, equipment_id: "f1", transaction_id: "d1", transaction_no: "TX-D1", cuffs_outstanding: null, error: null }] });
+    const user = userEvent.setup();
+    renderPage();
+    await addBcm(user, "FREE1");
+    await user.click(await screen.findByRole("button", { name: "จ่ายแทน" }));
+    const dlg = screen.getByRole("dialog", { name: "จ่ายเครื่อง" });
+    const knee = await within(dlg).findByLabelText("จำนวน Knee");
+    await user.clear(knee);
+    await user.type(knee, "2");
+    await user.type(within(dlg).getByLabelText("ค้นหาหอผู้ป่วย"), "Ward B");
+    await user.click(within(within(dlg).getByRole("listbox")).getByRole("button"));
+    await user.click(within(dlg).getByRole("button", { name: "ยืนยันการจ่าย" }));
+    await waitFor(() => expect(dispatchBatch).toHaveBeenCalledTimes(1));
+    const checks = dispatchBatch.mock.calls[0][0].items[0].checks;
+    expect(checks.kind).toBe("cryo_cuff");
+    expect(checks.cuffs).toEqual({ back_hip_rib: 0, knee: 2, shoulder: 0, ankle: 0 });
+  });
+});

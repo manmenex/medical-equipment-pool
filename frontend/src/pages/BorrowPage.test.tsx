@@ -643,3 +643,32 @@ describe("D28 prevention and undo (dispatch)", () => {
     expect(await screen.findByText("เลิกทำแล้ว 2 รายการ")).toBeInTheDocument();
   });
 });
+
+describe("inline receipt of a Cryo-Cuff", () => {
+  it("lets the operator enter a partial cuff return, defaulting to the issued cuffs", async () => {
+    checkFor.c1 = { status: "issued_to_ward", warning: "already_dispatched", checklist_kind: "cryo_cuff", current_ward_name: "Ward Z", open_transaction_id: "tx-c" };
+    listActiveBorrows.mockResolvedValue([
+      {
+        id: "tx-c",
+        equipment: { id: "c1" },
+        dispatch_checks: { kind: "cryo_cuff", body_ok: true, charger_ok: true, lid_with_charger_ok: true, lid_without_charger_ok: true, hose_oring_ok: true, cuff_ok: true, cuffs: { back_hip_rib: 0, knee: 2, shoulder: 0, ankle: 1 } },
+      },
+    ]);
+    receiptBatch.mockResolvedValue({ total: 1, succeeded: 1, failed: 0, results: [{ index: 0, ok: true, equipment_id: "c1", transaction_id: "tx-c", transaction_no: "RX-1", cuffs_outstanding: null, error: null }] });
+    const user = userEvent.setup();
+    renderPage();
+    await addBcm(user, "CRYO1");
+    await user.click(await screen.findByRole("button", { name: "รับคืนแทน" }));
+    const dlg = screen.getByRole("dialog", { name: "รับคืนเครื่อง" });
+    const knee = await within(dlg).findByLabelText("จำนวน Knee");
+    expect(knee).toHaveValue(2);
+    await user.clear(knee);
+    await user.type(knee, "1");
+    await user.click(within(dlg).getByRole("button", { name: "ยืนยันการรับคืน" }));
+    await waitFor(() => expect(receiptBatch).toHaveBeenCalledTimes(1));
+    expect(receiptBatch.mock.calls[0][0].items[0]).toMatchObject({
+      transaction_id: "tx-c",
+      cuffs_returned: { back_hip_rib: 0, knee: 1, shoulder: 0, ankle: 1 },
+    });
+  });
+});

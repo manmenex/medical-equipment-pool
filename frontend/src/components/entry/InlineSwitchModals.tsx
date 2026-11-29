@@ -1,11 +1,12 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
+import { ChecksEditor } from "@/components/entry/ChecksEditor";
 import { WardSection } from "@/components/entry/WardSection";
 import { apiErrorMessage } from "@/services/api";
 import { dispatchBatch, listActiveBorrows, receiptBatch } from "@/services/borrow";
 import { batchErrorText, defaultChecks } from "@/services/checks";
 import { getDispatchCheck } from "@/services/equipment";
-import type { ChecklistKind, Cuffs, Department, ReceiptOutcome, Ward } from "@/types";
+import type { Checks, ChecklistKind, Cuffs, Department, ReceiptOutcome, Ward } from "@/types";
 
 // Owner feedback: the "รับคืนแทน" / "จ่ายแทน" switch opens a small modal on the
 // SAME page and records the single device through the existing batch services
@@ -61,24 +62,43 @@ export function QuickReceiptModal({
   const [contact, setContact] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [checks, setChecks] = useState<Checks>(() => defaultChecks(kind));
+  const [issued, setIssued] = useState<Cuffs | null>(null);
+  const [cuffsReady, setCuffsReady] = useState(kind !== "cryo_cuff");
+
+  // Cryo-Cuff: default the returned cuffs to the issued ones; the operator may lower them (partial return).
+  useEffect(() => {
+    if (kind !== "cryo_cuff") return;
+    let live = true;
+    void listActiveBorrows()
+      .then((list) => {
+        if (!live) return;
+        const open = list.find((t) => t.equipment.id === equipmentId);
+        const iss = open?.dispatch_checks?.kind === "cryo_cuff" ? open.dispatch_checks.cuffs : null;
+        setIssued(iss);
+        setChecks(defaultChecks(kind, iss ?? undefined));
+        setCuffsReady(true);
+      })
+      .catch((err) => live && setError(apiErrorMessage(err, "โหลดจำนวน Cuff ที่จ่ายไม่สำเร็จ")));
+    return () => {
+      live = false;
+    };
+  }, [kind, equipmentId]);
 
   const submit = async () => {
-    if (busy) return;
+    if (busy || !cuffsReady) return;
     setBusy(true);
     setError(null);
     try {
       let txId = transactionId;
-      let issued: Cuffs | null = null;
-      if (kind === "cryo_cuff" || !txId) {
+      if (!txId) {
         const open = (await listActiveBorrows()).find((t) => t.equipment.id === equipmentId);
         if (!open) {
           setError("ไม่พบรายการจ่ายที่ยังเปิดอยู่");
           return;
         }
         txId = open.id;
-        issued = open.dispatch_checks?.kind === "cryo_cuff" ? open.dispatch_checks.cuffs : null;
       }
-      const checks = defaultChecks(kind, issued ?? undefined);
       const resp = await receiptBatch({
         ward_id: wardId,
         ward_contact_name: contact.trim() || null,
@@ -126,6 +146,7 @@ export function QuickReceiptModal({
           ))}
         </div>
       </div>
+      {kind === "cryo_cuff" && cuffsReady && <ChecksEditor checks={checks} issuedCuffs={issued} onChange={setChecks} />}
       <input aria-label="ชื่อผู้ส่งคืน" placeholder="ชื่อผู้ส่งคืน" value={contact} maxLength={100} onChange={(e) => setContact(e.target.value)} className={inputCls} />
       {error && (
         <p role="alert" className="text-sm text-status-repair">
@@ -136,7 +157,7 @@ export function QuickReceiptModal({
         <button type="button" onClick={onClose} className="min-h-11 rounded-lg border border-[var(--border)] px-3 text-sm">
           ยกเลิก
         </button>
-        <button type="button" disabled={busy} onClick={() => void submit()} className="min-h-11 rounded-lg bg-status-available px-3 text-sm font-semibold text-white disabled:opacity-50">
+        <button type="button" disabled={busy || !cuffsReady} onClick={() => void submit()} className="min-h-11 rounded-lg bg-status-available px-3 text-sm font-semibold text-white disabled:opacity-50">
           {busy ? "กำลังบันทึก..." : "ยืนยันการรับคืน"}
         </button>
       </div>
@@ -166,6 +187,18 @@ export function QuickDispatchModal({
   const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [checks, setChecks] = useState<Checks | null>(null);
+
+  // Know the checklist kind up front so a Cryo-Cuff can have its cuffs entered before dispatch.
+  useEffect(() => {
+    let live = true;
+    void getDispatchCheck(equipmentId)
+      .then((c) => live && setChecks(defaultChecks(c.checklist_kind)))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [equipmentId]);
 
   const submit = async () => {
     if (busy || !wardId) return;
@@ -182,7 +215,7 @@ export function QuickDispatchModal({
         ward_id: wardId,
         ward_contact_name: contact.trim() || null,
         phone: phone.trim() || null,
-        items: [{ equipment_id: equipmentId, checks: defaultChecks(check.checklist_kind) }],
+        items: [{ equipment_id: equipmentId, checks: checks && checks.kind === check.checklist_kind ? checks : defaultChecks(check.checklist_kind) }],
       });
       const r = resp.results.find((x) => x.index === 0);
       if (!r?.ok) {
@@ -214,6 +247,7 @@ export function QuickDispatchModal({
         phone={phone}
         onPhone={setPhone}
       />
+      {checks?.kind === "cryo_cuff" && <ChecksEditor checks={checks} onChange={setChecks} />}
       {error && (
         <p role="alert" className="text-sm text-status-repair">
           {error}
