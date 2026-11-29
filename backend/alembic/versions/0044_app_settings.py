@@ -24,7 +24,7 @@ def upgrade() -> None:
     op.execute(sa.text(
         "CREATE TABLE IF NOT EXISTS app_settings ("
         "key VARCHAR(64) PRIMARY KEY, value JSONB NOT NULL, "
-        "updated_at TIMESTAMPTZ NOT NULL, updated_by UUID REFERENCES users(id))"
+        "updated_at TIMESTAMPTZ NOT NULL, updated_by UUID REFERENCES users(id) ON DELETE RESTRICT)"
     ))
 
 
