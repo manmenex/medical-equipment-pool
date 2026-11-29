@@ -32,6 +32,8 @@ import {
 
 export const SYNC_CONFLICTS_KEY = ["sync-conflicts"] as const;
 
+const ALREADY_RETURNED = "TRANSACTION_ALREADY_RETURNED";
+
 type Pending = { kind: "dismiss" | "apply" | "reopen"; item: SyncConflictItem } | null;
 
 function fmt(iso: string | null): string {
@@ -306,21 +308,31 @@ export function SyncReviewPage() {
                   </button>
                 </div>
               ) : (
-              <div className="mt-3 flex gap-2">
+              <div className="mt-3 flex flex-wrap items-center gap-2">
                 <button
-                  className="rounded-lg border px-3 py-1"
+                  className={
+                    item.result_code === ALREADY_RETURNED
+                      ? "rounded-lg bg-status-borrowed px-3 py-1 text-white"
+                      : "rounded-lg border px-3 py-1"
+                  }
                   disabled={busy || adminOnly}
                   onClick={() => setPending({ kind: "dismiss", item })}
                 >
                   ปิดรายการ
                 </button>
-                <button
-                  className="rounded-lg bg-status-borrowed px-3 py-1 text-white"
-                  disabled={busy || adminOnly}
-                  onClick={() => setPending({ kind: "apply", item })}
-                >
-                  บันทึกทันที
-                </button>
+                {item.result_code === ALREADY_RETURNED ? (
+                  <span className="text-[var(--text-muted)]" data-testid="already-returned-hint">
+                    รายการนี้รับคืนในแอปแล้ว กด "ปิดรายการ" ได้เลย
+                  </span>
+                ) : (
+                  <button
+                    className="rounded-lg bg-status-borrowed px-3 py-1 text-white"
+                    disabled={busy || adminOnly}
+                    onClick={() => setPending({ kind: "apply", item })}
+                  >
+                    บันทึกทันที
+                  </button>
+                )}
                 {item.equipment && !adminOnly && (
                   <button
                     className="rounded-lg border px-3 py-1"
