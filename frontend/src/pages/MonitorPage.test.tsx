@@ -322,9 +322,6 @@ describe("Monitor row actions", () => {
     const user = await expandFirst();
     await user.click((await screen.findAllByRole("button", { name: "แก้ไขรายการ" }))[0]);
     expect(getTransaction).toHaveBeenCalledWith("1");
-    // Row 1 now shows the correction menu trigger (its pre-load button is gone).
-    await waitFor(() => expect(screen.getAllByRole("button", { name: "แก้ไขรายการ" })).toHaveLength(2));
-    await user.click(screen.getAllByRole("button", { name: "แก้ไขรายการ" })[0]);
     await user.click(await screen.findByRole("menuitem", { name: "ยกเลิกรายการ" }));
     await screen.findByRole("dialog");
     await user.click(screen.getByRole("button", { name: "คีย์ผิด" }));
@@ -368,8 +365,6 @@ describe("Monitor row actions", () => {
     switchTransactionAction.mockResolvedValue({ transaction: {}, new_transaction: { id: "R1" } });
     const user = await expandFirst();
     await user.click((await screen.findAllByRole("button", { name: "แก้ไขรายการ" }))[0]);
-    await waitFor(() => expect(screen.getAllByRole("button", { name: "แก้ไขรายการ" })).toHaveLength(2));
-    await user.click(screen.getAllByRole("button", { name: "แก้ไขรายการ" })[0]);
     await user.click(await screen.findByRole("menuitem", { name: "สลับงาน" }));
     await screen.findByRole("dialog");
     await user.click(screen.getByRole("button", { name: "ผิดเครื่อง" }));

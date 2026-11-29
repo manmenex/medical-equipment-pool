@@ -10,6 +10,7 @@ import {
 import { AddHnAction } from "@/components/entry/AddHnAction";
 import { HnReveal } from "@/components/entry/HnField";
 import { SourceBadge } from "@/components/SourceBadge";
+import { MonitorJobDialog } from "@/components/MonitorJobDialog";
 import { TransactionCorrectionMenu, type CorrectionMode } from "@/components/TransactionCorrectionMenu";
 import { invalidateOperationalData } from "@/lib/invalidateOperationalData";
 import { getTransaction } from "@/services/borrow";
@@ -217,28 +218,35 @@ function MonitorCorrection({
   onResult: (mode: CorrectionMode, outcome?: CorrectionOut) => void;
 }) {
   const [requested, setRequested] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  // Cached by React Query: re-opening (or re-expanding the card) does not refetch.
   const tx = useQuery({
     queryKey: ["transactions", "monitor-correction", transactionId],
     queryFn: () => getTransaction(transactionId),
     enabled: requested,
+    staleTime: 60_000,
   });
   const [notice, setNotice] = useState<string | null>(null);
   return (
     <span className="ml-2 inline-flex flex-wrap items-center gap-2">
-      {!requested && (
-        <button
-          type="button"
-          onClick={() => setRequested(true)}
-          className="min-h-11 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium"
-        >
-          แก้ไขรายการ
-        </button>
-      )}
+      <button
+        type="button"
+        disabled={requested && tx.isLoading}
+        onClick={() => {
+          setRequested(true);
+          setMenuOpen(true);
+        }}
+        className="min-h-11 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium"
+      >
+        แก้ไขรายการ
+      </button>
       {requested && tx.isLoading && <span className="text-xs">กำลังโหลด...</span>}
       {requested && tx.isError && <span role="alert" className="text-xs">โหลดรายการไม่สำเร็จ</span>}
       {tx.data && (
         <TransactionCorrectionMenu
           transaction={tx.data}
+          open={menuOpen}
+          onClose={() => setMenuOpen(false)}
           onCorrected={(message, result) => {
             setNotice(message);
             void invalidateOperationalData();
@@ -259,6 +267,7 @@ export function MonitorPage() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [jobKey, setJobKey] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ id: string; kind: MonitorKind } | null>(null);
   const q = useDebounce(search.trim(), 300);
 
@@ -494,13 +503,14 @@ export function MonitorPage() {
                 const expanded = !!open[s.key];
                 return (
                   <div key={s.key} className="surface rounded-lg border">
+                    <div className="flex items-center gap-1">
                     <button
                       type="button"
                       aria-expanded={expanded}
                       onClick={() =>
                         setOpen((o) => ({ ...o, [s.key]: !o[s.key] }))
                       }
-                      className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm"
+                      className="flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2 text-left text-sm"
                     >
                       <span>
                         <strong>{s.ward}</strong>
@@ -518,6 +528,16 @@ export function MonitorPage() {
                         {s.time} · {s.events.filter((e) => !e.voided).length} เครื่อง
                       </span>
                     </button>
+                    {s.events.some((e) => !e.voided) && (
+                      <button
+                        type="button"
+                        onClick={() => setJobKey(s.key)}
+                        className="mr-2 min-h-11 whitespace-nowrap rounded-lg border border-[var(--border)] px-3 text-xs font-medium"
+                      >
+                        แก้ไขงานนี้
+                      </button>
+                    )}
+                    </div>
                     {expanded && (
                       <ul className="border-t px-3 py-2 text-sm">
                         {s.events.map((e) => (
@@ -590,6 +610,35 @@ export function MonitorPage() {
               })}
             </section>
           ))}
+          {(() => {
+            const job = groups.flatMap((g) => g.submissions).find((x) => x.key === jobKey);
+            return job ? (
+              <MonitorJobDialog
+                events={job.events}
+                title={`${job.ward} · ${job.time}`}
+                renderDevice={(e) => (
+                  <MonitorCorrection
+                    transactionId={e.id}
+                    onResult={(mode, outcome) => {
+                      const f = correctionFocus(mode, e.kind, outcome);
+                      if (!f) return;
+                      setFocus(f);
+                      setKind(f.kind);
+                      setJobKey(null);
+                    }}
+                  />
+                )}
+                onClose={() => setJobKey(null)}
+                onFinished={(f) => {
+                  void invalidateOperationalData();
+                  if (f) {
+                    setFocus(f);
+                    setKind(f.kind);
+                  }
+                }}
+              />
+            ) : null;
+          })()}
           {partial && (
             <button
               type="button"

@@ -45,10 +45,14 @@ export function isCorrectableShape(tx: TransactionOut): boolean {
 
 interface Props {
   transaction: TransactionOut;
+  /** Controlled mode: no trigger button; the options open as a modal while `open`. */
+  open?: boolean;
+  onClose?: () => void;
   onCorrected: (message: string, result?: { mode: CorrectionMode; transaction: TransactionOut; outcome?: CorrectionOut }) => void;
 }
 
-export function TransactionCorrectionMenu({ transaction, onCorrected }: Props) {
+export function TransactionCorrectionMenu({ transaction, onCorrected, open, onClose }: Props) {
+  const controlled = open !== undefined;
   const { user } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [mode, setMode] = useState<Mode | null>(null);
@@ -59,19 +63,30 @@ export function TransactionCorrectionMenu({ transaction, onCorrected }: Props) {
     setMenuOpen(false);
     setMode(m);
   };
+  const showMenu = controlled ? open && !mode : menuOpen;
 
   return (
-    <div className="relative inline-block">
-      <button
-        type="button"
-        aria-expanded={menuOpen}
-        onClick={() => setMenuOpen((o) => !o)}
-        className="min-h-11 rounded-lg border border-[var(--border)] px-3 py-2 text-sm font-medium"
-      >
-        แก้ไขรายการ
-      </button>
-      {menuOpen && (
-        <ul role="menu" className="surface absolute left-0 z-20 mt-1 flex w-44 flex-col rounded-lg border p-1 shadow-lg">
+    <div className={controlled ? undefined : "relative inline-block"}>
+      {!controlled && (
+        <button
+          type="button"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((o) => !o)}
+          className="min-h-11 rounded-lg border border-[var(--border)] px-3 py-2 text-sm font-medium"
+        >
+          แก้ไขรายการ
+        </button>
+      )}
+      {showMenu && (
+        <div
+          className={controlled ? "fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center" : undefined}
+          onClick={controlled ? () => onClose?.() : undefined}
+        >
+        <ul
+          role="menu"
+          onClick={(e) => e.stopPropagation()}
+          className={`surface flex w-44 flex-col rounded-lg border p-1 shadow-lg ${controlled ? "" : "absolute left-0 z-20 mt-1"}`}
+        >
           {(
             [
               ["void", "ยกเลิกรายการ"],
@@ -85,16 +100,28 @@ export function TransactionCorrectionMenu({ transaction, onCorrected }: Props) {
               </button>
             </li>
           ))}
+          {controlled && (
+            <li role="none">
+              <button type="button" onClick={() => onClose?.()} className="min-h-11 w-full rounded-md px-3 text-left text-sm">
+                ปิด
+              </button>
+            </li>
+          )}
         </ul>
+        </div>
       )}
       {mode && (
         <CorrectionDialog
           mode={mode}
           transaction={transaction}
-          onClose={() => setMode(null)}
+          onClose={() => {
+            setMode(null);
+            if (controlled) onClose?.();
+          }}
           onDone={(msg, outcome) => {
             const done = mode;
             setMode(null);
+            if (controlled) onClose?.();
             onCorrected(msg, outcome && done ? { mode: done, transaction: transaction, outcome } : undefined);
           }}
         />
