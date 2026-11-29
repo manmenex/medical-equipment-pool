@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -8,6 +9,32 @@ import type { MonitorEvent } from "@/services/monitor";
 
 const fetchMonitorEvents = vi.fn();
 const listWards = vi.fn();
+const getTransaction = vi.fn();
+const invalidateOperationalData = vi.fn(() => Promise.resolve([]));
+const voidTransaction = vi.fn();
+vi.mock("@/services/borrow", () => ({
+  getTransaction: (...a: unknown[]) => getTransaction(...a),
+  voidTransaction: (...a: unknown[]) => voidTransaction(...a),
+  changeTransactionDevice: vi.fn(),
+  switchTransactionAction: vi.fn(),
+  WARD_CORRECTION_REASON_MAX_LENGTH: 500,
+  addHn: vi.fn(),
+  revealHn: vi.fn(),
+}));
+vi.mock("@/lib/invalidateOperationalData", () => ({
+  invalidateOperationalData: () => invalidateOperationalData(),
+}));
+vi.mock("@/hooks/useAuth", async () => {
+  const actual = await vi.importActual<typeof import("@/hooks/useAuth")>("@/hooks/useAuth");
+  return {
+    ...actual,
+    useAuth: () => ({
+      user: { id: "u", employee_code: "U", full_name: "T", email: "t@t", role: "administrator", permissions: {}, must_change_password: false },
+      isAuthenticated: true,
+      isLoading: false,
+    }),
+  };
+});
 
 vi.mock("@/services/monitor", () => ({
   fetchMonitorEvents: (...a: unknown[]) => fetchMonitorEvents(...a),
@@ -56,7 +83,9 @@ function setup() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MonitorPage />
+      <MemoryRouter>
+        <MonitorPage />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -108,7 +137,7 @@ describe("MonitorPage", () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
-        <MonitorPage />
+        <MemoryRouter><MonitorPage /></MemoryRouter>
       </QueryClientProvider>,
     );
     await screen.findByRole("option", { name: "Ventilator" });
@@ -139,7 +168,7 @@ describe("MonitorPage", () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
-        <MonitorPage />
+        <MemoryRouter><MonitorPage /></MemoryRouter>
       </QueryClientProvider>,
     );
     await waitFor(() => expect(screen.getByTestId("monitor-shown")).toHaveTextContent("แสดง 2 จาก 3 รายการ"));
@@ -162,7 +191,7 @@ describe("MonitorPage", () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
-        <MonitorPage />
+        <MemoryRouter><MonitorPage /></MemoryRouter>
       </QueryClientProvider>,
     );
     await userEvent.click(await screen.findByRole("button", { name: /ICU/ }));
@@ -193,7 +222,7 @@ describe("MonitorPage", () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
-        <MonitorPage />
+        <MemoryRouter><MonitorPage /></MemoryRouter>
       </QueryClientProvider>,
     );
     const row = await screen.findByRole("button", { name: /ICU/ });
@@ -219,7 +248,7 @@ describe("MonitorPage expanded slip details", () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return render(
       <QueryClientProvider client={qc}>
-        <MonitorPage />
+        <MemoryRouter><MonitorPage /></MemoryRouter>
       </QueryClientProvider>,
     );
   };
@@ -261,5 +290,46 @@ describe("MonitorPage expanded slip details", () => {
     expect(screen.getByText("ตรวจ: -")).toBeInTheDocument();
     expect(screen.getByTestId("checks-cryo")).toHaveTextContent("ผิดปกติ 3 ✗");
     expect(screen.getByTestId("checks-cryo")).toHaveTextContent("Cuff");
+  });
+});
+
+describe("Monitor row actions", () => {
+  async function expandFirst() {
+    setup();
+    const user = userEvent.setup();
+    const toggles = await screen.findAllByRole("button", { expanded: false });
+    await user.click(toggles[0]);
+    return user;
+  }
+
+  it("links each device row to its equipment detail route", async () => {
+    await expandFirst();
+    const link = await screen.findByRole("link", { name: "BCM-1" });
+    expect(link).toHaveAttribute("href", "/equipment/e1");
+  });
+
+  it("opens the correction menu and refreshes operational data after a void", async () => {
+    getTransaction.mockResolvedValue({
+      id: "1", transaction_no: "TX-1",
+      equipment: { id: "e1", asset_number: null, equipment_name: "Pump", status: "issued_to_ward" },
+      quantity: 1, borrowed_at: "2026-07-28T03:00:10Z", returned_at: null, borrower_name: null, ward_id: "w1",
+      dispatch_type: null, routine_round: null, phone_number: null, receipt_outcome: null,
+      legacy_condition_on_return: null, status: "open", notes: null,
+    });
+    voidTransaction.mockResolvedValue({ message: "ยกเลิกแล้ว" });
+    const user = await expandFirst();
+    await user.click((await screen.findAllByRole("button", { name: "แก้ไขรายการ" }))[0]);
+    expect(getTransaction).toHaveBeenCalledWith("1");
+    // Row 1 now shows the correction menu trigger (its pre-load button is gone).
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "แก้ไขรายการ" })).toHaveLength(2));
+    await user.click(screen.getAllByRole("button", { name: "แก้ไขรายการ" })[0]);
+    await user.click(await screen.findByRole("menuitem", { name: "ยกเลิกรายการ" }));
+    const reason = (await screen.findByRole("dialog")).querySelector("textarea")!;
+    await user.type(reason, "คีย์ผิด");
+    const confirm = screen.getAllByRole("button").find((b) => /ยืนยัน/.test(b.textContent ?? ""));
+    expect(confirm).toBeDefined();
+    await user.click(confirm!);
+    await waitFor(() => expect(voidTransaction).toHaveBeenCalled());
+    await waitFor(() => expect(invalidateOperationalData).toHaveBeenCalled());
   });
 });
