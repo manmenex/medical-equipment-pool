@@ -802,3 +802,17 @@ describe("D28 corrections on the history", () => {
     expect(within(rowFor("TX-BACK")).queryByRole("button", { name: "แก้ไขรายการ" })).not.toBeInTheDocument();
   });
 });
+
+describe("EquipmentDetailPage status-history Thai labels", () => {
+  it("renders Thai state and reason labels with the ward name", async () => {
+    getEquipmentHistory.mockResolvedValue([
+      { id: "h2", from_status: "issued_to_ward", to_status: "available_at_pool", reason: "Returned as usable", changed_at: "2026-07-12T10:00:00Z" },
+      { id: "h1", from_status: "available_at_pool", to_status: "issued_to_ward", reason: "Dispatched", changed_at: "2026-07-10T10:00:00Z", ward_name: "ICU Test" },
+    ] satisfies EquipmentStatusHistoryItem[]);
+    renderPage();
+    await waitFor(() => expect(screen.getByText("เบิกจ่าย")).toBeInTheDocument());
+    expect(screen.getByText("รับคืน (ใช้งานได้)")).toBeInTheDocument();
+    expect(screen.getAllByText("ส่งให้ ICU Test").length).toBeGreaterThan(0);
+    expect(screen.queryByText("issued_to_ward")).not.toBeInTheDocument();
+  });
+});

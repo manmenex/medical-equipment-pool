@@ -580,3 +580,30 @@ async def get_history(db: AsyncSession, equipment_id: uuid.UUID) -> list[Equipme
         .order_by(EquipmentStatusHistory.changed_at.desc())
     )
     return list(result.scalars().all())
+
+
+async def get_dispatch_ward_names(
+    db: AsyncSession, equipment_id: uuid.UUID, history: list[EquipmentStatusHistory]
+) -> dict[uuid.UUID, str]:
+    """Read-only: map each issued_to_ward history row id to the ward name of
+    the equipment's dispatch transaction closest in time to that row (voided
+    dispatches included, since their history row still describes them)."""
+    from app.models.master_data import Ward
+    from app.models.transaction import BorrowTransaction
+
+    rows = [h for h in history if h.to_status == EquipmentStatus.ISSUED_TO_WARD.value]
+    if not rows:
+        return {}
+    result = await db.execute(
+        select(BorrowTransaction.borrowed_at, Ward.name)
+        .join(Ward, Ward.id == BorrowTransaction.ward_id)
+        .where(BorrowTransaction.equipment_id == equipment_id)
+    )
+    txs = [(b if b.tzinfo else b.replace(tzinfo=timezone.utc), n) for b, n in result.all()]
+    if not txs:
+        return {}
+    out: dict[uuid.UUID, str] = {}
+    for h in rows:
+        at = h.changed_at if h.changed_at.tzinfo else h.changed_at.replace(tzinfo=timezone.utc)
+        out[h.id] = min(txs, key=lambda t: abs((t[0] - at).total_seconds()))[1]
+    return out

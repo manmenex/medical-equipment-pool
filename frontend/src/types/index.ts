@@ -75,6 +75,7 @@ export interface EquipmentStatusHistoryItem {
   to_status: string;
   reason: string | null;
   changed_at: string;
+  ward_name?: string | null;
 }
 
 // Roadmap PR7b: exactly two dispatch types, and the confirmed fixed

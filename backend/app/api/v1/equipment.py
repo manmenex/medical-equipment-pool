@@ -360,6 +360,7 @@ async def get_equipment_history(
     equipment_id: uuid.UUID, db: AsyncSession = Depends(get_db), _user=Depends(get_current_user)
 ):
     history = await equipment_crud.get_history(db, equipment_id)
+    ward_names = await equipment_crud.get_dispatch_ward_names(db, equipment_id, history)
     return [
         EquipmentStatusHistoryOut.model_validate(
             {
@@ -368,6 +369,7 @@ async def get_equipment_history(
                 "to_status": h.to_status,
                 "reason": h.reason,
                 "changed_at": h.changed_at,
+                "ward_name": ward_names.get(h.id),
             }
         )
         for h in history
