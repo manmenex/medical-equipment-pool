@@ -181,6 +181,9 @@ class EquipmentStatusHistoryOut(BaseModel):
     to_status: str
     reason: str | None
     changed_at: datetime
+    # Read-only: ward of the dispatch transaction this issued_to_ward row
+    # belongs to (null for other states / when no transaction matches).
+    ward_name: str | None = None
 
     model_config = {"from_attributes": True}
 

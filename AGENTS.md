@@ -113,7 +113,7 @@ design current work to contradict or block them. See
 # AI Roles and Workflow
 
 A Claude orchestrator plans the work and splits it across implementer
-agents (Sonnet, at most 3), an Opus reviewer agent (1), and helper agents
+agents (Sonnet, at most 5; Owner 2026-11-29), an Opus reviewer agent (1), and helper agents
 for read-only or mechanical tasks (Haiku, at most 5). A PR merges when CI
 is fully green on its exact head SHA and the reviewer approves that SHA;
 the orchestrator then merges it and reports to the Repository Owner, who

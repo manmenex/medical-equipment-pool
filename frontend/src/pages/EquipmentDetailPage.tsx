@@ -6,6 +6,7 @@ import { SourceBadge } from "@/components/SourceBadge";
 import { StatusBadge } from "@/components/StatusBadge";
 import { TransactionCorrectionMenu } from "@/components/TransactionCorrectionMenu";
 import { WardCorrectionAction } from "@/components/WardCorrectionAction";
+import { statusHistoryReasonLabel, statusHistoryTransition } from "@/lib/statusHistoryLabels";
 import { apiErrorMessage } from "@/services/api";
 import { AddHnAction } from "@/components/entry/AddHnAction";
 import { HnReveal } from "@/components/entry/HnField";
@@ -510,9 +511,9 @@ export function EquipmentDetailPage() {
               <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-status-borrowed" />
               <div>
                 <div>
-                  {h.from_status ?? "ใหม่"} → <strong>{h.to_status}</strong>
+                  {statusHistoryTransition(h).from} → <strong>{statusHistoryTransition(h).to}</strong>
                 </div>
-                {h.reason && <div className="text-[var(--text-muted)]">{h.reason}</div>}
+                {h.reason && <div className="text-[var(--text-muted)]">{statusHistoryReasonLabel(h.reason)}</div>}
                 <div className="text-xs text-[var(--text-muted)]">{new Date(h.changed_at).toLocaleString("th-TH")}</div>
               </div>
             </li>

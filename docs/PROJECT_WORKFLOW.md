@@ -55,7 +55,7 @@ Owner request
 | Agent | Model | At most | Does | Does not |
 |---|---|---|---|---|
 | Orchestrator | Claude (the session the Owner talks to) | 1 | Plans, assigns, merges, reports | Skip CI or review; merge its own unreviewed code |
-| Implementer | Sonnet, low effort | 3 at once | Code and tests for one PR in its own worktree | Merge; review its own PR; touch another agent's files |
+| Implementer | Sonnet, low effort | 5 at once (Owner 2026-11-29; split by files so no two touch the same file) | Code and tests for one PR in its own worktree | Merge; review its own PR; touch another agent's files |
 | Reviewer | Opus, low effort | 1 | Reviews green PRs; approves or returns findings | Write the fix it asks for; review a red or pending head |
 | Helper | Haiku, low effort | 5 at once | Read-only and mechanical work: searching code, summarising CI logs, checking links and wording | Write application code or tests that merge without the reviewer |
 

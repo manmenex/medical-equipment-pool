@@ -173,6 +173,28 @@ async def _admin_headers(client: AsyncClient) -> dict:
     return {"Authorization": f"Bearer {resp.json()['access_token']}"}
 
 
+async def test_status_history_ward_name_with_real_timestamps_on_postgres(
+    pg_client, pg_seeded_users, pg_transaction_seq
+):
+    """Real (unspread) DB created_at vs Python changed_at must fall within the +/-5 s match window."""
+    headers = await _admin_headers(pg_client)
+    eq = await pg_client.post(
+        "/api/v1/equipment", headers=headers, json={"asset_number": "PG-HIST-WARD-1", "equipment_name": "Pump"}
+    )
+    assert eq.status_code == 201, eq.text
+    ward = await pg_client.post("/api/v1/wards", headers=headers, json={"code": "PG-HW-1", "name": "Ward PG"})
+    assert ward.status_code == 201, ward.text
+    b = await pg_client.post(
+        "/api/v1/borrow",
+        headers=headers,
+        json={"equipment_id": eq.json()["id"], "ward_id": ward.json()["id"], "dispatch_type": "on_demand"},
+    )
+    assert b.status_code == 201, b.text
+    rows = (await pg_client.get(f"/api/v1/equipment/{eq.json()['id']}/history", headers=headers)).json()
+    issued = [r for r in rows if r["to_status"] == "issued_to_ward"]
+    assert [r["ward_name"] for r in issued] == ["Ward PG"]
+
+
 # ---------------------------------------------------------------------------
 # API-level: duplicate unique key -> 409 DUPLICATE
 # ---------------------------------------------------------------------------
