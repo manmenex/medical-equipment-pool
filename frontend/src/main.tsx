@@ -8,10 +8,12 @@ import "@/index.css";
 import { queryClient } from "@/lib/queryClient";
 import { captureInstallPrompt, registerServiceWorker } from "@/offline/pwa";
 import { applyPreferences, readCachedPreferences } from "@/lib/theme";
+import { applyDeviceFont, loadDeviceFont } from "@/lib/deviceFont";
 import { useUiStore } from "@/store/uiStore";
 
 // Instant paint: this account's cached theme, else the legacy local light/dark choice.
 applyPreferences(readCachedPreferences() ?? { mode: useUiStore.getState().theme });
+applyDeviceFont(loadDeviceFont());
 captureInstallPrompt();
 void registerServiceWorker().catch(() => undefined);
 
