@@ -162,6 +162,8 @@ async def list_conflicts(
     device_id: uuid.UUID | None = None,
     received_from: datetime | None = None,
     received_to: datetime | None = None,
+    resolved_from: datetime | None = None,
+    resolved_to: datetime | None = None,
     limit: int = Query(default=sync_review_service.DEFAULT_LIMIT, ge=1, le=sync_review_service.MAX_LIMIT),
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
@@ -171,7 +173,8 @@ async def list_conflicts(
     return await sync_review_service.list_items(
         db, is_admin=is_admin, status=status, result_code=result_code, op_type=op_type,
         operator_id=operator_id, stale_context=stale_context, device_id=device_id,
-        received_from=received_from, received_to=received_to, limit=limit, offset=offset,
+        received_from=received_from, received_to=received_to,
+        resolved_from=resolved_from, resolved_to=resolved_to, limit=limit, offset=offset,
     )
 
 
@@ -182,6 +185,16 @@ async def sheet_sync_open_count(
     user=Depends(require_roles(*ADMINISTRATOR_ONLY_ROLES)),
 ):
     return {"count": await sync_review_service.count_open_sheet_sync(db, result_code=result_code)}
+
+
+@router.get("/conflicts/reopen-sheet-sync-count", response_model=SheetSyncOpenCount)
+async def reopen_sheet_sync_count(
+    since: datetime | None = None,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(require_roles(*ADMINISTRATOR_ONLY_ROLES)),
+):
+    """Preview count for the bulk reopen window (administrator-only)."""
+    return {"count": await sync_review_service.count_dismissed_sheet_sync(db, since=since)}
 
 
 @router.post("/conflicts/dismiss-sheet-sync", response_model=BulkDismissSheetSyncResponse)

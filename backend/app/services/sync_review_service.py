@@ -238,6 +238,8 @@ async def list_items(
     device_id: uuid.UUID | None = None,
     received_from: datetime | None = None,
     received_to: datetime | None = None,
+    resolved_from: datetime | None = None,
+    resolved_to: datetime | None = None,
     limit: int = DEFAULT_LIMIT,
     offset: int = 0,
 ) -> dict:
@@ -261,6 +263,10 @@ async def list_items(
         conds.append(ClientOperation.received_at >= received_from)
     if received_to:
         conds.append(ClientOperation.received_at <= received_to)
+    if resolved_from:
+        conds.append(ClientOperation.resolved_at >= resolved_from)
+    if resolved_to:
+        conds.append(ClientOperation.resolved_at <= resolved_to)
 
     total = (await db.execute(select(func.count()).select_from(ClientOperation).where(*conds))).scalar_one()
     # Section 9.8: stale_context first; then oldest first (nothing expires,
@@ -707,6 +713,25 @@ async def reopen(
     return {"op_id": op_id, "status": restore}
 
 
+def _dismissed_sheet_sync_conds(since: datetime | None):
+    from app.services.legacy_sheet_sync.runner import DEVICE_ID
+
+    conds = [
+        ClientOperation.device_id == DEVICE_ID,
+        ClientOperation.status == OP_STATUS_RESOLVED,
+        ClientOperation.resolution == RESOLUTION_DISMISSED,
+    ]
+    if since is not None:
+        conds.append(ClientOperation.resolved_at >= since)
+    return conds
+
+
+async def count_dismissed_sheet_sync(db: AsyncSession, *, since: datetime | None = None) -> int:
+    """Preview for bulk reopen: how many ops ``reopen_sheet_sync`` would reopen."""
+    conds = _dismissed_sheet_sync_conds(since)
+    return (await db.execute(select(func.count()).select_from(ClientOperation).where(*conds))).scalar_one()
+
+
 async def reopen_sheet_sync(
     db: AsyncSession,
     actor_id: uuid.UUID,
@@ -718,17 +743,9 @@ async def reopen_sheet_sync(
 ) -> dict:
     """Reopen every dismissed Legacy Sheet Sync op (optionally only those
     dismissed at/after ``since``), one audited ``reopen()`` each."""
-    from app.services.legacy_sheet_sync.runner import DEVICE_ID
-
     if not (reason or "").strip():
         raise InvalidInputError("A reason is required.")
-    conds = [
-        ClientOperation.device_id == DEVICE_ID,
-        ClientOperation.status == OP_STATUS_RESOLVED,
-        ClientOperation.resolution == RESOLUTION_DISMISSED,
-    ]
-    if since is not None:
-        conds.append(ClientOperation.resolved_at >= since)
+    conds = _dismissed_sheet_sync_conds(since)
     ids = list((await db.execute(select(ClientOperation.op_id).where(*conds).order_by(ClientOperation.received_at))).scalars())
     reopened = skipped = 0
     for op_id in ids:

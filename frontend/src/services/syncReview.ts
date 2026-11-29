@@ -31,6 +31,8 @@ export interface SyncConflictItem {
   receipt_outcome: string | null;
   resolution: string | null;
   dismiss_reason: string | null;
+  resolved_by?: SyncPerson | null;
+  resolved_at?: string | null;
 }
 
 export interface SyncConflictPage {
@@ -40,7 +42,7 @@ export interface SyncConflictPage {
   items: SyncConflictItem[];
 }
 
-export async function fetchSyncConflicts(params: { limit?: number; offset?: number; status?: string } = {}): Promise<SyncConflictPage> {
+export async function fetchSyncConflicts(params: { limit?: number; offset?: number; status?: string; resolved_from?: string; resolved_to?: string } = {}): Promise<SyncConflictPage> {
   const resp = await api.get<SyncConflictPage>("/sync/conflicts", { params });
   return resp.data;
 }
@@ -67,7 +69,20 @@ export async function reopenSyncConflict(opId: string, reason: string): Promise<
   await api.post(`/sync/conflicts/${opId}/reopen`, { reason });
 }
 
-export async function reopenAllSheetSyncConflicts(reason: string): Promise<{ reopened: number; skipped: number }> {
-  const resp = await api.post<{ reopened: number; skipped: number }>("/sync/conflicts/reopen-sheet-sync", { reason });
+export async function reopenAllSheetSyncConflicts(
+  reason: string,
+  since?: string,
+): Promise<{ reopened: number; skipped: number }> {
+  const resp = await api.post<{ reopened: number; skipped: number }>(
+    "/sync/conflicts/reopen-sheet-sync",
+    since ? { reason, since } : { reason },
+  );
   return resp.data;
+}
+
+export async function fetchReopenSheetSyncCount(since?: string): Promise<number> {
+  const resp = await api.get<{ count: number }>("/sync/conflicts/reopen-sheet-sync-count", {
+    params: since ? { since } : {},
+  });
+  return resp.data.count;
 }
