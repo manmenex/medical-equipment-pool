@@ -260,7 +260,7 @@ test("g: staleness warning after 4 hours requires acknowledgement and stays as a
   await setMeta(page, "last_snapshot_at", Date.now() - 5 * 3_600_000);
   await goOffline(context, page);
   await page.reload();
-  await goTo(page, "เบิก");
+  await goTo(page, "เบิกจ่าย");
   const gate = page.getByRole("alertdialog");
   await expect(gate).toContainText("ข้อมูลในเครื่องอาจล้าสมัย");
   await gate.getByRole("button", { name: "รับทราบและดำเนินการต่อ" }).click();
