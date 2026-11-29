@@ -309,11 +309,10 @@ function Register-MepRestoreDrillSchedule {
     $plain = $null
     try {
         $plain = [System.Net.NetworkCredential]::new('', $Password).Password
-        Register-ScheduledTask -TaskName $Script:RestoreDrillTaskName `
+        Register-MepScheduledTaskChecked -TaskName $Script:RestoreDrillTaskName `
             -Action $action -Trigger $trigger -Settings $settings `
-            -User $UserName -Password $plain -RunLevel Limited `
-            -Description 'First Sunday of each month 03:17: restores the newest backup into a disposable database, verifies it, drops it. Never touches the live DB. Registered by schedule-restore-drill.ps1.' `
-            -Force | Out-Null
+            -User $UserName -Password $plain `
+            -Description 'First Sunday of each month 03:17: restores the newest backup into a disposable database, verifies it, drops it. Never touches the live DB. Registered by schedule-restore-drill.ps1.'
     }
     finally { $plain = $null }
     Write-InstallLog -Phase 'schedule' -Message "Restore drill schedule registered (task='$Script:RestoreDrillTaskName')."
