@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -181,5 +181,39 @@ describe("WardSection combobox and quick wards", () => {
     const ids = screen.getAllByRole("listbox").map((l) => l.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(a.getAttribute("aria-controls")).not.toBe(b.getAttribute("aria-controls"));
+  });
+
+  it("closes on an outside click, keeps selection by option click, closes on Tab away", async () => {
+    const user = userEvent.setup();
+    renderIt();
+    const box = screen.getByRole("combobox", { name: "ค้นหาหอผู้ป่วย" });
+    await user.click(box);
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    await user.click(document.body);
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    await user.click(box);
+    await user.click(screen.getByRole("option", { name: "Ward 11A" }).querySelector("button")!);
+    expect(onWardChangeSpy).toHaveBeenCalledWith("w11");
+    expect(box).toHaveValue("Ward 11A");
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    await user.clear(box);
+    await user.type(box, "i");
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    await user.tab();
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("closes on a touch outside and when the + editor opens", async () => {
+    const user = userEvent.setup();
+    renderIt();
+    const box = screen.getByRole("combobox", { name: "ค้นหาหอผู้ป่วย" });
+    await user.click(box);
+    fireEvent.touchStart(document.body);
+    expect(screen.queryByRole("listbox")).toBeNull();
+    await user.click(box);
+    await user.click(await screen.findByRole("button", { name: "จัดการหอผู้ป่วยด่วน" }));
+    expect(screen.queryByRole("listbox")).toBeNull();
   });
 });
