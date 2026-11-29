@@ -41,9 +41,10 @@ body,
   height: 100%;
 }
 
-/* Personal font choice (set on :root by lib/theme.ts); unset = app default. */
+/* Unset = the DeviceFontSettings default stack (lib/deviceFont.ts DEFAULT_STACK);
+   a per-device choice overrides body font-family via an injected style. */
 body {
-  font-family: var(--font-body, theme("fontFamily.sans"));
+  font-family: var(--font-body, -apple-system, BlinkMacSystemFont, "Noto Sans Thai", "Segoe UI", sans-serif);
 }
 
 /* Print views never follow the personal theme: black on white. */

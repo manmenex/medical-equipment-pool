@@ -26,14 +26,14 @@ const rootVar = (n: string) => document.documentElement.style.getPropertyValue(n
 describe("theme library", () => {
   beforeEach(() => applyPreferences(null));
 
-  it("applies custom colours, font size and family as :root variables", () => {
-    applyPreferences({ mode: "custom", bg: "#F5EFE0", surface: "#FBF7EE", text: "#2B2B2B", accent: "#8A5A2B", font_size: 18, font_family: "serif" });
+  it("applies custom colours, font size as :root variables", () => {
+    applyPreferences({ mode: "custom", bg: "#F5EFE0", surface: "#FBF7EE", text: "#2B2B2B", accent: "#8A5A2B", font_size: 18 });
     expect(rootVar("--bg")).toBe("#F5EFE0");
     expect(rootVar("--surface")).toBe("#FBF7EE");
     expect(rootVar("--text")).toBe("#2B2B2B");
     expect(rootVar("--focus")).toBe("#8A5A2B");
     expect(document.documentElement.style.fontSize).toBe("18px");
-    expect(rootVar("--font-body")).toContain("serif");
+    expect(rootVar("--font-body")).toBe("");
     expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
 
@@ -47,6 +47,11 @@ describe("theme library", () => {
     applyPreferences({});
     expect(rootVar("--bg")).toBe("");
     expect(document.documentElement.style.fontSize).toBe("");
+  });
+
+  it("ignores a legacy stored font_family", () => {
+    applyPreferences({ mode: "custom", font_family: "serif" } as never);
+    expect(rootVar("--font-body")).toBe("");
   });
 
   it("derives muted text that stays readable and warns on low contrast", () => {

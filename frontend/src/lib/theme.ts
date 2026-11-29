@@ -1,7 +1,6 @@
 // Per-account theme. Server copy lives in users.ui_preferences
 // (GET/PUT /me/preferences); localStorage is only an instant-paint cache.
 export type ThemeMode = "system" | "light" | "dark" | "custom";
-export type FontFamilyKey = "default" | "system" | "serif";
 
 export interface UiPreferences {
   mode?: ThemeMode | null;
@@ -10,21 +9,11 @@ export interface UiPreferences {
   text?: string | null;
   accent?: string | null;
   font_size?: number | null;
-  font_family?: FontFamilyKey | null;
+  /** Retired: old saved preferences may still carry it; it is ignored. */
+  font_family?: unknown;
 }
 
 export const HEX_RE = /^#[0-9a-fA-F]{6}$/;
-export const FONT_STACKS: Record<FontFamilyKey, string> = {
-  default: '-apple-system, BlinkMacSystemFont, "Noto Sans Thai", "Segoe UI", sans-serif',
-  system: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-  // Trirong is used only if installed on the device (not bundled); falls back to common serifs.
-  serif: 'Trirong, "TH Sarabun New", "Noto Serif Thai", Georgia, "Times New Roman", serif',
-};
-export const FONT_LABELS: Record<FontFamilyKey, string> = {
-  default: "ค่าเริ่มต้น",
-  system: "ระบบ (Sans)",
-  serif: "ตัวมีหัว (Serif)",
-};
 
 export const DEFAULT_CUSTOM = { bg: "#e8edf4", surface: "#ffffff", text: "#0b1220", accent: "#1d4ed8" };
 export const PRESETS: { name: string; bg: string; surface: string; text: string; accent: string }[] = [
@@ -107,7 +96,6 @@ export function sanitize(p: unknown): UiPreferences {
     if (typeof o[k] === "string" && HEX_RE.test(o[k] as string)) out[k] = o[k] as string;
   }
   if (typeof o.font_size === "number" && o.font_size >= 14 && o.font_size <= 22) out.font_size = Math.round(o.font_size);
-  if (o.font_family === "default" || o.font_family === "system" || o.font_family === "serif") out.font_family = o.font_family;
   return out;
 }
 
@@ -137,8 +125,6 @@ export function applyPreferences(prefsIn: UiPreferences | null | undefined): voi
   // Native controls (select popups, scrollbars) follow the effective light/dark.
   root.style.colorScheme = dark ? "dark" : "light";
   root.style.fontSize = prefs.font_size ? `${prefs.font_size}px` : "";
-  if (prefs.font_family && prefs.font_family !== "default") root.style.setProperty("--font-body", FONT_STACKS[prefs.font_family]);
-  else root.style.removeProperty("--font-body");
 }
 
 export function readCachedPreferences(): UiPreferences | null {

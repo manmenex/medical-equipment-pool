@@ -3,13 +3,11 @@ import { useEffect, useState } from "react";
 import { useSaveUserTheme, useUserTheme } from "@/hooks/useUserTheme";
 import {
   DEFAULT_CUSTOM,
-  FONT_LABELS,
   PRESETS,
   applyPreferences,
   contrastWarning,
   isValidHex,
   readCachedPreferences,
-  type FontFamilyKey,
   type ThemeMode,
   type UiPreferences,
 } from "@/lib/theme";
@@ -140,20 +138,6 @@ export function ThemeSettings() {
           onChange={(e) => update({ font_size: Number(e.target.value) })}
         />
         <span>{draft.font_size ?? 16}px</span>
-      </label>
-      <label className="flex items-center gap-2 text-sm">
-        <span className="w-24">ฟอนต์</span>
-        <select
-          aria-label="ฟอนต์"
-          value={draft.font_family ?? "default"}
-          onChange={(e) => update({ font_family: e.target.value as FontFamilyKey })}
-        >
-          {(Object.keys(FONT_LABELS) as FontFamilyKey[]).map((f) => (
-            <option key={f} value={f}>
-              {FONT_LABELS[f]}
-            </option>
-          ))}
-        </select>
       </label>
 
       <div className="flex items-center gap-2">
