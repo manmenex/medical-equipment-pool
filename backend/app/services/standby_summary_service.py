@@ -42,7 +42,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from fastapi import Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -278,18 +278,21 @@ def _no_hn_at(t: _Tx, cutoff_at: datetime) -> bool:
     return (not t.has_hn) or (t.hn_added_at is not None and t.hn_added_at > cutoff_at)
 
 
-async def _category_equipment(db: AsyncSession, categories: list[EquipmentCategory]) -> list[Equipment]:
+async def _category_equipment(db: AsyncSession, categories: list[EquipmentCategory]):
+    """Only the columns the summary reads (id, status, created_at), not whole
+    ORM rows: this runs over every device of the category on each request."""
     if not categories:
         return []
-    rows = (
+    # Roadmap PR33 (D14): devices returned to their owner leave all counts.
+    return (
         await db.execute(
-            select(Equipment).where(
-                Equipment.category_id.in_([c.id for c in categories]), Equipment.deleted_at.is_(None)
+            select(Equipment.id, Equipment.status, Equipment.created_at).where(
+                Equipment.category_id.in_([c.id for c in categories]),
+                Equipment.deleted_at.is_(None),
+                Equipment.returned_to_owner_at.is_(None),
             )
         )
-    ).scalars().all()
-    # Roadmap PR33 (D14): devices returned to their owner leave all counts.
-    return [e for e in rows if e.returned_to_owner_at is None]
+    ).all()
 
 
 async def _stock_delta(
@@ -445,9 +448,9 @@ async def build_summary(db: AsyncSession, summary_date: date, cutoff: str) -> St
     p_ids = {e.id for e in p_equipment}
     returned = 0
     if p_ids:
-        rows = (
+        returned = (
             await db.execute(
-                select(BorrowTransaction.id).where(
+                select(func.count(BorrowTransaction.id)).where(
                     BorrowTransaction.equipment_id.in_(p_ids),
                     BorrowTransaction.status != TransactionStatus.VOIDED,
                     BorrowTransaction.returned_at.is_not(None),
@@ -455,8 +458,7 @@ async def build_summary(db: AsyncSession, summary_date: date, cutoff: str) -> St
                     BorrowTransaction.returned_at <= cutoff_at,
                 )
             )
-        ).all()
-        returned = len(rows)
+        ).scalar_one()
 
     return StandbySummary(
         summary_date=summary_date,

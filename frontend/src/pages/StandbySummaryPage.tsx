@@ -1,6 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ListSkeleton } from "@/components/Skeleton";
-import { useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 
 import { canDispatchOrReceiveEquipment, useAuth } from "@/hooks/useAuth";
 import { apiErrorMessage } from "@/services/api";
@@ -22,6 +22,9 @@ import { currentBusinessDate } from "@/utils/shift";
 // whenever it was edited. Only counts are shown: no HN, no patient data.
 
 const MAX_VALUE = 9999;
+// Summaries are only edited from this page (mutations update the cache), so a
+// short staleTime avoids refetching on every remount / window focus.
+const STALE_MS = 30_000;
 
 interface EditableNumberProps {
   field: StandbyField;
@@ -33,7 +36,13 @@ interface EditableNumberProps {
 }
 
 /** Number input that saves on blur/Enter, with a system-value hint + reset when edited. */
-export function EditableNumber({ field, label, disabled, compact = false, onSave }: EditableNumberProps) {
+export const EditableNumber = memo(function EditableNumber({
+  field,
+  label,
+  disabled,
+  compact = false,
+  onSave,
+}: EditableNumberProps) {
   const shown = field.effective_value === null ? "" : String(field.effective_value);
   const [draft, setDraft] = useState(shown);
   useEffect(() => setDraft(shown), [shown]);
@@ -140,7 +149,7 @@ export function EditableNumber({ field, label, disabled, compact = false, onSave
       )}
     </span>
   );
-}
+});
 
 function groupWards(wards: StandbyField[]) {
   const groups: { id: string; title: string; wards: StandbyField[] }[] = [];
@@ -223,11 +232,14 @@ export function StandbySummaryPage() {
     queryKey: summaryKey,
     queryFn: () => fetchStandbySummary(date, cutoff),
     enabled: allowed && Boolean(date),
+    staleTime: STALE_MS,
+    placeholderData: keepPreviousData,
   });
   const text = useQuery({
     queryKey: ["standby-text", date, cutoff],
     queryFn: () => fetchStandbyText(date, cutoff),
     enabled: allowed && Boolean(date),
+    staleTime: STALE_MS,
   });
 
   const edit = useMutation({
@@ -238,7 +250,8 @@ export function StandbySummaryPage() {
       void queryClient.invalidateQueries({ queryKey: ["standby-text", date, cutoff] });
     },
   });
-  const onSave = (key: string, value: number | null) => edit.mutate({ key, value });
+  const { mutate: mutateEdit } = edit;
+  const onSave = useCallback((key: string, value: number | null) => mutateEdit({ key, value }), [mutateEdit]);
 
   const copy = async () => {
     if (text.data === undefined) return;
@@ -262,6 +275,9 @@ export function StandbySummaryPage() {
     }
   };
 
+  const data = summary.data;
+  const wardGroups = useMemo(() => groupWards(data?.infusion.wards ?? []), [data?.infusion.wards]);
+
   if (!allowed) {
     return (
       <section className="p-4">
@@ -271,7 +287,6 @@ export function StandbySummaryPage() {
     );
   }
 
-  const data = summary.data;
   const disabled = edit.isPending;
   const toggleCls = (active: boolean) =>
     `min-h-[44px] rounded-lg border px-2 py-2 text-sm font-medium sm:px-3 ${
@@ -389,7 +404,7 @@ export function StandbySummaryPage() {
 
             <div className="md:hidden" data-testid="standby-mobile-list">
               {data.infusion.wards.length === 0 && <p className="py-2 text-sm">ไม่มีเครื่อง Stand By ที่หอผู้ป่วย</p>}
-              {groupWards(data.infusion.wards).map((g) => (
+              {wardGroups.map((g) => (
                 <div key={g.id} role="group" aria-label={g.title} className="mb-3 last:mb-0">
                   <h3 className="sticky top-0 z-10 rounded-md bg-[var(--surface,var(--bg))] px-2 py-1.5 text-xs font-semibold text-[var(--text-muted)] ring-1 ring-[var(--border)]">
                     {g.title}
