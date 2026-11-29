@@ -144,14 +144,42 @@ describe("Monitor job dialog (แก้ไขงานนี้)", () => {
     expect(voidTransaction).toHaveBeenCalledWith("1", "คีย์ผิด");
   });
 
-  it("switches the whole slip to receipt through the per-transaction endpoint", async () => {
+  it("switch needs an explicit outcome (none preselected) and sends the chosen one", async () => {
     setup([ev("1"), ev("2")]);
     switchTransactionAction.mockImplementation(async (id: string) => ({ transaction: {}, new_transaction: { id: `R${id}` } }));
     const user = userEvent.setup();
     const dlg = await openJob(user);
     await user.click(within(dlg).getByRole("button", { name: "คีย์ผิด" }));
-    await user.click(within(dlg).getByRole("button", { name: "สลับทั้งงานเป็นรับคืน" }));
+    const sw = within(dlg).getByRole("button", { name: "สลับทั้งงานเป็นรับคืน" });
+    expect(within(dlg).getByRole("button", { name: "ใช้งานได้" })).toHaveAttribute("aria-pressed", "false");
+    expect(within(dlg).getByRole("button", { name: "ชำรุด" })).toHaveAttribute("aria-pressed", "false");
+    expect(sw).toBeDisabled();
+    expect(within(dlg).getByText(/ใช้กับทุกเครื่อง/)).toBeInTheDocument();
+    await user.click(within(dlg).getByRole("button", { name: "ชำรุด" }));
+    expect(sw).toBeEnabled();
+    await user.click(sw);
     await waitFor(() => expect(switchTransactionAction).toHaveBeenCalledTimes(2));
-    expect(switchTransactionAction).toHaveBeenCalledWith("1", { reason: "คีย์ผิด", outcome: "usable" });
+    expect(switchTransactionAction).toHaveBeenCalledWith("1", { reason: "คีย์ผิด", outcome: "defective" });
+    expect(switchTransactionAction).toHaveBeenCalledWith("2", { reason: "คีย์ผิด", outcome: "defective" });
+  });
+
+  it("a double click runs one loop, and a re-run never resends succeeded items", async () => {
+    setup([ev("1"), ev("2")]);
+    voidTransaction.mockImplementation(async (id: string) => {
+      await new Promise((r) => setTimeout(r, 20));
+      if (id === "2") throw new Error("boom");
+      return {};
+    });
+    const user = userEvent.setup();
+    const dlg = await openJob(user);
+    await user.click(within(dlg).getByRole("button", { name: "คีย์ผิด" }));
+    const btn = within(dlg).getByRole("button", { name: "ยกเลิกทั้งงาน" });
+    await user.dblClick(btn);
+    await waitFor(() => expect(within(dlg).getByRole("status")).toBeInTheDocument());
+    expect(voidTransaction).toHaveBeenCalledTimes(2); // one loop over two items
+    // locked until the events refresh: no resend of item 1 (or anything)
+    expect(btn).toBeDisabled();
+    await user.click(btn);
+    expect(voidTransaction).toHaveBeenCalledTimes(2);
   });
 });

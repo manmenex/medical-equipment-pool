@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { composeReason } from "@/components/TransactionCorrectionMenu";
 import { useQuickPresets } from "@/hooks/useQuickPresets";
@@ -31,22 +31,32 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
   const { reasons } = useQuickPresets();
   const [preset, setPreset] = useState<string | null>(null);
   const [other, setOther] = useState("");
-  const [outcome, setOutcome] = useState<ReceiptOutcome>("usable");
+  const [outcome, setOutcome] = useState<ReceiptOutcome | null>(null);
   const [wardId, setWardId] = useState("");
   const [busy, setBusy] = useState(false);
+  const running = useRef(false); // synchronous guard against a fast double tap
+  const [lockedFor, setLockedFor] = useState<MonitorEvent[] | null>(null);
   const [progress, setProgress] = useState<Record<string, Progress>>({});
   const { data: wards } = useQuery({ queryKey: ["wards"], queryFn: listWards, enabled: kind === "receipt" });
 
   const reason = composeReason(preset, other);
   const reasonOk = reason.length > 0 && reason.length <= WARD_CORRECTION_REASON_MAX_LENGTH;
-  const eligible = events.filter((e) => !e.voided);
+  // Locked after a run until the events refresh (a new array); items that already
+  // succeeded are never resent.
+  const locked = lockedFor === events;
+  const eligible = events.filter((e) => !e.voided && progress[e.id]?.state !== "ok");
   const switchTo = kind === "dispatch" ? "รับคืน" : "เบิกจ่าย";
-  const switchReady = reasonOk && (kind === "dispatch" || !!wardId);
+  const switchReady = reasonOk && (kind === "dispatch" ? outcome !== null : !!wardId);
 
   const run = async (action: "void" | "switch") => {
+    if (running.current || locked) return;
+    running.current = true;
     setBusy(true);
-    const next: Record<string, Progress> = {};
-    for (const e of events) next[e.id] = e.voided ? { state: "skipped" } : { state: "pending" };
+    const next: Record<string, Progress> = { ...progress };
+    for (const e of events) {
+      if (e.voided) next[e.id] = { state: "skipped" };
+      else if (next[e.id]?.state !== "ok") next[e.id] = { state: "pending" };
+    }
     setProgress({ ...next });
     let focus: { id: string; kind: MonitorKind } | null = null;
     for (const e of eligible) {
@@ -57,7 +67,7 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
         else {
           const res = await switchTransactionAction(
             e.id,
-            kind === "dispatch" ? { reason, outcome } : { reason, ward_id: wardId },
+            kind === "dispatch" ? { reason, outcome: outcome! } : { reason, ward_id: wardId },
           );
           const id = res?.new_transaction?.id;
           if (!focus && id) focus = { id, kind: kind === "dispatch" ? "receipt" : "dispatch" };
@@ -69,6 +79,8 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
       setProgress({ ...next });
     }
     setBusy(false);
+    setLockedFor(events);
+    running.current = false;
     onFinished(focus);
   };
 
@@ -136,7 +148,9 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
         </div>
 
         {kind === "dispatch" ? (
-          <div className="grid grid-cols-2 gap-2" aria-label="ผลการรับคืน">
+          <div>
+          <p className="mb-1 text-sm font-medium">ผลการรับคืน (ใช้กับทุกเครื่องในงานนี้) *</p>
+          <div className="grid grid-cols-2 gap-2" role="group" aria-label="ผลการรับคืน">
             {(
               [
                 ["usable", "ใช้งานได้"],
@@ -153,6 +167,7 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
                 {label}
               </button>
             ))}
+          </div>
           </div>
         ) : (
           <select
@@ -173,7 +188,7 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
         <div className="flex flex-col gap-2">
           <button
             type="button"
-            disabled={!reasonOk || busy || eligible.length === 0}
+            disabled={!reasonOk || busy || locked || eligible.length === 0}
             onClick={() => void run("void")}
             className="min-h-11 rounded-lg bg-status-repair font-medium text-white disabled:opacity-60"
           >
@@ -181,7 +196,7 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
           </button>
           <button
             type="button"
-            disabled={!switchReady || busy || eligible.length === 0}
+            disabled={!switchReady || busy || locked || eligible.length === 0}
             onClick={() => void run("switch")}
             className="min-h-11 rounded-lg bg-status-borrowed font-medium text-white disabled:opacity-60"
           >
@@ -191,7 +206,7 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
 
         {finished && (
           <p role="status" className="text-sm">
-            สำเร็จ {done} จาก {eligible.length} รายการ{failed > 0 ? ` · ไม่สำเร็จ ${failed} รายการ (รายการอื่นไม่ได้รับผลกระทบ)` : ""}
+            สำเร็จ {done} จาก {events.filter((e) => !e.voided).length} รายการ{failed > 0 ? ` · ไม่สำเร็จ ${failed} รายการ (รายการอื่นไม่ได้รับผลกระทบ)` : ""}
           </p>
         )}
 
