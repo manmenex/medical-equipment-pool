@@ -30,6 +30,10 @@ from app.schemas.sync_review import (
     ApplyNowRequest,
     BulkDismissSheetSyncRequest,
     BulkDismissSheetSyncResponse,
+    BulkReopenSheetSyncRequest,
+    BulkReopenSheetSyncResponse,
+    ReopenRequest,
+    ReopenResponse,
     SheetSyncOpenCount,
     DismissRequest,
     ReviewDetail,
@@ -194,6 +198,32 @@ async def dismiss_sheet_sync_conflicts(
         db, user.id, result_code=payload.result_code, reason=payload.reason, note=payload.note,
         ip_address=ip, user_agent=ua,
     )
+
+
+@router.post("/conflicts/reopen-sheet-sync", response_model=BulkReopenSheetSyncResponse)
+async def reopen_sheet_sync_conflicts(
+    payload: BulkReopenSheetSyncRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(require_roles(*ADMINISTRATOR_ONLY_ROLES)),
+):
+    """Administrator-only bulk reopen of dismissed Legacy Sheet Sync conflicts."""
+    ip, ua = _client(request)
+    return await sync_review_service.reopen_sheet_sync(
+        db, user.id, reason=payload.reason, since=payload.since, ip_address=ip, user_agent=ua
+    )
+
+
+@router.post("/conflicts/{op_id}/reopen", response_model=ReopenResponse)
+async def reopen_conflict(
+    op_id: uuid.UUID,
+    payload: ReopenRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(require_roles(*ADMINISTRATOR_ONLY_ROLES)),
+):
+    ip, ua = _client(request)
+    return await sync_review_service.reopen(db, op_id, user.id, reason=payload.reason, ip_address=ip, user_agent=ua)
 
 
 @router.get("/conflicts/{op_id}", response_model=ReviewDetail)

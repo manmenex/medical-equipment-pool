@@ -11,12 +11,16 @@ const dismissSyncConflict = vi.fn();
 const applySyncConflictNow = vi.fn();
 const fetchSheetSyncOpenCount = vi.fn();
 const dismissAllSheetSyncConflicts = vi.fn();
+const reopenSyncConflict = vi.fn();
+const reopenAllSheetSyncConflicts = vi.fn();
 vi.mock("@/services/syncReview", () => ({
   fetchSyncConflicts: (...a: unknown[]) => fetchSyncConflicts(...a),
   dismissSyncConflict: (...a: unknown[]) => dismissSyncConflict(...a),
   applySyncConflictNow: (...a: unknown[]) => applySyncConflictNow(...a),
   fetchSheetSyncOpenCount: (...a: unknown[]) => fetchSheetSyncOpenCount(...a),
   dismissAllSheetSyncConflicts: (...a: unknown[]) => dismissAllSheetSyncConflicts(...a),
+  reopenSyncConflict: (...a: unknown[]) => reopenSyncConflict(...a),
+  reopenAllSheetSyncConflicts: (...a: unknown[]) => reopenAllSheetSyncConflicts(...a),
 }));
 
 let mockUser: UserProfile | null = null;
@@ -75,6 +79,8 @@ beforeEach(() => {
   fetchSheetSyncOpenCount.mockReset().mockResolvedValue(3);
   dismissAllSheetSyncConflicts.mockReset().mockResolvedValue({ dismissed: 3, skipped: 0 });
   applySyncConflictNow.mockReset().mockResolvedValue(undefined);
+  reopenSyncConflict.mockReset().mockResolvedValue(undefined);
+  reopenAllSheetSyncConflicts.mockReset().mockResolvedValue({ reopened: 2, skipped: 0 });
 });
 afterEach(() => vi.clearAllMocks());
 
@@ -184,5 +190,51 @@ describe("SyncReviewPage", () => {
     await waitFor(() => expect(dismissAllSheetSyncConflicts).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(fetchSheetSyncOpenCount.mock.calls.length).toBeGreaterThan(1));
     expect(await screen.findByTestId("sync-review-message")).toHaveTextContent("3 รายการ");
+  });
+
+  it("dismissed tab is admin-only and reopens a single item with a reason", async () => {
+    mockUser = makeUser("equipment_pool_staff");
+    const { unmount } = renderPage();
+    await screen.findByText("BCM123");
+    expect(screen.queryByRole("tab", { name: "ที่ปิดแล้ว" })).toBeNull();
+    unmount();
+
+    mockUser = makeUser("administrator");
+    fetchSyncConflicts.mockImplementation((p: { status?: string }) =>
+      Promise.resolve(
+        p?.status === "dismissed"
+          ? page([item({ status: "resolved", resolution: "dismissed", dismiss_reason: "not_real" })])
+          : page([item()]),
+      ),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("tab", { name: "ที่ปิดแล้ว" }));
+    fireEvent.click(await screen.findByRole("button", { name: "เปิดคืน" }));
+    const confirm = screen.getByRole("button", { name: "ยืนยัน" });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("เหตุผล"), { target: { value: "ปิดผิด" } });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(reopenSyncConflict).toHaveBeenCalledWith("op-1", "ปิดผิด"));
+    expect(await screen.findByTestId("sync-review-message")).toHaveTextContent("เปิดคืนรายการเรียบร้อย");
+    await waitFor(() => expect(fetchSheetSyncOpenCount.mock.calls.length).toBeGreaterThan(1));
+  });
+
+  it("bulk reopen of Sheet Sync items confirms with a required reason", async () => {
+    mockUser = makeUser("administrator");
+    fetchSyncConflicts.mockImplementation((p: { status?: string }) =>
+      Promise.resolve(
+        p?.status === "dismissed" ? page([item({ status: "resolved", resolution: "dismissed" })]) : page([item()]),
+      ),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("tab", { name: "ที่ปิดแล้ว" }));
+    fireEvent.click(await screen.findByRole("button", { name: "เปิดคืนรายการ Sheet Sync ที่ปิดไว้" }));
+    const confirm = screen.getByRole("button", { name: "ยืนยัน" });
+    expect(confirm).toBeDisabled();
+    expect(reopenAllSheetSyncConflicts).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("เหตุผล"), { target: { value: "ตรวจใหม่" } });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(reopenAllSheetSyncConflicts).toHaveBeenCalledWith("ตรวจใหม่"));
+    expect(await screen.findByTestId("sync-review-message")).toHaveTextContent("2 รายการ");
   });
 });
