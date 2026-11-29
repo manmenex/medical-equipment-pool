@@ -74,7 +74,7 @@ describe("AppShell navigation", () => {
   it("keeps the daily-work links for pool staff", () => {
     mockUser = makeUser("equipment_pool_staff");
     renderShell();
-    for (const name of [/หน้าหลัก/, /ค้นหา/, /^.{0,3}\s*เบิก$/, /รับคืน/, /Monitor/, /สรุป Stand By/, /รายงาน/]) {
+    for (const name of [/หน้าหลัก/, /ค้นหา/, /^.{0,3}\s*เบิกจ่าย$/, /รับคืน/, /Monitor/, /สรุป Stand By/, /รายงาน/]) {
       expect(screen.getAllByRole("link", { name }).length).toBeGreaterThan(0);
     }
   });

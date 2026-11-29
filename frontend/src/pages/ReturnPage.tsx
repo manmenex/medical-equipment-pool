@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 
 import { CuffsOutstandingPanel } from "@/components/CuffsOutstandingPanel";
 import { ChecksEditor } from "@/components/entry/ChecksEditor";
 import { CheckGlyphs, ItemEditPanel } from "@/components/entry/ItemEditPanel";
+import { QuickDispatchModal } from "@/components/entry/InlineSwitchModals";
 import { resolveBcmText } from "@/components/entry/lookup";
 import { ScanBar } from "@/components/entry/ScanBar";
 import { useWardRefs } from "@/components/entry/useWardRefs";
@@ -29,6 +30,13 @@ import type { Checks, ChecklistKind, Cuffs, Equipment, EquipmentStatus, Equipmen
 // for Cryo-Cuff, the cuffs handed back (default = issued; fewer = partial).
 // Roadmap PR8B/ADR-006: the outcome is the operator's explicit choice
 // (usable/defective); the checks only trigger a prompt, never an auto-change.
+/** A scanned device that is already available at the pool: shown as a warning row, never submitted as a receipt. */
+interface PoolItem {
+  equipmentId: string;
+  bcm: string;
+  name: string;
+}
+
 export interface ReceiptItem {
   equipmentId: string;
   transactionId: string;
@@ -55,7 +63,6 @@ function cuffsOf(c: Checks): Cuffs | null {
 
 export function ReturnPage() {
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
   const presetEquipmentId = searchParams.get("equipment_id");
   const offline = useOfflineMode();
   const { wards, departments } = useWardRefs(offline);
@@ -78,13 +85,18 @@ export function ReturnPage() {
   const [adding, setAdding] = useState(false);
   const [showOpen, setShowOpen] = useState(false);
   // D28 layer 1: a scanned device that is already at the pool -> offer a one-tap switch to dispatch.
-  const [switchPrompt, setSwitchPrompt] = useState<string | null>(null);
+  const [poolItems, setPoolItems] = useState<PoolItem[]>([]);
+  const [dispatchFor, setDispatchFor] = useState<string | null>(null);
+  const [inlineMsg, setInlineMsg] = useState<string | null>(null);
   // D28 layer 2: undo window of the last online save (never set for queued offline ops).
   const [undo, setUndo] = useState<UndoTarget | null>(null);
   const itemsRef = useRef<ReceiptItem[]>([]);
   itemsRef.current = items;
+  const poolRef = useRef<PoolItem[]>([]);
+  poolRef.current = poolItems;
   useDirtyForm(items.length > 0);
 
+  const dispatchItem = poolItems.find((p) => p.equipmentId === dispatchFor) ?? null;
   const ward = wards.find((w) => w.id === wardId);
   const { data: active } = useQuery({
     queryKey: ["active-borrows"],
@@ -112,9 +124,8 @@ export function ReturnPage() {
   const addEquipment = useCallback(
     async (eq: Pick<Equipment, "id" | "bcm_code" | "asset_number" | "equipment_name" | "equipment_source"> & { status?: EquipmentStatus }) => {
       const label = eq.bcm_code ?? eq.asset_number ?? eq.equipment_name;
-      if (itemsRef.current.some((i) => i.equipmentId === eq.id)) {
+      if (itemsRef.current.some((i) => i.equipmentId === eq.id) || poolRef.current.some((p) => p.equipmentId === eq.id)) {
         // D28 layer 1: a device scanned twice in one batch is flagged at once, never added twice.
-        setSwitchPrompt(null);
         setNotice(`⚠ ${label} สแกนซ้ำ อยู่ในรายการแล้ว`);
         return `⚠ ${label} สแกนซ้ำ อยู่ในรายการแล้ว`;
       }
@@ -150,15 +161,16 @@ export function ReturnPage() {
         }
         if (!offline && fresh === "available_at_pool") {
           setNotice(null);
-          setSwitchPrompt(eq.id);
+          setPoolItems((prev) =>
+            prev.some((p) => p.equipmentId === eq.id) ? prev : [...prev, { equipmentId: eq.id, bcm: label, name: eq.equipment_name }],
+          );
           return `${label} ยังไม่ได้ถูกจ่ายออก ต้องเลือกสลับไปเบิก`;
         }
-        setSwitchPrompt(null);
         setNotice(`⛔ ${label} ไม่ได้ถูกจ่ายออกไป ไม่ถูกเพิ่ม`);
         return `⛔ ${label} ไม่ได้ถูกจ่ายออกไป ไม่ถูกเพิ่ม`;
       }
-      setSwitchPrompt(null);
       setNotice(null);
+      setInlineMsg(null);
       setDone([]);
       const add = item;
       setItems((prev) => (prev.some((i) => i.equipmentId === eq.id) ? prev : [...prev, add]));
@@ -388,19 +400,39 @@ export function ReturnPage() {
                 {notice}
               </p>
             )}
-            {switchPrompt && (
-              <div role="alert" className="mt-2 flex items-center gap-2 rounded-lg border border-amber-500/60 bg-amber-500/10 px-3 py-2 text-sm">
-                <span className="min-w-0 flex-1">เครื่องนี้อยู่ในคลัง — จ่ายแทน?</span>
-                <button
-                  type="button"
-                  onClick={() => navigate(`/borrow?equipment_id=${switchPrompt}`)}
-                  className="min-h-11 whitespace-nowrap rounded-md bg-status-borrowed px-3 text-xs font-medium text-white"
-                >
-                  จ่ายแทน
-                </button>
-              </div>
+            {inlineMsg && (
+              <p role="status" className="mt-2 rounded-lg bg-status-available/10 px-3 py-2 text-sm text-status-available">
+                {inlineMsg}
+              </p>
             )}
             <ul className="mt-2 flex flex-col gap-1.5">
+              {poolItems.map((p) => (
+                <li key={`pool-${p.equipmentId}`} className="flex flex-col gap-1">
+                  <div className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-amber-500/60 bg-amber-500/10 px-3 py-2">
+                    <strong className="text-sm">{p.bcm}</strong>
+                    <span className="min-w-0 flex-1 truncate text-xs text-[var(--text-muted)]">{p.name}</span>
+                    <span className="whitespace-nowrap text-xs font-medium text-amber-400">⚠ อยู่ในคลัง</span>
+                    <button
+                      type="button"
+                      aria-label={`ยกเลิก ${p.bcm}`}
+                      onClick={() => setPoolItems((prev) => prev.filter((x) => x.equipmentId !== p.equipmentId))}
+                      className="min-h-11 min-w-11 rounded-md border border-[var(--border)] px-2 text-xs"
+                    >
+                      ยกเลิก
+                    </button>
+                  </div>
+                  <div role="alert" className="flex items-center gap-2 rounded-lg border border-amber-500/60 bg-amber-500/10 px-3 py-2 text-sm">
+                    <span className="min-w-0 flex-1">เครื่องนี้อยู่ในคลัง — จ่ายแทน?</span>
+                    <button
+                      type="button"
+                      onClick={() => setDispatchFor(p.equipmentId)}
+                      className="min-h-11 whitespace-nowrap rounded-md bg-status-borrowed px-3 text-xs font-medium text-white"
+                    >
+                      จ่ายแทน
+                    </button>
+                  </div>
+                </li>
+              ))}
               {items.map((it) => {
                 const open = editing === it.transactionId;
                 const cuffs = cuffsOf(it.checks);
@@ -512,6 +544,22 @@ export function ReturnPage() {
             <p className="text-xs text-[var(--text-muted)]">เวลาและกะบันทึกอัตโนมัติ</p>
           </div>
         </>
+      )}
+      {dispatchItem && (
+        <QuickDispatchModal
+          equipmentId={dispatchItem.equipmentId}
+          bcm={dispatchItem.bcm}
+          name={dispatchItem.name}
+          wards={wards}
+          departments={departments}
+          onClose={() => setDispatchFor(null)}
+          onDone={(wardName) => {
+            setPoolItems((prev) => prev.filter((x) => x.equipmentId !== dispatchItem.equipmentId));
+            setDispatchFor(null);
+            setInlineMsg(`✓ จ่าย ${dispatchItem.bcm}${wardName ? ` ไป ${wardName}` : ""} แล้ว`);
+            void queryClient.invalidateQueries({ queryKey: ["active-borrows"] });
+          }}
+        />
       )}
       {undo && <UndoToast key={undo.ids.join(",")} {...undo} onClose={() => setUndo(null)} onUndone={({ failedIds }) => setDone((prev) => prev.filter((d) => d.id && failedIds.includes(d.id)))} />}
     </div>

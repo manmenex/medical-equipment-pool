@@ -244,7 +244,7 @@ describe("Dispatch -> receipt workflow (Roadmap PR11 required end-to-end test, s
 
     await user.type(screen.getByLabelText("ค้นหาหอผู้ป่วย"), "Ward A");
     await user.click(within(await screen.findByRole("listbox")).getByRole("button"));
-    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิก (1 เครื่อง)" }));
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" }));
 
     await waitFor(() => expect(dispatchBatch).toHaveBeenCalledTimes(1));
     expect(dispatchBatch).toHaveBeenCalledWith(

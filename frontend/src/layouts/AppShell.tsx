@@ -39,7 +39,7 @@ const BASE_NAV_ITEMS: NavItem[] = [
 // terminology retires everywhere in the UI (docs/audits/
 // 04-consolidated-implementation-plan.md Part D, PR11 acceptance criteria).
 const DISPATCH_NAV_ITEMS: NavItem[] = [
-  { to: "/borrow", label: "เบิก", icon: "📷" },
+  { to: "/borrow", label: "เบิกจ่าย", icon: "📷" },
   { to: "/return", label: "รับคืน", icon: "↩️" },
   // Roadmap PR32 (D9/D13): read-only Monitor, Equipment Pool staff + admin.
   { to: "/monitor", label: "Monitor การจ่าย/รับ", short: "Monitor", icon: "🖥️" },
