@@ -65,6 +65,7 @@ describe("theme library", () => {
 describe("ThemeSettings", () => {
   beforeEach(() => {
     localStorage.clear();
+    window.localStorage.setItem("settings.openSections", JSON.stringify(["my-theme"])); // sections start collapsed
     applyPreferences(null);
     useAuthStore.setState({ accessToken: "t" });
     fetchPreferences.mockReset().mockResolvedValue({});

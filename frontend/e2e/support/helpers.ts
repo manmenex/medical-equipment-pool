@@ -84,6 +84,12 @@ export async function goTo(page: Page, label: string): Promise<void> {
   }
   // Data-management pages live in the Settings hub, not the sidebar.
   await page.locator("aside").getByRole("link", { name: "ตั้งค่า", exact: false }).first().click();
+  // Settings sections start collapsed; expand them so the hub links are reachable.
+  await page.locator("main h2 button[aria-expanded]").first().waitFor();
+  const collapsed = page.locator('main h2 button[aria-expanded="false"]');
+  while ((await collapsed.count()) > 0) {
+    await collapsed.first().click();
+  }
   await page.locator("main").getByRole("link", { name: label, exact: false }).first().click();
 }
 

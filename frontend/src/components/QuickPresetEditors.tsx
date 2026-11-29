@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { CollapsibleSection } from "@/components/CollapsibleSection";
+
 import { QUICK_PRESETS_KEY, useQuickPresets } from "@/hooks/useQuickPresets";
 import { apiErrorMessage } from "@/services/api";
 import { listWards } from "@/services/masterData";
@@ -89,7 +91,7 @@ function Footer({ busy, error, dirty, onSave }: { busy: boolean; error: string |
   );
 }
 
-export function QuickWardsEditor({ onSaved }: { onSaved?: () => void }) {
+export function QuickWardsEditor({ onSaved, onDraftChange }: { onSaved?: () => void; onDraftChange?: (draft: string[]) => void }) {
   const { wardIds } = useQuickPresets();
   const { data: wards } = useQuery({ queryKey: ["wards"], queryFn: listWards });
   const [draft, setDraft] = useState<string[]>(wardIds);
@@ -97,6 +99,7 @@ export function QuickWardsEditor({ onSaved }: { onSaved?: () => void }) {
   const { busy, error, save } = useSave("ward_ids", onSaved);
   const key = wardIds.join(",");
   useEffect(() => setDraft(wardIds), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => onDraftChange?.(draft), [draft.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   const name = (id: string) => wards?.find((w) => w.id === id)?.name ?? id;
   const available = (wards ?? []).filter((w) => !draft.includes(w.id));
   const full = draft.length >= MAX_PRESET_ITEMS;
@@ -134,13 +137,14 @@ export function QuickWardsEditor({ onSaved }: { onSaved?: () => void }) {
   );
 }
 
-export function CorrectionReasonsEditor({ onSaved }: { onSaved?: () => void }) {
+export function CorrectionReasonsEditor({ onSaved, onDraftChange }: { onSaved?: () => void; onDraftChange?: (draft: string[]) => void }) {
   const { reasons } = useQuickPresets();
   const [draft, setDraft] = useState<string[]>(reasons);
   const [text, setText] = useState("");
   const { busy, error, save } = useSave("correction_reasons", onSaved);
   const key = reasons.join("\u0000");
   useEffect(() => setDraft(reasons), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => onDraftChange?.(draft), [draft.join("\u0000")]); // eslint-disable-line react-hooks/exhaustive-deps
   const t = text.trim();
   const canAdd = !!t && draft.length < MAX_PRESET_ITEMS && !draft.some((r) => r.toLowerCase() === t.toLowerCase());
   const add = () => {
@@ -201,22 +205,65 @@ export function PlusEditorButton({ label, title, children }: { label: string; ti
   );
 }
 
-export function QuickPresetsSection() {
-  const { canEdit } = useQuickPresets();
-  if (!canEdit) return null;
+const mockBox = "flex min-h-8 items-center rounded-lg border border-[var(--border)] px-3 text-xs text-[var(--text-muted)]";
+const mockChip = "rounded-full border border-[var(--border)] px-3 py-1 text-xs";
+
+/** Non-interactive mock of the Borrow/Return ward search box, "+" and chip row. */
+export function WardChipsPreview({ names }: { names: string[] }) {
   return (
-    <section aria-labelledby="quick-presets-heading" className="surface flex flex-col gap-4 rounded-xl border p-4">
-      <h2 id="quick-presets-heading" className="text-sm font-medium">
-        ตัวเลือกด่วน
-      </h2>
+    <div aria-label="ตัวอย่างหน้าเบิกจ่าย / รับคืน" role="group" className="pointer-events-none select-none rounded-lg border border-dashed border-[var(--border)] p-2">
+      <div className="mb-1.5 text-[10px] text-[var(--text-muted)]">ตัวอย่างหน้าเบิกจ่าย / รับคืน</div>
+      <div className="flex gap-2">
+        <div className={`${mockBox} flex-1`}>ค้นหาหอผู้ป่วย</div>
+        <div className="flex min-h-8 min-w-8 items-center justify-center rounded-lg border border-[var(--border)] text-base">+</div>
+      </div>
+      <ul aria-label="ตัวอย่างชิปหอผู้ป่วย" className="mt-1.5 flex flex-wrap gap-1.5">
+        {names.map((n) => (
+          <li key={n} className={mockChip}>
+            {n}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Non-interactive mock of the reason chips in the correction dialog. */
+export function ReasonChipsPreview({ reasons }: { reasons: string[] }) {
+  return (
+    <div aria-label="ตัวอย่างหน้าต่างแก้ไขรายการ" role="group" className="pointer-events-none select-none rounded-lg border border-dashed border-[var(--border)] p-2">
+      <div className="mb-1.5 text-[10px] text-[var(--text-muted)]">ตัวอย่างหน้าต่างแก้ไขรายการ · เหตุผล *</div>
+      <ul aria-label="ตัวอย่างชิปเหตุผล" className="flex flex-wrap gap-1.5">
+        {reasons.map((r) => (
+          <li key={r} className={mockChip}>
+            {r}
+          </li>
+        ))}
+        <li className="flex min-h-6 min-w-6 items-center justify-center rounded-lg border border-[var(--border)] text-sm">+</li>
+      </ul>
+    </div>
+  );
+}
+
+export function QuickPresetsSection() {
+  const { canEdit, wardIds, reasons } = useQuickPresets();
+  const { data: wards } = useQuery({ queryKey: ["wards"], queryFn: listWards });
+  const [wardDraft, setWardDraft] = useState<string[] | null>(null);
+  const [reasonDraft, setReasonDraft] = useState<string[] | null>(null);
+  if (!canEdit) return null;
+  const name = (id: string) => wards?.find((w) => w.id === id)?.name ?? id;
+  return (
+    <CollapsibleSection id="quick-presets" title="ตัวเลือกด่วน" hint="หอผู้ป่วยด่วนและเหตุผลการแก้ไขรายการ">
       <div className="flex flex-col gap-2">
         <h3 className="text-xs font-medium text-[var(--text-muted)]">หอผู้ป่วยด่วน (เบิกจ่าย / รับคืน)</h3>
-        <QuickWardsEditor />
+        <WardChipsPreview names={(wardDraft ?? wardIds).map(name)} />
+        <QuickWardsEditor onDraftChange={setWardDraft} />
       </div>
       <div className="flex flex-col gap-2">
         <h3 className="text-xs font-medium text-[var(--text-muted)]">เหตุผลการแก้ไขรายการ</h3>
-        <CorrectionReasonsEditor />
+        <ReasonChipsPreview reasons={reasonDraft ?? reasons} />
+        <CorrectionReasonsEditor onDraftChange={setReasonDraft} />
       </div>
-    </section>
+    </CollapsibleSection>
   );
 }
