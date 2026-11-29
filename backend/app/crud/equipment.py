@@ -582,31 +582,43 @@ async def get_history(db: AsyncSession, equipment_id: uuid.UUID) -> list[Equipme
     return list(result.scalars().all())
 
 
+DISPATCH_MATCH_WINDOW_SECONDS = 5
+
+
+def _as_utc(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
 async def get_dispatch_ward_names(
     db: AsyncSession, equipment_id: uuid.UUID, history: list[EquipmentStatusHistory]
 ) -> dict[uuid.UUID, str]:
-    """Read-only: map each issued_to_ward history row id to the ward name of
-    its dispatch transaction. Matching is by insertion order, never business
-    time (borrowed_at can be backdated or rewritten): the Nth newest
-    issued_to_ward row pairs with the Nth newest dispatch transaction
-    (ordered by created_at, then transaction_no). Voided dispatches are
-    included, since each wrote its own history row."""
+    """Read-only, one query: map an issued_to_ward history row id to the ward
+    name of the equipment's dispatch transaction whose insert time
+    (created_at, never the backdatable borrowed_at) is within +/-5 s of the
+    row's changed_at. Zero or several matches, or a "Correction:" row (e.g. an
+    undone receipt, which creates no transaction), yield no entry (null)."""
     from app.models.master_data import Ward
     from app.models.transaction import BorrowTransaction
 
-    rows = sorted(
-        (h for h in history if h.to_status == EquipmentStatus.ISSUED_TO_WARD.value),
-        key=lambda h: h.changed_at,
-        reverse=True,
-    )
+    rows = [
+        h
+        for h in history
+        if h.to_status == EquipmentStatus.ISSUED_TO_WARD.value
+        and not (h.reason or "").startswith("Correction:")
+    ]
     if not rows:
         return {}
     result = await db.execute(
-        select(Ward.name)
+        select(BorrowTransaction.created_at, Ward.name)
         .select_from(BorrowTransaction)
         .outerjoin(Ward, Ward.id == BorrowTransaction.ward_id)
         .where(BorrowTransaction.equipment_id == equipment_id)
-        .order_by(BorrowTransaction.created_at.desc(), BorrowTransaction.transaction_no.desc())
     )
-    names = [n for (n,) in result.all()]
-    return {h.id: n for h, n in zip(rows, names) if n}
+    txs = [(_as_utc(c), n) for c, n in result.all()]
+    out: dict[uuid.UUID, str] = {}
+    for h in rows:
+        at = _as_utc(h.changed_at)
+        near = [n for c, n in txs if abs((c - at).total_seconds()) <= DISPATCH_MATCH_WINDOW_SECONDS]
+        if len(near) == 1 and near[0]:
+            out[h.id] = near[0]
+    return out
