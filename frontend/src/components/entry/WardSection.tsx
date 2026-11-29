@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { PlusEditorButton, QuickWardsEditor } from "@/components/QuickPresetEditors";
 import { useQuickPresets } from "@/hooks/useQuickPresets";
@@ -50,6 +50,7 @@ export function WardSection({
   const [open, setOpen] = useState(false);
   // Only set by arrow keys / mouse hover; null means nothing is highlighted.
   const [active, setActive] = useState<number | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
   const uid = useId();
   const listId = `${uid}-ward-listbox`;
   const optId = (i: number) => `${uid}-ward-opt-${i}`;
@@ -65,6 +66,17 @@ export function WardSection({
     [text, wards, selected],
   );
   const showList = open && matches.length > 0;
+
+  // Close on any press outside the input + list (mouse, pen and touch).
+  useEffect(() => {
+    if (!open) return;
+    const onOutside = (e: Event) => {
+      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const events = ["pointerdown", "mousedown", "touchstart"] as const;
+    events.forEach((n) => document.addEventListener(n, onOutside));
+    return () => events.forEach((n) => document.removeEventListener(n, onOutside));
+  }, [open]);
   useEffect(() => setActive(null), [text]);
 
   // Enter picks only a highlighted item, or a single best exact/prefix match.
@@ -110,7 +122,14 @@ export function WardSection({
         <ShiftChip />
       </div>
       <div className="flex items-start gap-2">
-        <div className="relative min-w-0 flex-1">
+        <div
+          ref={wrapRef}
+          className="relative min-w-0 flex-1"
+          onBlur={(e) => {
+            // Focus left both the input and the list (e.g. Tab away).
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false);
+          }}
+        >
           <input
             role="combobox"
             aria-label="ค้นหาหอผู้ป่วย"
@@ -146,7 +165,7 @@ export function WardSection({
             className={inputCls}
           />
           {showList && (
-            <ul id={listId} role="listbox" className="surface absolute z-10 mt-1 max-h-56 w-full overflow-auto rounded-lg border shadow-lg">
+            <ul id={listId} role="listbox" onMouseDown={(e) => e.preventDefault()} className="surface absolute z-10 mt-1 max-h-56 w-full overflow-auto rounded-lg border shadow-lg">
               {matches.map((w, i) => (
                 <li key={w.id} id={optId(i)} role="option" aria-selected={i === active}>
                   <button
