@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ListSkeleton } from "@/components/Skeleton";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { SourceBadge, SOURCE_FILTER_LABELS } from "@/components/SourceBadge";
@@ -25,6 +25,8 @@ const SOURCE_OPTIONS: { value: EquipmentSource | ""; label: string }[] = [
   { value: "loan", label: SOURCE_FILTER_LABELS.loan },
 ];
 
+const PAGE_SIZE = 50;
+
 export function EquipmentListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [q, setQ] = useState(searchParams.get("q") ?? "");
@@ -33,7 +35,7 @@ export function EquipmentListPage() {
   const categoryId = searchParams.get("category_id") ?? "";
   const categories = useQuery({ queryKey: ["categories"], queryFn: listCategories, staleTime: 5 * 60_000 });
   const includeReturned = searchParams.get("include_returned") === "true";
-  const debouncedQ = useDebounce(q, 150);
+  const debouncedQ = useDebounce(q, 250);
 
   const query = useInfiniteQuery({
     queryKey: ["equipment", "search", debouncedQ, status, source, categoryId, includeReturned],
@@ -45,25 +47,38 @@ export function EquipmentListPage() {
         category_id: categoryId || undefined,
         include_returned: includeReturned || undefined,
         cursor: pageParam,
-        limit: 30,
+        limit: PAGE_SIZE,
       }),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.next_cursor,
+    staleTime: 30_000,
   });
+  const [visible, setVisible] = useState(PAGE_SIZE);
+  const filterKey = [debouncedQ, status, source, categoryId, includeReturned].join("|");
+  useEffect(() => setVisible(PAGE_SIZE), [filterKey]);
 
   const items = query.data?.pages.flatMap((p) => p.items) ?? [];
   const total = query.data?.pages[0]?.total ?? 0;
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
+  useEffect(() => {
+    if (hasNextPage && !isFetchingNextPage && items.length < visible) void fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, items.length, visible]);
+  const shown = items.slice(0, visible);
+  const canShowMore = items.length > visible || Boolean(hasNextPage);
 
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-lg font-semibold">ค้นหาเครื่องมือ</h1>
-      <div className="flex flex-col gap-2 md:flex-row md:items-center">
+      <div className="flex flex-col gap-2">
         <input
+          type="search"
+          aria-label="ค้นหาเครื่องมือ"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="ค้นหา: ชื่อเครื่อง / เลขครุภัณฑ์ / Serial / QR"
-          className="flex-1 rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 outline-none focus:border-status-borrowed"
+          className="w-full min-w-0 rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 outline-none focus:border-status-borrowed"
         />
+        <div className="flex flex-wrap items-center gap-2">
         <select
           value={status}
           onChange={(e) => {
@@ -128,12 +143,13 @@ export function EquipmentListPage() {
           />
           แสดงที่คืนผู้ให้ยืมแล้ว
         </label>
+        </div>
       </div>
 
       <div className="text-sm text-[var(--text-muted)]">พบ {total.toLocaleString()} รายการ</div>
 
       <div className="surface divide-y rounded-xl border">
-        {items.map((eq) => (
+        {shown.map((eq) => (
           <Link
             key={eq.id}
             to={`/equipment/${eq.id}`}
@@ -144,11 +160,16 @@ export function EquipmentListPage() {
                 {eq.equipment_name}
                 <SourceBadge source={eq.equipment_source} />
               </div>
-              <div className="truncate text-sm text-[var(--text-muted)]">
-                {eq.equipment_source && eq.equipment_source !== "pool" ? `รหัส ${eq.bcm_code ?? "-"}` : (eq.asset_number ?? "-")}
-                {eq.serial_number ? ` · SN ${eq.serial_number}` : ""}
-                {eq.returned_to_owner_at ? " · คืนผู้ให้ยืมแล้ว" : ""}
+              <div className="flex flex-wrap items-baseline gap-x-2 text-sm text-[var(--text-muted)]">
+                {eq.bcm_code && (
+                  <span className="font-semibold text-[var(--text)]">รหัส {eq.bcm_code}</span>
+                )}
+                {eq.asset_number && <span>{eq.asset_number}</span>}
+                {eq.serial_number && <span>SN {eq.serial_number}</span>}
               </div>
+              {eq.returned_to_owner_at && (
+                <div className="text-xs text-[var(--text-muted)]">คืนผู้ให้ยืมแล้ว</div>
+              )}
             </div>
             <StatusBadge status={eq.status} />
           </Link>
@@ -159,13 +180,13 @@ export function EquipmentListPage() {
         )}
       </div>
 
-      {query.hasNextPage && (
+      {canShowMore && (
         <button
-          onClick={() => query.fetchNextPage()}
-          disabled={query.isFetchingNextPage}
+          onClick={() => setVisible((v) => v + PAGE_SIZE)}
+          disabled={isFetchingNextPage}
           className="rounded-lg border border-[var(--border)] py-2 text-sm font-medium disabled:opacity-60"
         >
-          {query.isFetchingNextPage ? "กำลังโหลด..." : "โหลดเพิ่มเติม"}
+          {isFetchingNextPage ? "กำลังโหลด..." : "แสดงเพิ่ม"}
         </button>
       )}
     </div>
