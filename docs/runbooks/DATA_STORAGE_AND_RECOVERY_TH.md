@@ -108,10 +108,10 @@
 3. หยุดระบบ: `.\stop.ps1`
 4. เปิดเฉพาะฐานข้อมูล:
    `docker compose -p mep-local-staging -f compose.yml --env-file .env up -d --wait postgres`
-5. ดูชื่อ container ฐานข้อมูลด้วย `docker ps` (มักเป็น `mep-local-staging-postgres`) แล้วสลับชื่อฐาน 2 คำสั่ง:
+5. สลับชื่อฐาน 2 คำสั่ง (ใช้ docker compose จึงไม่ต้องรู้ชื่อ container):
    ```powershell
-   docker exec mep-local-staging-postgres sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "ALTER DATABASE <ชื่อจริง> RENAME TO <ชื่อจริง>_before_restore;"'
-   docker exec mep-local-staging-postgres sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "ALTER DATABASE mep_local_restore_rehearsal_<เวลา> RENAME TO <ชื่อจริง>;"'
+   docker compose -p mep-local-staging -f compose.yml --env-file .env exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "ALTER DATABASE <ชื่อจริง> RENAME TO <ชื่อจริง>_before_restore;"'
+   docker compose -p mep-local-staging -f compose.yml --env-file .env exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "ALTER DATABASE mep_local_restore_rehearsal_<เวลา> RENAME TO <ชื่อจริง>;"'
    ```
    ฐานเดิมยังอยู่ในชื่อ `<ชื่อจริง>_before_restore` จึงย้อนกลับได้ ถ้าจะย้อน ให้สลับชื่อกลับด้วยวิธีเดียวกัน
 6. เปิดระบบ: `.\start.ps1` แล้วรัน `.\status.ps1` จนขึ้น Ready
