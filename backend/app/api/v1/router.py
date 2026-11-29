@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from app.api.v1 import (
+    app_settings,
     audit,
     auth,
     borrow,
@@ -46,6 +47,7 @@ api_router.include_router(report_options.router)
 api_router.include_router(users.router)
 api_router.include_router(master_data.router)
 api_router.include_router(audit.router)
+api_router.include_router(app_settings.router)
 api_router.include_router(notifications.router)
 api_router.include_router(export.router)
 api_router.include_router(export_keys.router)

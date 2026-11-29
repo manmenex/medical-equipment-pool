@@ -3,7 +3,9 @@ import { useState } from "react";
 
 import { resolveBcmText } from "@/components/entry/lookup";
 import { ScanBar } from "@/components/entry/ScanBar";
+import { CorrectionReasonsEditor, PlusEditorButton } from "@/components/QuickPresetEditors";
 import { canCorrectTransactionWard, useAuth } from "@/hooks/useAuth";
+import { useQuickPresets } from "@/hooks/useQuickPresets";
 import { apiErrorMessage } from "@/services/api";
 import {
   WARD_CORRECTION_REASON_MAX_LENGTH,
@@ -25,8 +27,8 @@ import type { CorrectionOut, ReceiptOutcome, TransactionOut } from "@/types";
 export type CorrectionMode = "void" | "change" | "switch";
 type Mode = CorrectionMode;
 
-// Preset reasons (chips); the submitted reason is the chip label plus any extra text.
-export const REASON_PRESETS = ["เสีย", "มีปัญหา", "ผิดเครื่อง", "คีย์ผิด"] as const;
+// Preset reasons (chips) come from the server-side settings (useQuickPresets); the
+// submitted reason is the chip label plus any extra text.
 
 export function composeReason(preset: string | null, other: string): string {
   return [preset, other.trim()].filter(Boolean).join(" ");
@@ -116,6 +118,7 @@ function CorrectionDialog({
   onDone: (message: string, outcome?: CorrectionOut) => void;
 }) {
   const dispatch = isDispatchEvent(transaction);
+  const { reasons } = useQuickPresets();
   const [preset, setPreset] = useState<string | null>(null);
   const [other, setOther] = useState("");
   const [busy, setBusy] = useState(false);
@@ -248,7 +251,7 @@ function CorrectionDialog({
             เหตุผล *
           </p>
           <div role="group" aria-labelledby="correction-reason-label" className="flex flex-wrap gap-2">
-            {REASON_PRESETS.map((r) => (
+            {reasons.map((r) => (
               <button
                 key={r}
                 type="button"
@@ -259,6 +262,9 @@ function CorrectionDialog({
                 {r}
               </button>
             ))}
+            <PlusEditorButton label="จัดการเหตุผล" title="เหตุผลการแก้ไขรายการ">
+              {(close) => <CorrectionReasonsEditor onSaved={close} />}
+            </PlusEditorButton>
           </div>
           <input
             id="correction-reason"

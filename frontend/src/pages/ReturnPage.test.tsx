@@ -334,6 +334,11 @@ describe("D28 prevention and undo (receipt)", () => {
     expect(screen.getByText("FREE1")).toBeInTheDocument();
     expect(screen.getByText("Free Pump")).toBeInTheDocument();
     expect(screen.getByText("⚠ อยู่ในคลัง")).toBeInTheDocument();
+    // Same card as the Borrow device row: warn tone, truncated name, "›" affordance, cancel inside.
+    const row = screen.getByText("FREE1").closest("div")!;
+    expect(row.className).toContain("border-amber-500/60");
+    expect(row).toHaveTextContent("›");
+    expect(within(row).getByRole("button", { name: "ยกเลิก FREE1" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "สแกนเครื่อง (0 เครื่อง)" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "แก้ไข FREE1" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "จ่ายแทน" }));

@@ -8,6 +8,7 @@ class Base(DeclarativeBase):
 # Import every model module so Base.metadata is fully populated for
 # Alembic autogenerate and for `create_all` in tests.
 from app.models import (  # noqa: E402,F401
+    app_setting,
     audit,
     client_operation,
     cuff,

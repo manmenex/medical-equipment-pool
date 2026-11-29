@@ -11,7 +11,7 @@ import { useWardRefs } from "@/components/entry/useWardRefs";
 import { WardSection } from "@/components/entry/WardSection";
 import { OfflineStaleGate } from "@/components/OfflineStaleGate";
 import { UNDO_WINDOW_SECONDS, UndoToast, type UndoTarget } from "@/components/entry/UndoToast";
-import { SourceBadge } from "@/components/SourceBadge";
+import { DeviceRow } from "@/components/entry/DeviceRow";
 import { useDirtyForm } from "@/hooks/useDirtyForm";
 import { useOfflineMode } from "@/hooks/useOfflineMode";
 import { cachedChecklistKind, effectiveCachedEquipment, enqueueOfflineDispatch, LocalOpError } from "@/offline/localOps";
@@ -384,20 +384,15 @@ export function BorrowPage() {
             return (
               <li key={it.equipmentId} className="flex flex-col gap-1">
                 {!open && (
-                  <button
-                    type="button"
-                    aria-label={`แก้ไข ${it.bcm}`}
+                  <DeviceRow
+                    bcm={it.bcm}
+                    name={it.name}
+                    source={it.source}
+                    warn={warn}
+                    summary={rowSummary(it)}
+                    ariaLabel={`แก้ไข ${it.bcm}`}
                     onClick={() => setEditing(it.equipmentId)}
-                    className={`flex min-h-11 w-full items-center gap-2 rounded-lg border px-3 py-2 text-left ${
-                      warn ? "border-amber-500/60 bg-amber-500/10" : "border-[var(--border)]"
-                    }`}
-                  >
-                    <strong className="text-sm">{it.bcm}</strong>
-                    <SourceBadge source={it.source} />
-                    <span className="min-w-0 flex-1 truncate text-xs text-[var(--text-muted)]">{it.name}</span>
-                    {rowSummary(it)}
-                    <span aria-hidden="true">›</span>
-                  </button>
+                  />
                 )}
                 {open && editingItem && (
                   <ItemEditPanel

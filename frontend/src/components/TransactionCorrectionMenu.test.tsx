@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TransactionCorrectionMenu } from "@/components/TransactionCorrectionMenu";
+import { fetchQuickPresets, saveQuickPresets } from "@/services/quickPresets";
 import type { TransactionOut, UserProfile } from "@/types";
 
 const voidTransaction = vi.fn();
@@ -173,5 +174,41 @@ describe("TransactionCorrectionMenu (D28 layer 3)", () => {
     await waitFor(() =>
       expect(onCorrected).toHaveBeenCalledWith("ยกเลิกรายการแล้ว", expect.objectContaining({ mode: "void" })),
     );
+  });
+
+  it("shows the four default reasons, then the server-configured list", async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderMenu(tx({}));
+    await open(user, "ยกเลิกรายการ");
+    for (const r of ["เสีย", "มีปัญหา", "ผิดเครื่อง", "คีย์ผิด"]) expect(screen.getByRole("button", { name: r })).toBeInTheDocument();
+    unmount();
+    vi.mocked(fetchQuickPresets).mockResolvedValue({ ward_ids: [], correction_reasons: ["ชำรุด", "ส่งซ่อม"] });
+    renderMenu(tx({}));
+    await open(user, "ยกเลิกรายการ");
+    expect(await screen.findByRole("button", { name: "ชำรุด" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "คีย์ผิด" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "ส่งซ่อม" }));
+    await user.click(screen.getByRole("button", { name: "ยืนยัน" }));
+    await waitFor(() => expect(voidTransaction).toHaveBeenCalledWith("tx1", "ส่งซ่อม"));
+  });
+
+  it("admin + edits reasons; non-admin has no +", async () => {
+    vi.mocked(fetchQuickPresets).mockResolvedValue({ ward_ids: [], correction_reasons: ["เสีย", "มีปัญหา", "ผิดเครื่อง", "คีย์ผิด"] });
+    const user = userEvent.setup();
+    const { unmount } = renderMenu(tx({}));
+    await open(user, "ยกเลิกรายการ");
+    await user.click(screen.getByRole("button", { name: "จัดการเหตุผล" }));
+    await user.type(screen.getByLabelText("เพิ่มเหตุผล"), "ใหม่");
+    await user.click(screen.getByRole("button", { name: "เพิ่ม" }));
+    await user.click(screen.getByRole("button", { name: "ลบ เสีย" }));
+    await user.click(screen.getByRole("button", { name: "บันทึก" }));
+    await waitFor(() =>
+      expect(saveQuickPresets).toHaveBeenCalledWith({ correction_reasons: ["มีปัญหา", "ผิดเครื่อง", "คีย์ผิด", "ใหม่"] }),
+    );
+    unmount();
+    role = "equipment_pool_staff";
+    renderMenu(tx({}));
+    await open(user, "ยกเลิกรายการ");
+    expect(screen.queryByRole("button", { name: "จัดการเหตุผล" })).not.toBeInTheDocument();
   });
 });

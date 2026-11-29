@@ -167,6 +167,8 @@ AUDIT_ENTITY_STANDBY_CONFIG = "standby_summary_config"
 AUDIT_ENTITY_LOCATION = "location"
 AUDIT_ENTITY_CATEGORY = "category"
 AUDIT_ENTITY_AUTH = "auth"
+# Admin-managed shared UI presets (app_settings); entity_id is None.
+AUDIT_ENTITY_APP_SETTINGS = "app_settings"
 # Roadmap PR9A: app.services.borrow_service.borrow/return_equipment predate
 # this constants block and call app.crud.audit.create directly with the
 # literal "borrow_transaction" string -- this constant is for the new
