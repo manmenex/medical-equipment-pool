@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 
 import { CheckGlyphs, ItemEditPanel } from "@/components/entry/ItemEditPanel";
 import { ChecksEditor } from "@/components/entry/ChecksEditor";
 import { HnField, HnIndicator } from "@/components/entry/HnField";
+import { QuickReceiptModal } from "@/components/entry/InlineSwitchModals";
 import { resolveBcmText } from "@/components/entry/lookup";
 import { ScanBar } from "@/components/entry/ScanBar";
 import { useWardRefs } from "@/components/entry/useWardRefs";
@@ -62,7 +63,6 @@ function rowSummary(it: DispatchItem) {
 
 export function BorrowPage() {
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
   const presetEquipmentId = searchParams.get("equipment_id");
   const offline = useOfflineMode();
   const { wards, departments } = useWardRefs(offline);
@@ -80,6 +80,9 @@ export function BorrowPage() {
   const [queuedCount, setQueuedCount] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [adding, setAdding] = useState(false);
+  // Inline "รับคืนแทน" modal target (equipment id) and its success line.
+  const [receiptFor, setReceiptFor] = useState<string | null>(null);
+  const [inlineMsg, setInlineMsg] = useState<string | null>(null);
   // D28 layer 2: undo window of the last online save (never set for queued offline ops).
   const [undo, setUndo] = useState<UndoTarget | null>(null);
   const submittingRef = useRef(false);
@@ -115,6 +118,7 @@ export function BorrowPage() {
       }
       const kind: ChecklistKind = check?.checklist_kind ?? (offline ? await cachedChecklistKind(eq.id) : "standard");
       setNotice(null);
+      setInlineMsg(null);
       setDone([]);
       setItems((prev) =>
         prev.some((i) => i.equipmentId === eq.id)
@@ -198,11 +202,34 @@ export function BorrowPage() {
     setEditing(null);
   };
 
-  // D28 layer 1: the device is still out at a ward -- switch to the receipt page with it kept.
-  const switchToReceipt = (id: string) => {
-    setItems((prev) => prev.filter((i) => i.equipmentId !== id));
-    setEditing(null);
-    navigate(`/return?equipment_id=${id}`);
+  // D28 layer 1: the device is still out at a ward -- record its receipt in a modal on this page
+  // (existing receipt service), then keep the row as available so the dispatch can proceed.
+  const receiptDone = (id: string) => {
+    const it = itemsRef.current.find((i) => i.equipmentId === id);
+    setItems((prev) =>
+      prev.map((i) =>
+        i.equipmentId === id && i.check
+          ? {
+              ...i,
+              error: undefined,
+              check: {
+                ...i.check,
+                status: "available_at_pool",
+                warning: null,
+                requires_acknowledgement: false,
+                dispatchable: true,
+                current_ward_id: null,
+                current_ward_name: null,
+                dispatched_at: null,
+                open_transaction_id: null,
+                open_transaction_no: null,
+              },
+            }
+          : i,
+      ),
+    );
+    setReceiptFor(null);
+    setInlineMsg(`✓ รับคืน ${it?.bcm ?? ""} แล้ว พร้อมเบิกจ่าย`);
   };
 
   const submit = async () => {
@@ -316,12 +343,13 @@ export function BorrowPage() {
     }
   };
 
+  const receiptItem = items.find((i) => i.equipmentId === receiptFor) ?? null;
   const editingItem = items.find((i) => i.equipmentId === editing) ?? null;
 
   return (
     <div className="mx-auto flex max-w-md flex-col gap-3 pb-6">
       {offline && <OfflineStaleGate />}
-      <h1 className="text-lg font-semibold">เบิกเครื่องมือ</h1>
+      <h1 className="text-lg font-semibold">เบิกจ่ายเครื่องมือ</h1>
 
       <WardSection
         title="หอผู้ป่วย"
@@ -342,6 +370,11 @@ export function BorrowPage() {
         {notice && (
           <p role="alert" className="mt-2 rounded-lg bg-status-repair/10 px-3 py-2 text-sm text-status-repair">
             {notice}
+          </p>
+        )}
+        {inlineMsg && (
+          <p role="status" className="mt-2 rounded-lg bg-status-available/10 px-3 py-2 text-sm text-status-available">
+            {inlineMsg}
           </p>
         )}
         <ul className="mt-2 flex flex-col gap-1.5">
@@ -396,7 +429,7 @@ export function BorrowPage() {
                     <span className="min-w-0 flex-1">เครื่องนี้อยู่ที่ {it.check.current_ward_name ?? "-"} — รับคืนแทน?</span>
                     <button
                       type="button"
-                      onClick={() => switchToReceipt(it.equipmentId)}
+                      onClick={() => setReceiptFor(it.equipmentId)}
                       className="min-h-11 whitespace-nowrap rounded-md bg-status-available px-3 text-xs font-medium text-white"
                     >
                       รับคืนแทน
@@ -447,11 +480,24 @@ export function BorrowPage() {
           disabled={submitting || items.length === 0 || !wardId}
           className="w-full rounded-xl bg-status-borrowed py-3 text-base font-semibold text-white disabled:opacity-50"
         >
-          {submitting ? "กำลังบันทึก..." : `ยืนยันการเบิก (${items.length} เครื่อง)`}
+          {submitting ? "กำลังบันทึก..." : `ยืนยันการเบิกจ่าย (${items.length} เครื่อง)`}
         </button>
         {!wardId && items.length > 0 && <p className="text-xs text-amber-400">กรุณาเลือกหอผู้ป่วย</p>}
         <p className="text-xs text-[var(--text-muted)]">เวลาและกะบันทึกอัตโนมัติ</p>
       </div>
+      {receiptItem && (
+        <QuickReceiptModal
+          equipmentId={receiptItem.equipmentId}
+          bcm={receiptItem.bcm}
+          name={receiptItem.name}
+          transactionId={receiptItem.check?.open_transaction_id ?? null}
+          wardId={receiptItem.check?.current_ward_id ?? null}
+          wardName={receiptItem.check?.current_ward_name ?? null}
+          kind={receiptItem.kind}
+          onClose={() => setReceiptFor(null)}
+          onDone={() => receiptDone(receiptItem.equipmentId)}
+        />
+      )}
       {undo && <UndoToast key={undo.ids.join(",")} {...undo} onClose={() => setUndo(null)} onUndone={({ failedIds }) => setDone((prev) => prev.filter((d) => d.id && failedIds.includes(d.id)))} />}
     </div>
   );

@@ -111,14 +111,14 @@ export async function ackStaleIfShown(page: Page): Promise<void> {
 
 /** Offline dispatch of one BCM code through the real form. */
 export async function dispatchByBcm(page: Page, code: string, ward: string = WARD_1): Promise<void> {
-  await goTo(page, "เบิก");
+  await goTo(page, "เบิกจ่าย");
   await ackStaleIfShown(page);
   await page.getByLabel("ค้นหาหอผู้ป่วย").fill(ward);
   await page.getByRole("listbox").getByRole("button", { name: ward, exact: true }).click();
   await page.getByLabel("รหัส BCM").fill(code);
   await page.getByLabel("รหัส BCM").press("Enter");
   await expect(page.getByRole("button", { name: `แก้ไข ${code}` })).toBeVisible();
-  await page.getByRole("button", { name: /^ยืนยันการเบิก \(1 เครื่อง\)$/ }).click();
+  await page.getByRole("button", { name: /^ยืนยันการเบิกจ่าย \(1 เครื่อง\)$/ }).click();
 }
 
 export async function expectSavedLocally(page: Page): Promise<void> {

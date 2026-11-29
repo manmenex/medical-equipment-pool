@@ -116,7 +116,7 @@ describe("offline dispatch (Roadmap PR27/PR28)", () => {
     expect(screen.getAllByText("ตรวจสอบสถานะไม่ได้ (ออฟไลน์)")).toHaveLength(2);
     expect(getDispatchCheck).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิก (2 เครื่อง)" }));
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (2 เครื่อง)" }));
     expect(await screen.findByText(/บันทึกในเครื่องแล้ว 2 เครื่อง — รอส่งเมื่อออนไลน์/)).toBeInTheDocument();
     expect(dispatchBatch).not.toHaveBeenCalled();
     expect(searchBcmSuggestions).not.toHaveBeenCalled();
@@ -148,7 +148,7 @@ describe("offline dispatch (Roadmap PR27/PR28)", () => {
     await user.click(await screen.findByRole("button", { name: "แก้ไข BCM001" }));
     await user.type(screen.getByLabelText("HN ผู้ป่วย (ไม่บังคับ)"), "HN-OFF-77");
     await user.click(screen.getByRole("button", { name: "เสร็จ" }));
-    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิก (1 เครื่อง)" }));
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" }));
     await screen.findByText(/บันทึกในเครื่องแล้ว 1 เครื่อง/);
     const [rec] = await listOutbox("u1");
     expect(rec.hn_enc).toBeDefined();
@@ -164,12 +164,12 @@ describe("offline dispatch (Roadmap PR27/PR28)", () => {
     await pickWard(user, "Ward B");
     await addBcm(user, "BCM001");
     await screen.findByRole("button", { name: "แก้ไข BCM001" });
-    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิก (1 เครื่อง)" }));
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" }));
     await screen.findByText(/บันทึกในเครื่องแล้ว 1 เครื่อง/);
 
     await addBcm(user, "BCM001");
     await screen.findByRole("button", { name: "แก้ไข BCM001" });
-    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิก (1 เครื่อง)" }));
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" }));
     expect(await screen.findByText(/ไม่สามารถบันทึกซ้ำได้|ไม่พร้อมให้เบิก/)).toBeInTheDocument();
     expect(await listOutbox("u1")).toHaveLength(1);
   });
@@ -188,7 +188,7 @@ describe("offline dispatch (Roadmap PR27/PR28)", () => {
     await pickWard(user, "Ward B");
     await addBcm(user, "BCM001");
     await screen.findByRole("button", { name: "แก้ไข BCM001" });
-    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิก (1 เครื่อง)" }));
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" }));
     await screen.findByText(/บันทึกในเครื่องแล้ว/);
     expect((await listOutbox("u1"))[0].stale_context).toBe(true);
   });
@@ -233,7 +233,7 @@ describe("offline receipt (Roadmap PR27/PR28)", () => {
     await pickWard(user, "Ward B");
     await addBcm(user, "BCM001");
     await screen.findByRole("button", { name: "แก้ไข BCM001" });
-    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิก (1 เครื่อง)" }));
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" }));
     await screen.findByText(/บันทึกในเครื่องแล้ว/);
     unmount();
 
@@ -275,7 +275,7 @@ describe("online path", () => {
 
     await screen.findByRole("button", { name: "แก้ไข BCM001" });
     await pickWard(user, "Ward A");
-    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิก (1 เครื่อง)" }));
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" }));
 
     expect(await screen.findByText("✓ BCM001 (TX-9)")).toBeInTheDocument();
     expect(dispatchBatch).toHaveBeenCalledTimes(1);
@@ -332,7 +332,7 @@ describe("offline Cryo-Cuff (Roadmap PR28)", () => {
     await user.click(await screen.findByRole("button", { name: "แก้ไข CRYO1" }));
     expect(within(screen.getByRole("group", { name: "แก้ไข CRYO1" })).getAllByRole("listitem")).toHaveLength(6);
     await user.click(screen.getByRole("button", { name: "เสร็จ" }));
-    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิก (1 เครื่อง)" }));
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" }));
     await screen.findByText(/บันทึกในเครื่องแล้ว 1 เครื่อง/);
     const [rec] = await listOutbox("u1");
     expect(rec.envelope).toMatchObject({ dispatch: { dispatch_checks: { kind: "cryo_cuff" } } });

@@ -65,6 +65,8 @@ const resolveEquipmentByQr = vi.fn();
 const searchBcmSuggestions = vi.fn();
 const getDispatchCheck = vi.fn();
 const dispatchBatch = vi.fn();
+const receiptBatch = vi.fn();
+const listActiveBorrows = vi.fn();
 const undoTransaction = vi.fn();
 
 vi.mock("@/services/equipment", () => ({
@@ -75,6 +77,8 @@ vi.mock("@/services/equipment", () => ({
 }));
 vi.mock("@/services/borrow", () => ({
   dispatchBatch: (...a: unknown[]) => dispatchBatch(...a),
+  receiptBatch: (...a: unknown[]) => receiptBatch(...a),
+  listActiveBorrows: (...a: unknown[]) => listActiveBorrows(...a),
   undoTransaction: (...a: unknown[]) => undoTransaction(...a),
 }));
 vi.mock("@/services/masterData", () => ({
@@ -152,7 +156,7 @@ describe("dispatch screen layout", () => {
     expect(screen.getByLabelText("ชื่อผู้รับ")).toBeInTheDocument();
     expect(screen.getByLabelText("หมายเหตุ (ไม่บังคับ)")).toBeInTheDocument();
     expect(screen.getByText("เวลาและกะบันทึกอัตโนมัติ")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "ยืนยันการเบิก (0 เครื่อง)" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (0 เครื่อง)" })).toBeDisabled();
     expect(screen.queryByText(/HN/)).not.toBeInTheDocument();
   });
 
@@ -232,7 +236,7 @@ describe("status warnings (PR31) and acknowledgement payload", () => {
     expect(await screen.findByRole("button", { name: "แก้ไข BCM001" })).toHaveTextContent("⚠ ค้าง Ward Z");
     expect(await screen.findByRole("button", { name: "แก้ไข BCM002" })).toHaveTextContent("⚠ เสีย");
 
-    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิก (2 เครื่อง)" }));
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (2 เครื่อง)" }));
     await waitFor(() => expect(dispatchBatch).toHaveBeenCalledTimes(1));
     const std = { kind: "standard", screen_ok: true, charger_ok: true, clamp_ok: true };
     expect(dispatchBatch.mock.calls[0][0].items).toEqual([
@@ -277,7 +281,7 @@ describe("edit panel and checks", () => {
     expect(screen.queryByRole("group", { name: "แก้ไข BCM001" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "แก้ไข BCM001" })).toHaveTextContent("✓✗✓");
 
-    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิก (1 เครื่อง)" }));
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" }));
     await waitFor(() => expect(dispatchBatch).toHaveBeenCalled());
     expect(dispatchBatch.mock.calls[0][0]).toEqual({
       ward_id: "ward-1",
@@ -328,7 +332,7 @@ describe("edit panel and checks", () => {
     await user.click(within(panel).getByRole("button", { name: "เสร็จ" }));
     expect(screen.getByRole("button", { name: "แก้ไข CRYO1" })).toHaveTextContent("✓✗✓✓✓✓");
 
-    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิก (1 เครื่อง)" }));
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" }));
     await waitFor(() => expect(dispatchBatch).toHaveBeenCalled());
     expect(dispatchBatch.mock.calls[0][0].items[0]).toEqual({
       equipment_id: "c1",
@@ -359,14 +363,14 @@ describe("submit results", () => {
     await addBcm(user, "BCM001");
     await addBcm(user, "BCM002");
     await screen.findByRole("button", { name: "แก้ไข BCM002" });
-    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิก (2 เครื่อง)" }));
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (2 เครื่อง)" }));
 
     expect(await screen.findByText("✓ BCM001 (TX-77)")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "แก้ไข BCM001" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "แก้ไข BCM002" })).toBeInTheDocument();
     expect(screen.getByText(/BCM002: เครื่องนี้ไม่พร้อมให้เบิก/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิก (1 เครื่อง)" }));
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" }));
     await waitFor(() => expect(dispatchBatch).toHaveBeenCalledTimes(2));
     expect(dispatchBatch.mock.calls[1][0].items.map((i: { equipment_id: string }) => i.equipment_id)).toEqual(["e2"]);
     expect(useUiStore.getState().wardUsage["ward-1"]).toBe(2);
@@ -386,9 +390,9 @@ describe("submit results", () => {
     await addBcm(user, "BCM001");
     await screen.findByRole("button", { name: "แก้ไข BCM001" });
     checkFor.e1 = { status: "unavailable_defective", warning: "defective", requires_acknowledgement: true };
-    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิก (1 เครื่อง)" }));
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "แก้ไข BCM001" })).toHaveTextContent("⚠ เสีย"));
-    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิก (1 เครื่อง)" }));
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" }));
     await waitFor(() => expect(dispatchBatch).toHaveBeenCalledTimes(2));
     expect(dispatchBatch.mock.calls[1][0].items[0]).toMatchObject({
       acknowledge_status_warning: true, expected_status: "unavailable_defective",
@@ -400,7 +404,7 @@ describe("submit results", () => {
     renderPage();
     await addBcm(user, "BCM001");
     await screen.findByRole("button", { name: "แก้ไข BCM001" });
-    expect(screen.getByRole("button", { name: "ยืนยันการเบิก (1 เครื่อง)" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" })).toBeDisabled();
   });
 });
 
@@ -418,7 +422,7 @@ describe("review fixes", () => {
     await pickWard(user, "Ward A");
     await addBcm(user, "BCM001");
     await screen.findByRole("button", { name: "แก้ไข BCM001" });
-    const btn = screen.getByRole("button", { name: "ยืนยันการเบิก (1 เครื่อง)" });
+    const btn = screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" });
     await user.dblClick(btn);
     expect(dispatchBatch).toHaveBeenCalledTimes(1);
     release({ total: 1, succeeded: 1, failed: 0, results: [{ index: 0, ok: true, equipment_id: "e1", transaction_id: "t", transaction_no: "TX-1", cuffs_outstanding: null, error: null }] });
@@ -442,7 +446,7 @@ describe("review fixes", () => {
       results: [{ index: 0, ok: false, equipment_id: "e1", transaction_id: null, transaction_no: null, cuffs_outstanding: null, error: { code: "DISPATCH_WARNING_STALE", message: "x", status: 409 } }],
     });
     checkFor.e1 = { status: "decommissioned", warning: "decommissioned", dispatchable: false };
-    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิก (1 เครื่อง)" }));
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "แก้ไข BCM001" })).not.toBeInTheDocument());
     expect(screen.getByRole("alert")).toHaveTextContent("⛔ BCM001 ปลดระวางแล้ว ไม่ถูกเพิ่ม");
   });
@@ -455,7 +459,7 @@ describe("patient HN (Roadmap PR29, D1)", () => {
     await pickWard(user, "Ward A");
     await addBcm(user, "BCM001");
     expect(await screen.findByRole("button", { name: "แก้ไข BCM001" })).not.toHaveTextContent("🔒HN");
-    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิก (1 เครื่อง)" }));
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" }));
     await waitFor(() => expect(dispatchBatch).toHaveBeenCalled());
     expect(dispatchBatch.mock.calls[0][0].items[0]).not.toHaveProperty("hn");
   });
@@ -484,7 +488,7 @@ describe("patient HN (Roadmap PR29, D1)", () => {
     expect(within(again).getByTestId("hn-value")).toHaveTextContent("AB-123/9");
     await user.click(within(again).getByRole("button", { name: "เสร็จ" }));
 
-    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิก (2 เครื่อง)" }));
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (2 เครื่อง)" }));
     await waitFor(() => expect(dispatchBatch).toHaveBeenCalled());
     const items = dispatchBatch.mock.calls[0][0].items;
     expect(items[0]).toMatchObject({ equipment_id: "e1", hn: "AB-123/9" });
@@ -551,8 +555,59 @@ describe("D28 prevention and undo (dispatch)", () => {
     await addBcm(user, "BCM001");
     expect(await screen.findByText("เครื่องนี้อยู่ที่ Ward Z — รับคืนแทน?")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "รับคืนแทน" }));
-    expect(screen.getByTestId("loc")).toHaveTextContent("/return?equipment_id=e1");
+    // Opens a modal on the same page: no navigation.
+    expect(screen.getByTestId("loc")).toHaveTextContent("/borrow");
+    expect(screen.getByRole("dialog", { name: "รับคืนเครื่อง" })).toBeInTheDocument();
   });
+
+  it("receives inline through receipt-batch and keeps the page state and the device as available", async () => {
+    checkFor.e1 = { status: "issued_to_ward", warning: "already_dispatched", current_ward_id: "ward-2", current_ward_name: "Ward Z", open_transaction_id: "tx-open" };
+    receiptBatch.mockResolvedValue({ total: 1, succeeded: 1, failed: 0, results: [{ index: 0, ok: true, equipment_id: "e1", transaction_id: "tx-open", transaction_no: "RX-1", cuffs_outstanding: null, error: null }] });
+    const user = userEvent.setup();
+    renderPage();
+    await pickWard(user, "Ward A");
+    await user.type(screen.getByLabelText("ชื่อผู้รับ"), "Somchai");
+    await addBcm(user, "BCM002");
+    await screen.findByRole("button", { name: "แก้ไข BCM002" });
+    await addBcm(user, "BCM001");
+    await user.click(await screen.findByRole("button", { name: "รับคืนแทน" }));
+    const dlg = screen.getByRole("dialog", { name: "รับคืนเครื่อง" });
+    expect(within(dlg).getByRole("button", { name: "ใช้งานได้" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(within(dlg).getByRole("button", { name: "เสีย" }));
+    await user.type(within(dlg).getByLabelText("ชื่อผู้ส่งคืน"), "Nurse N");
+    await user.click(within(dlg).getByRole("button", { name: "ยืนยันการรับคืน" }));
+    await waitFor(() => expect(receiptBatch).toHaveBeenCalledTimes(1));
+    const payload = receiptBatch.mock.calls[0][0];
+    expect(payload.ward_contact_name).toBe("Nurse N");
+    expect(payload.items).toHaveLength(1);
+    expect(payload.items[0]).toMatchObject({ transaction_id: "tx-open", receipt_outcome: "defective" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    // State kept; the device stays listed, no longer flagged as out at a ward.
+    expect(screen.getByTestId("loc")).toHaveTextContent("/borrow");
+    expect(screen.getByLabelText("ค้นหาหอผู้ป่วย")).toHaveValue("Ward A");
+    expect(screen.getByLabelText("ชื่อผู้รับ")).toHaveValue("Somchai");
+    expect(screen.getByRole("heading", { name: "สแกนเครื่อง (2 เครื่อง)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "แก้ไข BCM001" })).toBeInTheDocument();
+    expect(screen.queryByText(/รับคืนแทน/)).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("รับคืน BCM001 แล้ว");
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (2 เครื่อง)" }));
+    await waitFor(() => expect(dispatchBatch).toHaveBeenCalledTimes(1));
+    const sent = dispatchBatch.mock.calls[0][0];
+    expect(sent.items.find((i: { equipment_id: string }) => i.equipment_id === "e1").acknowledge_status_warning).toBeUndefined();
+  });
+
+  it("keeps the modal open with the error when the receipt fails", async () => {
+    checkFor.e1 = { status: "issued_to_ward", warning: "already_dispatched", current_ward_name: "Ward Z", open_transaction_id: "tx-open" };
+    receiptBatch.mockResolvedValue({ total: 1, succeeded: 0, failed: 1, results: [{ index: 0, ok: false, equipment_id: "e1", transaction_id: null, transaction_no: null, cuffs_outstanding: null, error: { code: "X", message: "รับคืนไม่ได้", status: 409 } }] });
+    const user = userEvent.setup();
+    renderPage();
+    await addBcm(user, "BCM001");
+    await user.click(await screen.findByRole("button", { name: "รับคืนแทน" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "ยืนยันการรับคืน" }));
+    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent("รับคืนไม่ได้");
+    expect(screen.getByText(/รับคืนแทน\?/)).toBeInTheDocument();
+  });
+;
 
   it("does not show the switch prompt for an available device", async () => {
     const user = userEvent.setup();
@@ -580,11 +635,40 @@ describe("D28 prevention and undo (dispatch)", () => {
     await addBcm(user, "BCM001");
     await addBcm(user, "BCM002");
     await screen.findByRole("button", { name: "แก้ไข BCM002" });
-    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิก (2 เครื่อง)" }));
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (2 เครื่อง)" }));
     const toast = await screen.findByRole("button", { name: "บันทึกแล้ว · เลิกทำ (2:00)" });
     await user.click(toast);
     await waitFor(() => expect(undoTransaction).toHaveBeenCalledTimes(2));
     expect(undoTransaction.mock.calls.map((c) => c[0])).toEqual(["t0", "t1"]);
     expect(await screen.findByText("เลิกทำแล้ว 2 รายการ")).toBeInTheDocument();
+  });
+});
+
+describe("inline receipt of a Cryo-Cuff", () => {
+  it("lets the operator enter a partial cuff return, defaulting to the issued cuffs", async () => {
+    checkFor.c1 = { status: "issued_to_ward", warning: "already_dispatched", checklist_kind: "cryo_cuff", current_ward_name: "Ward Z", open_transaction_id: "tx-c" };
+    listActiveBorrows.mockResolvedValue([
+      {
+        id: "tx-c",
+        equipment: { id: "c1" },
+        dispatch_checks: { kind: "cryo_cuff", body_ok: true, charger_ok: true, lid_with_charger_ok: true, lid_without_charger_ok: true, hose_oring_ok: true, cuff_ok: true, cuffs: { back_hip_rib: 0, knee: 2, shoulder: 0, ankle: 1 } },
+      },
+    ]);
+    receiptBatch.mockResolvedValue({ total: 1, succeeded: 1, failed: 0, results: [{ index: 0, ok: true, equipment_id: "c1", transaction_id: "tx-c", transaction_no: "RX-1", cuffs_outstanding: null, error: null }] });
+    const user = userEvent.setup();
+    renderPage();
+    await addBcm(user, "CRYO1");
+    await user.click(await screen.findByRole("button", { name: "รับคืนแทน" }));
+    const dlg = screen.getByRole("dialog", { name: "รับคืนเครื่อง" });
+    const knee = await within(dlg).findByLabelText("จำนวน Knee");
+    expect(knee).toHaveValue(2);
+    await user.clear(knee);
+    await user.type(knee, "1");
+    await user.click(within(dlg).getByRole("button", { name: "ยืนยันการรับคืน" }));
+    await waitFor(() => expect(receiptBatch).toHaveBeenCalledTimes(1));
+    expect(receiptBatch.mock.calls[0][0].items[0]).toMatchObject({
+      transaction_id: "tx-c",
+      cuffs_returned: { back_hip_rib: 0, knee: 1, shoulder: 0, ankle: 1 },
+    });
   });
 });
