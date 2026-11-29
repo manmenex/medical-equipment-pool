@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { MonitorPage, groupEvents } from "@/pages/MonitorPage";
+import { CorrectionNotes, MonitorPage, correctionFocus, groupEvents } from "@/pages/MonitorPage";
 import type { MonitorEvent } from "@/services/monitor";
 
 const fetchMonitorEvents = vi.fn();
@@ -12,11 +12,13 @@ const listWards = vi.fn();
 const getTransaction = vi.fn();
 const invalidateOperationalData = vi.fn(() => Promise.resolve([]));
 const voidTransaction = vi.fn();
+const switchTransactionAction = vi.fn();
+const changeTransactionDevice = vi.fn();
 vi.mock("@/services/borrow", () => ({
   getTransaction: (...a: unknown[]) => getTransaction(...a),
   voidTransaction: (...a: unknown[]) => voidTransaction(...a),
-  changeTransactionDevice: vi.fn(),
-  switchTransactionAction: vi.fn(),
+  changeTransactionDevice: (...a: unknown[]) => changeTransactionDevice(...a),
+  switchTransactionAction: (...a: unknown[]) => switchTransactionAction(...a),
   WARD_CORRECTION_REASON_MAX_LENGTH: 500,
   addHn: vi.fn(),
   revealHn: vi.fn(),
@@ -324,12 +326,90 @@ describe("Monitor row actions", () => {
     await waitFor(() => expect(screen.getAllByRole("button", { name: "แก้ไขรายการ" })).toHaveLength(2));
     await user.click(screen.getAllByRole("button", { name: "แก้ไขรายการ" })[0]);
     await user.click(await screen.findByRole("menuitem", { name: "ยกเลิกรายการ" }));
-    const reason = (await screen.findByRole("dialog")).querySelector("textarea")!;
-    await user.type(reason, "คีย์ผิด");
+    await screen.findByRole("dialog");
+    await user.click(screen.getByRole("button", { name: "คีย์ผิด" }));
     const confirm = screen.getAllByRole("button").find((b) => /ยืนยัน/.test(b.textContent ?? ""));
     expect(confirm).toBeDefined();
     await user.click(confirm!);
     await waitFor(() => expect(voidTransaction).toHaveBeenCalled());
     await waitFor(() => expect(invalidateOperationalData).toHaveBeenCalled());
+  });
+
+  it("shows a voided row struck through with ยกเลิกแล้ว and no correction menu, not counted", async () => {
+    fetchMonitorEvents.mockResolvedValue({
+      items: [ev("V", { voided: true, void_reason: "คีย์ผิด" })],
+      next_cursor: null,
+      total: 0,
+    });
+    listWards.mockResolvedValue([]);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <MonitorPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: /ICU/ }));
+    expect(screen.getByTestId("voided-badge")).toHaveTextContent("ยกเลิกแล้ว");
+    expect(screen.getByRole("link", { name: "BCM-V" }).parentElement).toHaveClass("line-through");
+    expect(screen.queryByRole("button", { name: "แก้ไขรายการ" })).not.toBeInTheDocument();
+    expect(fetchMonitorEvents).toHaveBeenCalledWith(expect.objectContaining({ kind: "dispatch", include_voided: true }));
+  });
+
+  it("switch action flips to the other tab and highlights the resulting transaction", async () => {
+    getTransaction.mockResolvedValue({
+      id: "1", transaction_no: "TX-1",
+      equipment: { id: "e1", asset_number: null, equipment_name: "Pump", status: "issued_to_ward" },
+      quantity: 1, borrowed_at: "2026-07-28T03:00:10Z", returned_at: null, borrower_name: null, ward_id: "w1",
+      dispatch_type: null, routine_round: null, phone_number: null, receipt_outcome: null,
+      legacy_condition_on_return: null, status: "open", notes: null,
+    });
+    switchTransactionAction.mockResolvedValue({ transaction: {}, new_transaction: { id: "R1" } });
+    const user = await expandFirst();
+    await user.click((await screen.findAllByRole("button", { name: "แก้ไขรายการ" }))[0]);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "แก้ไขรายการ" })).toHaveLength(2));
+    await user.click(screen.getAllByRole("button", { name: "แก้ไขรายการ" })[0]);
+    await user.click(await screen.findByRole("menuitem", { name: "สลับงาน" }));
+    await screen.findByRole("dialog");
+    await user.click(screen.getByRole("button", { name: "ผิดเครื่อง" }));
+    await user.click(screen.getByRole("button", { name: "ยืนยัน" }));
+    await waitFor(() => expect(switchTransactionAction).toHaveBeenCalledWith("1", { reason: "ผิดเครื่อง", outcome: "usable" }));
+    await waitFor(() => expect(screen.getByRole("tab", { name: /^รับ/ })).toHaveAttribute("aria-selected", "true"));
+    await waitFor(() => expect(document.getElementById("monitor-tx-R1")).toHaveAttribute("data-highlight", "true"));
+    expect(invalidateOperationalData).toHaveBeenCalled();
+  });
+});
+
+describe("correction display helpers", () => {
+  it("renders change-device links in both directions and switch-action text", () => {
+    const link = { type: "change_device" as const, transaction_id: "t2", equipment_id: "e9", bcm_code: "BCM9", kind: "dispatch" as const };
+    const { rerender } = render(
+      <MemoryRouter>
+        <CorrectionNotes e={ev("1", { voided: true, corrected_to: link })} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId("corrected-to")).toHaveTextContent("เปลี่ยนเป็น BCM9");
+    expect(screen.getByRole("link", { name: "BCM9" })).toHaveAttribute("href", "/equipment/e9");
+    rerender(
+      <MemoryRouter>
+        <CorrectionNotes e={ev("2", { corrected_from: { ...link, bcm_code: "BCM8", equipment_id: "e8" } })} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId("corrected-from")).toHaveTextContent("เปลี่ยนจาก BCM8");
+    rerender(
+      <MemoryRouter>
+        <CorrectionNotes e={ev("3", { voided: true, corrected_to: { ...link, type: "switch_action", kind: "receipt" } })} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId("corrected-to")).toHaveTextContent("สลับเป็นรับคืน");
+  });
+
+  it("correctionFocus: switch flips the tab, change keeps it, void has none", () => {
+    const res = { transaction: {}, new_transaction: { id: "n" } } as never;
+    expect(correctionFocus("switch", "dispatch", res)).toEqual({ id: "n", kind: "receipt" });
+    expect(correctionFocus("switch", "receipt", res)).toEqual({ id: "n", kind: "dispatch" });
+    expect(correctionFocus("change", "dispatch", res)).toEqual({ id: "n", kind: "dispatch" });
+    expect(correctionFocus("void", "dispatch", res)).toBeNull();
   });
 });

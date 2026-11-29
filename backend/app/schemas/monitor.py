@@ -33,6 +33,19 @@ class MonitorEquipment(BaseModel):
     equipment_source: str = "pool"
 
 
+class MonitorCorrectionLink(BaseModel):
+    """D28 read-only link between a voided dispatch and the transaction that
+    recorded the corrected event. Derived from ``corrected_by_transaction_id``;
+    a different device means change device, the same device means switch action."""
+
+    type: Literal["change_device", "switch_action"]
+    transaction_id: UUIDStr
+    equipment_id: UUIDStr
+    bcm_code: str | None = None
+    # Kind of the event that transaction recorded for this correction.
+    kind: Literal["dispatch", "receipt"]
+
+
 class MonitorEvent(BaseModel):
     id: UUIDStr
     kind: Literal["dispatch", "receipt"]
@@ -62,3 +75,9 @@ class MonitorEvent(BaseModel):
     # Roadmap PR34 (D15): a dispatch event whose transaction is still open, so the
     # UI can offer "add HN" (open and no HN = Standby). Always False for receipts.
     is_open: bool = False
+    # D28 (read-only): a voided dispatch (listed only with include_voided=true),
+    # its reason, and the correction links in either direction.
+    voided: bool = False
+    void_reason: str | None = None
+    corrected_to: MonitorCorrectionLink | None = None
+    corrected_from: MonitorCorrectionLink | None = None

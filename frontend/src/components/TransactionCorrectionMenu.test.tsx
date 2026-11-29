@@ -92,10 +92,10 @@ describe("TransactionCorrectionMenu (D28 layer 3)", () => {
     renderMenu(tx({}));
     await open(user, "ยกเลิกรายการ");
     expect(screen.getByRole("button", { name: "ยืนยัน" })).toBeDisabled();
-    await user.type(screen.getByLabelText("เหตุผล *"), "ลงผิดเครื่อง");
+    await user.click(screen.getByRole("button", { name: "คีย์ผิด" }));
     await user.click(screen.getByRole("button", { name: "ยืนยัน" }));
-    await waitFor(() => expect(voidTransaction).toHaveBeenCalledWith("tx1", "ลงผิดเครื่อง"));
-    expect(onCorrected).toHaveBeenCalledWith("ยกเลิกรายการแล้ว");
+    await waitFor(() => expect(voidTransaction).toHaveBeenCalledWith("tx1", "คีย์ผิด"));
+    expect(onCorrected).toHaveBeenCalledWith("ยกเลิกรายการแล้ว", expect.objectContaining({ mode: "void" }));
   });
 
   it("shows the server message when the correction is refused", async () => {
@@ -103,7 +103,7 @@ describe("TransactionCorrectionMenu (D28 layer 3)", () => {
     const user = userEvent.setup();
     renderMenu(tx({}));
     await open(user, "ยกเลิกรายการ");
-    await user.type(screen.getByLabelText("เหตุผล *"), "x");
+    await user.click(screen.getByRole("button", { name: "เสีย" }));
     await user.click(screen.getByRole("button", { name: "ยืนยัน" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("ไม่มีสิทธิ์แก้ไขรายการนี้");
     expect(onCorrected).not.toHaveBeenCalled();
@@ -113,7 +113,7 @@ describe("TransactionCorrectionMenu (D28 layer 3)", () => {
     const user = userEvent.setup();
     renderMenu(tx({}));
     await open(user, "เปลี่ยนเครื่อง");
-    await user.type(screen.getByLabelText("เหตุผล *"), "สแกนผิด");
+    await user.type(screen.getByLabelText("อื่นๆ (ระบุ)"), "สแกนผิด");
     expect(screen.getByRole("button", { name: "ยืนยัน" })).toBeDisabled();
     await user.type(screen.getByLabelText("รหัส BCM"), "BCM777{Enter}");
     await screen.findByText("BCM777");
@@ -128,8 +128,8 @@ describe("TransactionCorrectionMenu (D28 layer 3)", () => {
     renderMenu(tx({}));
     await open(user, "สลับงาน");
     expect(screen.getByRole("button", { name: "ใช้งานได้" })).toHaveAttribute("aria-pressed", "true");
-    await user.click(screen.getByRole("button", { name: "เสีย" }));
-    await user.type(screen.getByLabelText("เหตุผล *"), "ที่จริงคือรับคืน");
+    await user.click(screen.getAllByRole("button", { name: "เสีย" })[0]);
+    await user.type(screen.getByLabelText("อื่นๆ (ระบุ)"), "ที่จริงคือรับคืน");
     await user.click(screen.getByRole("button", { name: "ยืนยัน" }));
     await waitFor(() =>
       expect(switchTransactionAction).toHaveBeenCalledWith("tx1", { reason: "ที่จริงคือรับคืน", outcome: "defective" }),
@@ -140,12 +140,38 @@ describe("TransactionCorrectionMenu (D28 layer 3)", () => {
     const user = userEvent.setup();
     renderMenu(tx({ status: "closed", returned_at: "2026-11-27T02:00:00Z", receipt_outcome: "usable" }));
     await open(user, "สลับงาน");
-    await user.type(screen.getByLabelText("เหตุผล *"), "ที่จริงคือเบิก");
+    await user.type(screen.getByLabelText("อื่นๆ (ระบุ)"), "ที่จริงคือเบิก");
     expect(screen.getByRole("button", { name: "ยืนยัน" })).toBeDisabled();
     await user.selectOptions(await screen.findByLabelText(/หอผู้ป่วย/), "w1");
     await user.click(screen.getByRole("button", { name: "ยืนยัน" }));
     await waitFor(() =>
       expect(switchTransactionAction).toHaveBeenCalledWith("tx1", { reason: "ที่จริงคือเบิก", ward_id: "w1" }),
+    );
+  });
+
+  it("reason is a chip label plus optional text; a chip or text is required", async () => {
+    const user = userEvent.setup();
+    renderMenu(tx({}));
+    await open(user, "ยกเลิกรายการ");
+    const confirm = screen.getByRole("button", { name: "ยืนยัน" });
+    expect(confirm).toBeDisabled();
+    expect(screen.queryByRole("textbox", { name: "เหตุผล *" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "ผิดเครื่อง" }));
+    expect(confirm).toBeEnabled();
+    await user.type(screen.getByLabelText("อื่นๆ (ระบุ)"), "ลงผิดตัว");
+    await user.click(confirm);
+    await waitFor(() => expect(voidTransaction).toHaveBeenCalledWith("tx1", "ผิดเครื่อง ลงผิดตัว"));
+  });
+
+  it("passes the correction result to onCorrected", async () => {
+    voidTransaction.mockResolvedValue({ transaction: { id: "tx1" }, new_transaction: null });
+    const user = userEvent.setup();
+    renderMenu(tx({}));
+    await open(user, "ยกเลิกรายการ");
+    await user.click(screen.getByRole("button", { name: "มีปัญหา" }));
+    await user.click(screen.getByRole("button", { name: "ยืนยัน" }));
+    await waitFor(() =>
+      expect(onCorrected).toHaveBeenCalledWith("ยกเลิกรายการแล้ว", expect.objectContaining({ mode: "void" })),
     );
   });
 });

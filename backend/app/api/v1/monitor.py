@@ -23,7 +23,7 @@ from app.models.transaction import BorrowTransaction, ReceiptOutcome, Transactio
 from app.crud import cuff as cuff_crud
 from app.models.user import User
 from app.schemas.common import Page
-from app.schemas.monitor import MonitorEquipment, MonitorEvent, MonitorOperator, MonitorWard
+from app.schemas.monitor import MonitorCorrectionLink, MonitorEquipment, MonitorEvent, MonitorOperator, MonitorWard
 from app.utils.pagination import decode_cursor, encode_cursor
 from app.utils.parsing import parse_uuid
 
@@ -44,6 +44,7 @@ async def list_events(
     business_date_to: date | None = None,
     ward_id: str | None = None,
     q: str | None = None,
+    include_voided: bool = False,
     limit: int = Query(default=50, ge=1, le=200),
     cursor: str | None = None,
     db: AsyncSession = Depends(get_db),
@@ -59,7 +60,12 @@ async def list_events(
     event_col = tx.borrowed_at if is_dispatch else tx.returned_at
     op_id_col = tx.borrower_user_id if is_dispatch else tx.received_by_user_id
 
-    filters = [event_col.is_not(None), tx.status != TransactionStatus.VOIDED]
+    filters = [event_col.is_not(None)]
+    # D28: voided rows never count; include_voided only lists them (dispatch
+    # side) so the UI can show a correction in place.
+    not_voided = tx.status != TransactionStatus.VOIDED
+    if not include_voided:
+        filters.append(not_voided)
     if ward_uuid is not None:
         filters.append(tx.ward_id == ward_uuid)
     if business_date_from is not None or business_date_to is not None:
@@ -91,7 +97,8 @@ async def list_events(
         .outerjoin(op, op.id == op_id_col)
         .where(and_(*filters))
     )
-    count_stmt = select(func.count()).select_from(base.order_by(None).subquery())
+    count_base = base if not include_voided else base.where(not_voided)
+    count_stmt = select(func.count()).select_from(count_base.order_by(None).subquery())
     total = (await db.execute(count_stmt)).scalar_one()
 
     stmt = base
@@ -111,6 +118,7 @@ async def list_events(
         next_cursor = encode_cursor(last_at, str(last_tx.id))
 
     balances = await cuff_crud.balances_for_transactions(db, [r[0].id for r in rows])
+    links_to, links_from = await _correction_links(db, [r[0] for r in rows])
     items = []
     for t, eq, cat_name, ward_name, operator in rows:
         at = t.borrowed_at if is_dispatch else t.returned_at
@@ -148,9 +156,60 @@ async def list_events(
                 is_open=is_dispatch and t.status == TransactionStatus.OPEN,
                 checklist_kind=t.checklist_kind,
                 checks=t.dispatch_checks if is_dispatch else t.receipt_checks,
+                voided=t.status == TransactionStatus.VOIDED,
+                void_reason=t.void_reason if t.status == TransactionStatus.VOIDED else None,
+                corrected_to=links_to.get(t.id),
+                corrected_from=links_from.get(t.id),
                 cuffs_outstanding=(
                     cuff_crud.outstanding_counts(balances[t.id]) if t.id in balances else None
                 ),
             )
         )
     return Page(items=items, next_cursor=next_cursor, total=total)
+
+
+async def _correction_links(db: AsyncSession, txs: list[BorrowTransaction]):
+    """Read-only D28 correction links for the page's rows (no new state)."""
+    to_ids = {t.corrected_by_transaction_id for t in txs if t.corrected_by_transaction_id}
+    on_screen = [t.id for t in txs]
+    links_to: dict[uuid.UUID, MonitorCorrectionLink] = {}
+    links_from: dict[uuid.UUID, MonitorCorrectionLink] = {}
+    if to_ids:
+        res = await db.execute(
+            select(BorrowTransaction, Equipment)
+            .join(Equipment, Equipment.id == BorrowTransaction.equipment_id)
+            .where(BorrowTransaction.id.in_(to_ids))
+        )
+        targets = {r[0].id: r for r in res.all()}
+        for t in txs:
+            hit = targets.get(t.corrected_by_transaction_id) if t.corrected_by_transaction_id else None
+            if hit is None:
+                continue
+            new_tx, new_eq = hit
+            change = new_eq.id != t.equipment_id
+            links_to[t.id] = MonitorCorrectionLink(
+                type="change_device" if change else "switch_action",
+                transaction_id=new_tx.id,
+                equipment_id=new_eq.id,
+                bcm_code=new_eq.bcm_code,
+                # change device keeps the event kind (dispatch); switch action flips it.
+                kind="dispatch" if change else "receipt",
+            )
+    if on_screen:
+        res = await db.execute(
+            select(BorrowTransaction, Equipment)
+            .join(Equipment, Equipment.id == BorrowTransaction.equipment_id)
+            .where(BorrowTransaction.corrected_by_transaction_id.in_(on_screen))
+        )
+        for old_tx, old_eq in res.all():
+            new_tx_id = old_tx.corrected_by_transaction_id
+            new_eq_id = next((t.equipment_id for t in txs if t.id == new_tx_id), None)
+            change = new_eq_id is not None and old_eq.id != new_eq_id
+            links_from[new_tx_id] = MonitorCorrectionLink(
+                type="change_device" if change else "switch_action",
+                transaction_id=old_tx.id,
+                equipment_id=old_eq.id,
+                bcm_code=old_eq.bcm_code,
+                kind="dispatch",  # only a dispatch is ever voided with a link
+            )
+    return links_to, links_from

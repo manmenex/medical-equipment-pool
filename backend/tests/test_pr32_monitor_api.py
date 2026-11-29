@@ -35,6 +35,11 @@ ALLOWED_KEYS = {
     "is_open",
     # D22: display-only keyer label.
     "keyer_label",
+    # D28 read-only correction display.
+    "voided",
+    "void_reason",
+    "corrected_to",
+    "corrected_from",
 }
 
 
