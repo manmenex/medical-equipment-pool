@@ -480,3 +480,23 @@ async def test_second_reopen_fails_not_dismissed(client, ctx, db_session):
     r = await client.post(url, headers=ctx["admin"], json={"reason": "two"})
     assert r.status_code == 409 and r.json()["code"] == "SYNC_OP_NOT_RESOLVABLE"
     assert await _count(db_session, AuditLog, AuditLog.action == "sync_conflict_reopened") == 1
+
+
+async def test_reopen_count_preview_and_resolved_window_filter(client, ctx, db_session):
+    await _make_sheet(client, ctx, db_session)
+    url = f"{C}/reopen-sheet-sync-count"
+    assert (await client.get(url, headers=ctx["staff"])).status_code == 403
+    assert (await client.get(url, headers=ctx["admin"])).json() == {"count": 0}  # nothing dismissed yet
+    assert (await client.post(BULK, headers=ctx["admin"], json={})).json()["dismissed"] == 2
+    assert (await client.get(url, headers=ctx["admin"])).json() == {"count": 2}
+    past = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    future = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+    assert (await client.get(url, headers=ctx["admin"], params={"since": past})).json() == {"count": 2}
+    assert (await client.get(url, headers=ctx["admin"], params={"since": future})).json() == {"count": 0}
+    # preview matches what bulk reopen does
+    r = await client.get(C, headers=ctx["admin"], params={"status": "dismissed", "resolved_from": future})
+    assert r.json()["total"] == 0
+    r = await client.get(C, headers=ctx["admin"], params={"status": "dismissed", "resolved_from": past, "resolved_to": future})
+    body = r.json()
+    assert body["total"] == 2 and body["items"][0]["resolved_by"]["id"] == ctx["admin_id"]
+    assert body["items"][0]["resolved_at"] is not None

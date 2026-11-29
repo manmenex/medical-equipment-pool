@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { ResultCodeBadge } from "@/components/ResultCodeBadge";
 import { apiErrorMessage } from "@/services/api";
 import { downloadCollisionCsv, fetchCollisionStats } from "@/services/syncSequence";
 
@@ -59,7 +60,9 @@ export function SyncStatsPanel() {
           </dd>
           {Object.entries(s.by_result_code).map(([code, n]) => (
             <div key={code} className="contents">
-              <dt>{code}</dt>
+              <dt>
+                <ResultCodeBadge code={code} plain />
+              </dt>
               <dd>{n}</dd>
             </div>
           ))}

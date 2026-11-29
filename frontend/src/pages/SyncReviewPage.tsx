@@ -10,6 +10,7 @@ import {
   applySyncConflictNow,
   dismissAllSheetSyncConflicts,
   dismissSyncConflict,
+  fetchReopenSheetSyncCount,
   fetchSheetSyncOpenCount,
   fetchSyncConflicts,
   reopenAllSheetSyncConflicts,
@@ -17,7 +18,17 @@ import {
   type DismissReason,
   type SyncConflictItem,
 } from "@/services/syncReview";
-import { DISMISS_REASON_LABELS, opTypeLabel, resultCodeLabel } from "@/utils/syncReviewLabels";
+import { ResultCodeBadge } from "@/components/ResultCodeBadge";
+import {
+  bangkokDateToIso,
+  DISMISS_REASON_LABELS,
+  dismissedMetaLine,
+  opTypeLabel,
+  REOPEN_WINDOW_LABELS,
+  resultCodeLabel,
+  sinceForWindow,
+  type ReopenWindow,
+} from "@/utils/syncReviewLabels";
 
 export const SYNC_CONFLICTS_KEY = ["sync-conflicts"] as const;
 
@@ -36,9 +47,16 @@ export function SyncReviewPage() {
   const isAdmin = user?.role === "administrator";
   const [view, setView] = useState<"open" | "dismissed">("open");
   const showDismissed = isAdmin && view === "dismissed";
+  const [dismissedFrom, setDismissedFrom] = useState("");
+  const resolvedFrom = showDismissed ? bangkokDateToIso(dismissedFrom) : undefined;
   const query = useQuery({
-    queryKey: showDismissed ? [...SYNC_CONFLICTS_KEY, "dismissed"] : SYNC_CONFLICTS_KEY,
-    queryFn: () => fetchSyncConflicts(showDismissed ? { limit: 100, status: "dismissed" } : { limit: 100 }),
+    queryKey: showDismissed ? [...SYNC_CONFLICTS_KEY, "dismissed", resolvedFrom ?? ""] : SYNC_CONFLICTS_KEY,
+    queryFn: () =>
+      fetchSyncConflicts(
+        showDismissed
+          ? { limit: 100, status: "dismissed", ...(resolvedFrom ? { resolved_from: resolvedFrom } : {}) }
+          : { limit: 100 },
+      ),
     enabled: allowed,
   });
   const sheetCount = useQuery({
@@ -49,6 +67,14 @@ export function SyncReviewPage() {
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkReopenOpen, setBulkReopenOpen] = useState(false);
   const [reopenReason, setReopenReason] = useState("");
+  const [reopenWindow, setReopenWindow] = useState<ReopenWindow>("today");
+  const [reopenOpenedAt, setReopenOpenedAt] = useState(() => new Date());
+  const reopenSince = sinceForWindow(reopenWindow, reopenOpenedAt);
+  const reopenPreview = useQuery({
+    queryKey: [...SYNC_CONFLICTS_KEY, "reopen-count", reopenWindow, reopenOpenedAt.getTime()],
+    queryFn: () => fetchReopenSheetSyncCount(reopenSince),
+    enabled: allowed && isAdmin && bulkReopenOpen,
+  });
   const [pending, setPending] = useState<Pending>(null);
   const [reason, setReason] = useState<DismissReason | "">("");
   const [note, setNote] = useState("");
@@ -98,7 +124,7 @@ export function SyncReviewPage() {
     setBusy(true);
     setError(null);
     try {
-      const res = await reopenAllSheetSyncConflicts(reopenReason.trim());
+      const res = await reopenAllSheetSyncConflicts(reopenReason.trim(), reopenSince);
       setMessageKind("success");
       setMessage(`เปิดคืนรายการ Sheet Sync แล้ว ${res.reopened} รายการ`);
       setBulkReopenOpen(false);
@@ -191,12 +217,25 @@ export function SyncReviewPage() {
           </button>
         </div>
       )}
+      {showDismissed && (
+        <label className="block text-sm">
+          ปิดตั้งแต่วันที่
+          <input
+            type="date"
+            className="ml-2 rounded-lg border p-1"
+            value={dismissedFrom}
+            onChange={(e) => setDismissedFrom(e.target.value)}
+          />
+        </label>
+      )}
       {showDismissed && items.length > 0 && (
         <button
           className="rounded-lg border px-3 py-1 text-sm"
           onClick={() => {
             setError(null);
             setReopenReason("");
+            setReopenWindow("today");
+            setReopenOpenedAt(new Date());
             setBulkReopenOpen(true);
           }}
         >
@@ -237,11 +276,7 @@ export function SyncReviewPage() {
               <div className="flex flex-wrap items-center gap-2 font-medium">
                 <span>{opTypeLabel(item.op_type)}</span>
                 <span>{item.equipment?.bcm_code ?? "-"}</span>
-                {item.result_code && (
-                  <span className="rounded-full bg-status-repair/15 px-2 py-0.5 text-xs text-status-repair">
-                    {item.result_code}
-                  </span>
-                )}
+                {item.result_code && <ResultCodeBadge code={item.result_code} />}
               </div>
               <p className="mt-1">{resultCodeLabel(item.result_code)}</p>
               <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[var(--text-muted)]">
@@ -256,11 +291,9 @@ export function SyncReviewPage() {
               </dl>
               {showDismissed ? (
                 <div className="mt-3 flex gap-2">
-                  {item.dismiss_reason && (
-                    <span className="text-[var(--text-muted)]">
-                      {DISMISS_REASON_LABELS[item.dismiss_reason as DismissReason] ?? item.dismiss_reason}
-                    </span>
-                  )}
+                  <span className="text-[var(--text-muted)]" data-testid="dismissed-meta">
+                    {dismissedMetaLine(item.resolved_by?.full_name, fmt(item.resolved_at ?? null), item.dismiss_reason)}
+                  </span>
                   <button
                     className="rounded-lg border px-3 py-1"
                     disabled={busy}
@@ -315,6 +348,28 @@ export function SyncReviewPage() {
             <h2 className="font-semibold">เปิดคืนรายการ Sheet Sync ที่ปิดไว้</h2>
             <p>รายการจะกลับไปรอตรวจสอบอีกครั้ง ไม่มีการบันทึกเบิก/รับคืน</p>
             <label className="block">
+              ช่วงเวลาที่ปิด
+              <select
+                className="mt-1 w-full rounded-lg border p-2"
+                value={reopenWindow}
+                onChange={(e) => setReopenWindow(e.target.value as ReopenWindow)}
+              >
+                {(Object.keys(REOPEN_WINDOW_LABELS) as ReopenWindow[]).map((w) => (
+                  <option key={w} value={w}>
+                    {REOPEN_WINDOW_LABELS[w]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {reopenWindow === "all" && (
+              <p role="note" className="text-status-repair">
+                คำเตือน: จะเปิดคืนรายการ Sheet Sync ที่ปิดไว้ทั้งหมดทุกช่วงเวลา
+              </p>
+            )}
+            <p data-testid="reopen-preview">
+              {reopenPreview.isSuccess ? `จะเปิดคืน ${reopenPreview.data} รายการ` : "กำลังนับรายการ..."}
+            </p>
+            <label className="block">
               เหตุผล
               <textarea
                 className="mt-1 w-full rounded-lg border p-2"
@@ -334,7 +389,7 @@ export function SyncReviewPage() {
               </button>
               <button
                 className="rounded-lg bg-status-borrowed px-3 py-1 text-white"
-                disabled={busy || !reopenReason.trim()}
+                disabled={busy || !reopenReason.trim() || reopenPreview.data === 0}
                 onClick={() => void submitBulkReopen()}
               >
                 {busy ? "กำลังดำเนินการ..." : "ยืนยัน"}

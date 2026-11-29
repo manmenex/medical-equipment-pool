@@ -13,6 +13,7 @@ const fetchSheetSyncOpenCount = vi.fn();
 const dismissAllSheetSyncConflicts = vi.fn();
 const reopenSyncConflict = vi.fn();
 const reopenAllSheetSyncConflicts = vi.fn();
+const fetchReopenSheetSyncCount = vi.fn();
 vi.mock("@/services/syncReview", () => ({
   fetchSyncConflicts: (...a: unknown[]) => fetchSyncConflicts(...a),
   dismissSyncConflict: (...a: unknown[]) => dismissSyncConflict(...a),
@@ -21,6 +22,7 @@ vi.mock("@/services/syncReview", () => ({
   dismissAllSheetSyncConflicts: (...a: unknown[]) => dismissAllSheetSyncConflicts(...a),
   reopenSyncConflict: (...a: unknown[]) => reopenSyncConflict(...a),
   reopenAllSheetSyncConflicts: (...a: unknown[]) => reopenAllSheetSyncConflicts(...a),
+  fetchReopenSheetSyncCount: (...a: unknown[]) => fetchReopenSheetSyncCount(...a),
 }));
 
 let mockUser: UserProfile | null = null;
@@ -81,6 +83,7 @@ beforeEach(() => {
   applySyncConflictNow.mockReset().mockResolvedValue(undefined);
   reopenSyncConflict.mockReset().mockResolvedValue(undefined);
   reopenAllSheetSyncConflicts.mockReset().mockResolvedValue({ reopened: 2, skipped: 0 });
+  fetchReopenSheetSyncCount.mockReset().mockResolvedValue(5);
 });
 afterEach(() => vi.clearAllMocks());
 
@@ -234,7 +237,79 @@ describe("SyncReviewPage", () => {
     expect(reopenAllSheetSyncConflicts).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("เหตุผล"), { target: { value: "ตรวจใหม่" } });
     fireEvent.click(confirm);
-    await waitFor(() => expect(reopenAllSheetSyncConflicts).toHaveBeenCalledWith("ตรวจใหม่"));
+    await waitFor(() => expect(reopenAllSheetSyncConflicts).toHaveBeenCalledWith("ตรวจใหม่", expect.any(String)));
     expect(await screen.findByTestId("sync-review-message")).toHaveTextContent("2 รายการ");
+  });
+
+  it("bulk reopen: window defaults to today, preview count follows the window, 'all' warns", async () => {
+    mockUser = makeUser("administrator");
+    fetchSyncConflicts.mockImplementation((p: { status?: string }) =>
+      Promise.resolve(
+        p?.status === "dismissed" ? page([item({ status: "resolved", resolution: "dismissed" })]) : page([item()]),
+      ),
+    );
+    fetchReopenSheetSyncCount.mockImplementation((since?: string) => Promise.resolve(since ? 5 : 236));
+    renderPage();
+    fireEvent.click(await screen.findByRole("tab", { name: "ที่ปิดแล้ว" }));
+    fireEvent.click(await screen.findByRole("button", { name: "เปิดคืนรายการ Sheet Sync ที่ปิดไว้" }));
+    const select = screen.getByLabelText("ช่วงเวลาที่ปิด") as HTMLSelectElement;
+    expect(select.value).toBe("today");
+    expect(Array.from(select.options).map((o) => o.text)).toEqual([
+      "ปิดใน 1 ชั่วโมง",
+      "ปิดวันนี้",
+      "ปิดใน 7 วัน",
+      "ทั้งหมด",
+    ]);
+    expect(await screen.findByText("จะเปิดคืน 5 รายการ")).toBeInTheDocument();
+    expect(fetchReopenSheetSyncCount.mock.calls[0][0]).toEqual(expect.any(String));
+    expect(screen.queryByRole("note")).toBeNull();
+    fireEvent.change(select, { target: { value: "all" } });
+    expect(await screen.findByText("จะเปิดคืน 236 รายการ")).toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent("คำเตือน");
+    fireEvent.change(screen.getByLabelText("เหตุผล"), { target: { value: "ตรวจใหม่" } });
+    fireEvent.click(screen.getByRole("button", { name: "ยืนยัน" }));
+    await waitFor(() => expect(reopenAllSheetSyncConflicts).toHaveBeenCalledWith("ตรวจใหม่", undefined));
+  });
+
+  it("shows Thai result-code label with raw code, falling back to the raw code", async () => {
+    fetchSyncConflicts.mockResolvedValue(
+      page([
+        item({ op_id: "a", result_code: "TRANSACTION_ALREADY_RETURNED" }),
+        item({ op_id: "b", result_code: "SOME_NEW_CODE" }),
+      ]),
+    );
+    renderPage();
+    expect(await screen.findByText("รับคืนซ้ำ (รับคืนไปแล้ว)")).toBeInTheDocument();
+    expect(screen.getByText("TRANSACTION_ALREADY_RETURNED")).toBeInTheDocument();
+    expect(screen.getByText("SOME_NEW_CODE")).toBeInTheDocument();
+  });
+
+  it("dismissed items show who/when/why instead of the bare reason, and the date filter refetches", async () => {
+    mockUser = makeUser("administrator");
+    fetchSyncConflicts.mockImplementation((p: { status?: string }) =>
+      Promise.resolve(
+        p?.status === "dismissed"
+          ? page([
+              item({
+                status: "resolved",
+                resolution: "dismissed",
+                dismiss_reason: "already_recorded",
+                resolved_by: { id: "u9", full_name: "สมหญิง" },
+                resolved_at: "2026-11-29T03:00:00Z",
+              }),
+            ])
+          : page([item()]),
+      ),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("tab", { name: "ที่ปิดแล้ว" }));
+    const meta = await screen.findByTestId("dismissed-meta");
+    expect(meta).toHaveTextContent(/^ปิดโดย สมหญิง · .+ · บันทึกไว้แล้ว$/);
+    fireEvent.change(screen.getByLabelText("ปิดตั้งแต่วันที่"), { target: { value: "2026-11-29" } });
+    await waitFor(() =>
+      expect(fetchSyncConflicts).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "dismissed", resolved_from: "2026-11-28T17:00:00.000Z" }),
+      ),
+    );
   });
 });
