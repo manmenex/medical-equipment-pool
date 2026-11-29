@@ -90,6 +90,11 @@ export function canManageUsers(user: RoleLike): boolean {
   return hasRole(user, "administrator");
 }
 
+// Export API key administration (backend export_keys.py, administrator only).
+export function canManageExportKeys(user: RoleLike): boolean {
+  return hasRole(user, "administrator");
+}
+
 // Roadmap PR12 (Inventory Import): mirrors backend
 // app.api.v1.inventory_import's ADMINISTRATOR_ONLY_ROLES gate.
 export function canImportInventory(user: RoleLike): boolean {
