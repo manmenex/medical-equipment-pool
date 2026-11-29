@@ -5,7 +5,7 @@ export interface ManagedUser {
   id: string;
   employee_code: string;
   full_name: string;
-  email: string;
+  email: string | null;
   role: Role;
   is_active: boolean;
 }
@@ -13,7 +13,7 @@ export interface ManagedUser {
 export interface CreateUserInput {
   employee_code: string;
   full_name: string;
-  email: string;
+  email: string | null;
   password: string;
   role_name: Role;
 }
@@ -34,7 +34,7 @@ export async function createUser(input: CreateUserInput): Promise<ManagedUser> {
 
 export async function updateUser(
   id: string,
-  patch: { role_name?: Role; is_active?: boolean },
+  patch: { role_name?: Role; is_active?: boolean; email?: string | null },
 ): Promise<ManagedUser> {
   return (await api.patch<ManagedUser>(`/users/${id}`, patch)).data;
 }

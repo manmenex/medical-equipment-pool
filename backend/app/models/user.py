@@ -78,7 +78,9 @@ class User(UUIDPKMixin, TimestampMixin, Base):
 
     employee_code: Mapped[str] = mapped_column(String(30), nullable=False)
     full_name: Mapped[str] = mapped_column(String(150), nullable=False)
-    email: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Optional (Owner request 2026-11-29): staff without an email log in by
+    # employee code. UNIQUE still holds; PostgreSQL allows many NULLs.
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(20))
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     # Personal UI theme (mode, colours, font); validated by

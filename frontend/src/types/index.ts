@@ -17,7 +17,7 @@ export interface UserProfile {
   id: string;
   employee_code: string;
   full_name: string;
-  email: string;
+  email: string | null;
   role: Role;
   permissions: Record<string, unknown>;
   // True while this account is still using a password somebody else set

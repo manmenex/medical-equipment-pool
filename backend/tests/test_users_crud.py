@@ -111,3 +111,77 @@ async def test_update_user_still_accepts_a_nonnull_full_name_change(client, seed
         f"/api/v1/users/{created['id']}", headers=headers, json={"full_name": "New Name"}
     )
     assert resp.status_code == 200, resp.text
+
+
+# ---------------------------------------------------------------------------
+# Optional email (Owner request 2026-11-29)
+# ---------------------------------------------------------------------------
+
+
+async def _post_user(client, headers, code, **extra):
+    body = {
+        "employee_code": code,
+        "full_name": "No Mail",
+        "password": "Password@123",
+        "role_name": ROLE_READ_ONLY,
+        **extra,
+    }
+    return await client.post("/api/v1/users", headers=headers, json=body)
+
+
+async def test_create_user_without_email(client, seeded_users):
+    headers = await _auth_headers(client, ROLE_ADMINISTRATOR)
+    resp = await _post_user(client, headers, "NOMAIL-1")
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["email"] is None
+
+
+async def test_two_users_without_email_and_blank_is_null(client, seeded_users, db_session):
+    headers = await _auth_headers(client, ROLE_ADMINISTRATOR)
+    assert (await _post_user(client, headers, "NOMAIL-2", email=None)).status_code == 201
+    r = await _post_user(client, headers, "NOMAIL-3", email="   ")
+    assert r.status_code == 201, r.text
+    assert r.json()["email"] is None
+    row = (await db_session.execute(select(User).where(User.employee_code == "NOMAIL-3"))).scalar_one()
+    assert row.email is None
+
+
+async def test_login_by_employee_code_without_email(client, seeded_users):
+    headers = await _auth_headers(client, ROLE_ADMINISTRATOR)
+    assert (await _post_user(client, headers, "NOMAIL-4")).status_code == 201
+    resp = await client.post("/api/v1/auth/login", json={"identifier": "NOMAIL-4", "password": "Password@123"})
+    assert resp.status_code == 200, resp.text
+    # A user WITH an email still logs in by email.
+    await _post_user(client, headers, "WITHMAIL-1", email="wm@mep-hospital-test.dev")
+    resp = await client.post(
+        "/api/v1/auth/login", json={"identifier": "wm@mep-hospital-test.dev", "password": "Password@123"}
+    )
+    assert resp.status_code == 200, resp.text
+
+
+@pytest.mark.parametrize("bad", ["not-an-email", "a@b", "a b@c.com", "@x.com"])
+async def test_invalid_email_still_rejected(client, seeded_users, bad):
+    headers = await _auth_headers(client, ROLE_ADMINISTRATOR)
+    resp = await _post_user(client, headers, "BADMAIL-1", email=bad)
+    assert resp.status_code in (400, 422), resp.text
+
+
+async def test_update_user_can_clear_and_set_email(client, seeded_users, db_session):
+    headers = await _auth_headers(client, ROLE_ADMINISTRATOR)
+    created = await _create_user(client, headers, "CLR-MAIL-1")
+    resp = await client.patch(f"/api/v1/users/{created['id']}", headers=headers, json={"email": None})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["email"] is None
+    resp = await client.patch(
+        f"/api/v1/users/{created['id']}", headers=headers, json={"email": "new@mep-hospital-test.dev"}
+    )
+    assert resp.json()["email"] == "new@mep-hospital-test.dev"
+    bad = await client.patch(f"/api/v1/users/{created['id']}", headers=headers, json={"email": "nope"})
+    assert bad.status_code in (400, 422)
+
+
+async def test_reset_password_for_user_without_email(client, seeded_users):
+    headers = await _auth_headers(client, ROLE_ADMINISTRATOR)
+    created = (await _post_user(client, headers, "NOMAIL-5")).json()
+    resp = await client.post(f"/api/v1/users/{created['id']}/reset-password", headers=headers)
+    assert resp.status_code == 200, resp.text

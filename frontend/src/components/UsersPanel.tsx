@@ -91,7 +91,7 @@ export function UsersPanel({ currentUserId }: { currentUserId?: string }) {
                   <tr key={u.id} className="border-b last:border-0">
                     <td className="p-2">{u.employee_code}</td>
                     <td className="p-2">{u.full_name}</td>
-                    <td className="p-2">{u.email}</td>
+                    <td className="p-2">{u.email ?? "-"}</td>
                     <td className="p-2">
                       <select
                         aria-label={`ระดับสิทธิ์ ${u.employee_code}`}
@@ -215,7 +215,7 @@ function CreateUserForm({ onCreated }: { onCreated: () => void }) {
         mutation.mutate({
           employee_code: employeeCode.trim(),
           full_name: fullName.trim(),
-          email: email.trim(),
+          email: email.trim() === "" ? null : email.trim(),
           password,
           role_name: role,
         });
@@ -224,7 +224,7 @@ function CreateUserForm({ onCreated }: { onCreated: () => void }) {
     >
       <input required aria-label="รหัสพนักงาน" placeholder="รหัสพนักงาน" value={employeeCode} onChange={(e) => setEmployeeCode(e.target.value)} className={INPUT} />
       <input required aria-label="ชื่อ-นามสกุล" placeholder="ชื่อ-นามสกุล" value={fullName} onChange={(e) => setFullName(e.target.value)} className={INPUT} />
-      <input required type="email" aria-label="อีเมล" placeholder="อีเมล" value={email} onChange={(e) => setEmail(e.target.value)} className={INPUT} />
+      <input type="email" aria-label="อีเมล (ไม่บังคับ)" placeholder="อีเมล (ไม่บังคับ)" value={email} onChange={(e) => setEmail(e.target.value)} className={INPUT} />
       <input required type="password" autoComplete="new-password" aria-label="รหัสผ่านเริ่มต้น" placeholder="รหัสผ่านเริ่มต้น" value={password} onChange={(e) => setPassword(e.target.value)} className={INPUT} />
       <select aria-label="ระดับสิทธิ์ผู้ใช้ใหม่" value={role} onChange={(e) => setRole(e.target.value as Role)} className={INPUT}>
         {ROLES.map((r) => (
