@@ -214,11 +214,10 @@ async def test_a_password_over_the_hashing_limit_is_refused_not_crashed(
 @pytest.mark.parametrize(
     "rejected",
     [
-        pytest.param("ก" * 10, id="thai"),
-        pytest.param("Harbour!7", id="punctuation"),
-        pytest.param("harbourlantern", id="no-digit"),
-        pytest.param("aa11aa", id="too-few-distinct"),
-        pytest.param("ward01", id="common-password"),
+        pytest.param("a1b2c", id="too-short"),
+        pytest.param("123456", id="common-password"),
+        pytest.param("aaaaaa", id="repeated-character"),
+        pytest.param("987654", id="digit-sequence"),
     ],
 )
 async def test_the_password_policy_is_enforced_over_http(client, seeded_users, rejected):
@@ -256,7 +255,7 @@ async def test_a_password_built_from_the_account_is_refused_over_http(client, se
         headers={"Authorization": f"Bearer {token}"},
         json={
             "current_password": "Password@123",
-            "new_password": f"{ADMIN_EMPLOYEE_CODE}x7",
+            "new_password": ADMIN_EMPLOYEE_CODE.lower(),
         },
     )
     assert resp.status_code == 400
@@ -266,20 +265,15 @@ async def test_a_password_built_from_the_account_is_refused_over_http(client, se
 @pytest.mark.parametrize(
     "accepted",
     [
-        pytest.param("harbour7", id="all-lowercase-plus-digit"),
-        pytest.param("HARBOUR7", id="all-uppercase-plus-digit"),
+        pytest.param("harbor", id="six-letters-no-digit"),
+        pytest.param("รหัสผ่านใหม่ของฉัน", id="thai"),
+        pytest.param("my new pass", id="spaces"),
         pytest.param("Ward7Bed12", id="mixed"),
     ],
 )
-async def test_the_character_rule_restricts_the_set_it_does_not_require_a_mix(
+async def test_any_characters_are_accepted_and_no_digit_is_required(
     client, seeded_users, accepted
 ):
-    """"Only these characters" is not "must contain each of these".
-
-    Requiring a mix is the composition rule NIST SP 800-63B advises against,
-    and the Owner asked for a restricted set, not a required mix. An
-    all-lowercase password of sufficient length is valid.
-    """
     token = await login(client, ADMIN_EMPLOYEE_CODE)
     resp = await client.post(
         "/api/v1/auth/change-password",
@@ -293,19 +287,6 @@ async def test_the_character_rule_restricts_the_set_it_does_not_require_a_mix(
         json={"identifier": ADMIN_EMPLOYEE_CODE, "password": accepted},
     )
     assert ok.status_code == 200
-
-
-async def test_change_password_rejects_surrounding_whitespace(client, seeded_users):
-    """An account whose password depends on an invisible character is one
-    nobody can support over the phone."""
-    token = await login(client, ADMIN_EMPLOYEE_CODE)
-    resp = await client.post(
-        "/api/v1/auth/change-password",
-        headers={"Authorization": f"Bearer {token}"},
-        json={"current_password": "Password@123", "new_password": f" {NEW_PASSWORD} "},
-    )
-    assert resp.status_code == 400
-    assert resp.json()["code"] == "WEAK_PASSWORD"
 
 
 async def test_change_password_rejects_reusing_the_current_password(client, seeded_users):

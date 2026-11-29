@@ -29,7 +29,6 @@ from app.core.security import (
 from app.crud import user as user_crud
 from app.models.user import Role, User
 from app.services.password_policy import (  # noqa: F401  (re-exported)
-    ALLOWED_PASSWORD_DESCRIPTION,
     MAXIMUM_PASSWORD_BYTES,
     MINIMUM_PASSWORD_LENGTH,
     CommonPasswordError,

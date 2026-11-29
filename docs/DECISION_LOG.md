@@ -9698,3 +9698,27 @@ opening-balance transactions are created.
   policy to a future decision.
 - **Source:** Owner decision in chat, 2026-11-28. Docs-only Governance PR.
 - **Status:** Approved; implementation follows.
+
+## 2026-11-29 — Simpler password policy (Owner option ข)
+
+- **Decision (Owner, in chat, 2026-11-29):** the password rules were too hard;
+  users forgot passwords and wrote them down. The policy for setting a
+  password is now: minimum 6 characters; maximum 72 bytes (bcrypt limit,
+  unchanged); any characters, including Thai and spaces; no character-class
+  rules (the "must contain a digit" and "must contain a letter" rules are
+  removed). Rejected are only: an exact case-insensitive match on a small list
+  of the most common passwords (`123456`, `password`, `qwerty`, `abc123`,
+  `admin`, ...); one repeated character; a simple ascending or descending
+  digit run; and a password equal to the employee code or the user's name.
+- **Removed:** the fuzzy "slight variation / leetspeak / guessable" matching,
+  the 4-distinct-characters rule, the sequential-run rule for letters, the
+  English-letters-and-digits restriction, and the whitespace restriction.
+- **Unchanged:** error codes; existing passwords keep working and nobody is
+  forced to change (the policy runs only when a password is set); Administrator
+  create/PATCH stays free of the policy; generated temporary passwords still
+  pass it.
+- **Accepted risk:** shorter, simpler passwords are easier to guess; the
+  Owner accepts this in exchange for passwords people can remember.
+- **Supersedes:** the password rules recorded in the 2026-11 entries above.
+- **Source:** Owner decision in chat, 2026-11-29.
+- **Status:** Approved; implemented.
