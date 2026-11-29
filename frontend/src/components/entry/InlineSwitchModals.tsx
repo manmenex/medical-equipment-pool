@@ -194,14 +194,14 @@ export function QuickDispatchModal({
     let live = true;
     void getDispatchCheck(equipmentId)
       .then((c) => live && setChecks(defaultChecks(c.checklist_kind)))
-      .catch(() => undefined);
+      .catch((err) => live && setError(apiErrorMessage(err, "โหลดรายการตรวจของเครื่องไม่สำเร็จ")));
     return () => {
       live = false;
     };
   }, [equipmentId]);
 
   const submit = async () => {
-    if (busy || !wardId) return;
+    if (busy || !wardId || !checks) return;
     setBusy(true);
     setError(null);
     try {
@@ -211,11 +211,17 @@ export function QuickDispatchModal({
         setError("เครื่องนี้ไม่พร้อมจ่าย สถานะเปลี่ยนไป กรุณาตรวจสอบอีกครั้ง");
         return;
       }
+      if (checks.kind !== check.checklist_kind) {
+        // Never fall back to default checks: reload so the operator re-enters the right form.
+        setChecks(defaultChecks(check.checklist_kind));
+        setError("ชนิดรายการตรวจของเครื่องเปลี่ยนไป กรุณาตรวจสอบรายการแล้วยืนยันอีกครั้ง");
+        return;
+      }
       const resp = await dispatchBatch({
         ward_id: wardId,
         ward_contact_name: contact.trim() || null,
         phone: phone.trim() || null,
-        items: [{ equipment_id: equipmentId, checks: checks && checks.kind === check.checklist_kind ? checks : defaultChecks(check.checklist_kind) }],
+        items: [{ equipment_id: equipmentId, checks }],
       });
       const r = resp.results.find((x) => x.index === 0);
       if (!r?.ok) {
@@ -257,7 +263,7 @@ export function QuickDispatchModal({
         <button type="button" onClick={onClose} className="min-h-11 rounded-lg border border-[var(--border)] px-3 text-sm">
           ยกเลิก
         </button>
-        <button type="button" disabled={busy || !wardId} onClick={() => void submit()} className="min-h-11 rounded-lg bg-status-borrowed px-3 text-sm font-semibold text-white disabled:opacity-50">
+        <button type="button" disabled={busy || !wardId || !checks} onClick={() => void submit()} className="min-h-11 rounded-lg bg-status-borrowed px-3 text-sm font-semibold text-white disabled:opacity-50">
           {busy ? "กำลังบันทึก..." : "ยืนยันการจ่าย"}
         </button>
       </div>

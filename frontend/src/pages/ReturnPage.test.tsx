@@ -475,3 +475,45 @@ describe("inline dispatch of a Cryo-Cuff", () => {
     expect(checks.cuffs).toEqual({ back_hip_rib: 0, knee: 2, shoulder: 0, ankle: 0 });
   });
 });
+
+describe("inline dispatch checks loading", () => {
+  const poolStatus = async (id: string) => {
+    const e = Object.values(EQ).find((x) => x.id === id)!;
+    return id === "f1" ? { ...e, status: "available_at_pool" } : e;
+  };
+  async function openModal(user: ReturnType<typeof userEvent.setup>) {
+    await addBcm(user, "FREE1");
+    await user.click(await screen.findByRole("button", { name: "จ่ายแทน" }));
+    const dlg = screen.getByRole("dialog", { name: "จ่ายเครื่อง" });
+    await user.type(within(dlg).getByLabelText("ค้นหาหอผู้ป่วย"), "Ward B");
+    await user.click(within(within(dlg).getByRole("listbox")).getByRole("button"));
+    return dlg;
+  }
+
+  it("keeps confirm disabled and shows an error when the initial check fails", async () => {
+    getEquipment.mockImplementation(poolStatus);
+    getDispatchCheck.mockRejectedValue(new Error("boom"));
+    const user = userEvent.setup();
+    renderPage();
+    const dlg = await openModal(user);
+    expect(await within(dlg).findByRole("alert")).toBeInTheDocument();
+    expect(within(dlg).getByRole("button", { name: "ยืนยันการจ่าย" })).toBeDisabled();
+    expect(dispatchBatch).not.toHaveBeenCalled();
+  });
+
+  it("refuses to dispatch when the fresh kind differs from the loaded checks", async () => {
+    getEquipment.mockImplementation(poolStatus);
+    getDispatchCheck
+      .mockResolvedValueOnce({ checklist_kind: "standard", warning: null, dispatchable: true })
+      .mockResolvedValue({ checklist_kind: "cryo_cuff", warning: null, dispatchable: true });
+    const user = userEvent.setup();
+    renderPage();
+    const dlg = await openModal(user);
+    const btn = within(dlg).getByRole("button", { name: "ยืนยันการจ่าย" });
+    await waitFor(() => expect(btn).toBeEnabled());
+    await user.click(btn);
+    expect(await within(dlg).findByRole("alert")).toHaveTextContent("ชนิดรายการตรวจ");
+    expect(dispatchBatch).not.toHaveBeenCalled();
+    expect(await within(dlg).findByLabelText("จำนวน Knee")).toBeInTheDocument();
+  });
+});
