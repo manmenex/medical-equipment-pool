@@ -586,24 +586,27 @@ async def get_dispatch_ward_names(
     db: AsyncSession, equipment_id: uuid.UUID, history: list[EquipmentStatusHistory]
 ) -> dict[uuid.UUID, str]:
     """Read-only: map each issued_to_ward history row id to the ward name of
-    the equipment's dispatch transaction closest in time to that row (voided
-    dispatches included, since their history row still describes them)."""
+    its dispatch transaction. Matching is by insertion order, never business
+    time (borrowed_at can be backdated or rewritten): the Nth newest
+    issued_to_ward row pairs with the Nth newest dispatch transaction
+    (ordered by created_at, then transaction_no). Voided dispatches are
+    included, since each wrote its own history row."""
     from app.models.master_data import Ward
     from app.models.transaction import BorrowTransaction
 
-    rows = [h for h in history if h.to_status == EquipmentStatus.ISSUED_TO_WARD.value]
+    rows = sorted(
+        (h for h in history if h.to_status == EquipmentStatus.ISSUED_TO_WARD.value),
+        key=lambda h: h.changed_at,
+        reverse=True,
+    )
     if not rows:
         return {}
     result = await db.execute(
-        select(BorrowTransaction.borrowed_at, Ward.name)
-        .join(Ward, Ward.id == BorrowTransaction.ward_id)
+        select(Ward.name)
+        .select_from(BorrowTransaction)
+        .outerjoin(Ward, Ward.id == BorrowTransaction.ward_id)
         .where(BorrowTransaction.equipment_id == equipment_id)
+        .order_by(BorrowTransaction.created_at.desc(), BorrowTransaction.transaction_no.desc())
     )
-    txs = [(b if b.tzinfo else b.replace(tzinfo=timezone.utc), n) for b, n in result.all()]
-    if not txs:
-        return {}
-    out: dict[uuid.UUID, str] = {}
-    for h in rows:
-        at = h.changed_at if h.changed_at.tzinfo else h.changed_at.replace(tzinfo=timezone.utc)
-        out[h.id] = min(txs, key=lambda t: abs((t[0] - at).total_seconds()))[1]
-    return out
+    names = [n for (n,) in result.all()]
+    return {h.id: n for h, n in zip(rows, names) if n}
