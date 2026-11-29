@@ -29,7 +29,7 @@ class UserProfile(BaseModel):
     # Plain str, not EmailStr: hospitals commonly use internal-only domains
     # (.local, .internal, .lan) that email-validator's reserved-name check
     # would otherwise reject when echoing back already-stored data.
-    email: str
+    email: str | None = None
     role: str
     permissions: dict
     # True while this account is still using a password somebody else set

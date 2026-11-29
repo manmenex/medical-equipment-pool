@@ -1,7 +1,7 @@
 import re
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field, field_validator
 
 from app.models.user import ROLE_ADMINISTRATOR, ROLE_EQUIPMENT_POOL_STAFF, ROLE_READ_ONLY
 from app.schemas.checklist import ChecklistKind
@@ -154,11 +154,30 @@ class CategoryUpdate(BaseModel):
     model_config = {"extra": "forbid"}
 
 
+# Plain regex rather than EmailStr: hospitals use internal-only domains
+# (.local, .lan) that email-validator's reserved-name check rejects.
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def normalize_optional_email(value):
+    """Blank/whitespace -> None (so UNIQUE allows many); else validated."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("email must be a string")
+    value = value.strip()
+    if not value:
+        return None
+    if len(value) > 255 or not _EMAIL_RE.match(value):
+        raise ValueError("invalid email address")
+    return value
+
+
 class UserOut(BaseModel):
     id: str
     employee_code: str
     full_name: str
-    email: str
+    email: str | None = None
     role: str
     is_active: bool
 
@@ -168,15 +187,27 @@ class UserOut(BaseModel):
 class UserCreate(BaseModel):
     employee_code: str
     full_name: str
-    email: str
+    email: str | None = None
     phone: str | None = None
     password: str
     role_name: RoleName
 
+    @field_validator("email", mode="before")
+    @classmethod
+    def _normalize_email(cls, v):
+        return normalize_optional_email(v)
+
 
 class UserUpdate(BaseModel):
     full_name: str | None = None
+    # Explicit null (or "") clears the email; omitted leaves it unchanged.
+    email: str | None = None
     phone: str | None = None
     role_name: RoleName | None = None
     is_active: bool | None = None
     password: str | None = None
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def _normalize_email(cls, v):
+        return normalize_optional_email(v)

@@ -26,6 +26,8 @@ async def get_by_id(db: AsyncSession, user_id: uuid.UUID) -> User | None:
 
 
 async def get_by_identifier(db: AsyncSession, identifier: str) -> User | None:
+    # Users without an email are reachable by employee code only; a NULL
+    # email never matches the identifier.
     result = await db.execute(
         select(User).where((User.employee_code == identifier) | (User.email == identifier))
     )
@@ -46,7 +48,7 @@ async def create(db: AsyncSession, *, data: dict, role_id: uuid.UUID) -> User:
     user = User(
         employee_code=data["employee_code"],
         full_name=data["full_name"],
-        email=data["email"],
+        email=data.get("email"),
         phone=data.get("phone"),
         password_hash=hash_password(data["password"]),
         role_id=role_id,
@@ -67,6 +69,9 @@ async def update(db: AsyncSession, user: User, *, data: dict, role_id: uuid.UUID
     # above, which pass 1 already guarantees are never None at this point.
     if "full_name" in data:
         user.full_name = data["full_name"]
+    if "email" in data:
+        # Nullable: an explicit None clears it (schema already blank->None).
+        user.email = data["email"]
     if "phone" in data:
         user.phone = data["phone"]
     if "is_active" in data:

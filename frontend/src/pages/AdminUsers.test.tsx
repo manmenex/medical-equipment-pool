@@ -87,7 +87,7 @@ describe("Admin users tab", () => {
     const user = await openUsersTab();
     await user.type(screen.getByPlaceholderText("รหัสพนักงาน"), "E200");
     await user.type(screen.getByPlaceholderText("ชื่อ-นามสกุล"), "New Person");
-    await user.type(screen.getByPlaceholderText("อีเมล"), "n@t.dev");
+    await user.type(screen.getByPlaceholderText("อีเมล (ไม่บังคับ)"), "n@t.dev");
     await user.type(screen.getByPlaceholderText("รหัสผ่านเริ่มต้น"), "Initial-Pw-1");
     await user.selectOptions(screen.getByLabelText("ระดับสิทธิ์ผู้ใช้ใหม่"), "equipment_pool_staff");
     await user.click(screen.getByRole("button", { name: "เพิ่มผู้ใช้" }));
@@ -98,6 +98,26 @@ describe("Admin users tab", () => {
         email: "n@t.dev",
         password: "Initial-Pw-1",
         role_name: "equipment_pool_staff",
+      }),
+    );
+  });
+
+  it("email is optional: label says so and a blank email is sent as null", async () => {
+    mockUser = makeUser("administrator");
+    createUser.mockResolvedValue({ ...ROWS[1], employee_code: "E300", email: null });
+    const user = await openUsersTab();
+    expect(screen.getByLabelText("อีเมล (ไม่บังคับ)")).not.toBeRequired();
+    await user.type(screen.getByPlaceholderText("รหัสพนักงาน"), "E300");
+    await user.type(screen.getByPlaceholderText("ชื่อ-นามสกุล"), "No Email");
+    await user.type(screen.getByPlaceholderText("รหัสผ่านเริ่มต้น"), "Initial-Pw-1");
+    await user.click(screen.getByRole("button", { name: "เพิ่มผู้ใช้" }));
+    await waitFor(() =>
+      expect(createUser).toHaveBeenCalledWith({
+        employee_code: "E300",
+        full_name: "No Email",
+        email: null,
+        password: "Initial-Pw-1",
+        role_name: "read_only",
       }),
     );
   });
