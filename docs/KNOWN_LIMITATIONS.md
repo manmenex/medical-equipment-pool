@@ -60,7 +60,7 @@ For the demo period only, the CES-BCM host is exposed through Tailscale Funnel
 (public HTTPS URL, no identity gate in front of the app login; implemented in #191-#192), and the Owner
 keeps `LOGIN_LOCKOUT_ENABLED=false`. Accepted risk: unlimited online password
 guessing (failures are still counted and audited). Mitigations: admin
-passwords of at least 12 characters, and review of the audit log for failed
+passwords of at least 12 characters (set by the admin; the application policy itself is now minimum 6 and rejects only very easy passwords, per the 2026-11-29 decision), and review of the audit log for failed
 logins. This supersedes the checklist line above for the demo only; it still
 applies before production go-live via Cloudflare. Administrators cannot view
 passwords (one-way hashes, by design); an admin reset issues a one-time

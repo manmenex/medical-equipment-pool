@@ -40,8 +40,8 @@ from app.db.session import AsyncSessionLocal
 from app.models.user import ROLE_ADMINISTRATOR, Role, User
 from app.services.password_policy import validate_password
 
-# Drawn from the same set the Owner restricted passwords to
-# (auth_service.ALLOWED_PASSWORD_DESCRIPTION): English letters and digits.
+# English letters and digits only (easy to read out and type for a one-time
+# password), even though the policy now accepts any characters.
 #
 # This used to be `secrets.token_urlsafe`, whose base64url alphabet also
 # includes "-" and "_". That handed the operator a one-time password
