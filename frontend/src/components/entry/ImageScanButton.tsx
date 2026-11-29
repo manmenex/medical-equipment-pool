@@ -4,7 +4,7 @@ interface ImageScanButtonProps {
   /** Same handler a camera scan uses, so lookup/duplicate/offline rules apply. */
   /** May resolve to a reason string when the scan raised a blocking prompt/notice. */
   onScan: (text: string) => unknown;
-  /** Decoder is injectable for tests; defaults to the lazy-loaded zxing one. */
+  /** Decoder is injectable for tests; defaults to the lazy-loaded zxing-wasm one. */
   decode?: (file: File) => Promise<string[]>;
 }
 

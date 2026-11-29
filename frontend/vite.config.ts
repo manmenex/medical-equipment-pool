@@ -31,7 +31,7 @@ export default defineConfig({
         // Never serve the SPA shell for API calls (a cached index.html answer
         // would look like a successful API response).
         navigateFallbackDenylist: [/^\/api\//],
-        globPatterns: ["**/*.{js,css,html,svg,png,ico}"],
+        globPatterns: ["**/*.{js,css,html,svg,png,ico,wasm}"],
         // PR25E S4: no runtime caching of API responses. Offline reads come
         // from the IndexedDB reference snapshot (src/offline/snapshot.ts); a
         // generic NetworkFirst cache of /equipment and /dashboard answers
@@ -60,7 +60,7 @@ export default defineConfig({
         manualChunks: {
           vendor: ["react", "react-dom", "react-router-dom", "zustand", "@tanstack/react-query"],
           charts: ["recharts"],
-          scanner: ["@zxing/browser", "@zxing/library"],
+
         },
       },
     },
