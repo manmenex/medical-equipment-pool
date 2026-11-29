@@ -13,6 +13,7 @@ import {
 import { fetchSyncConflicts } from "@/services/syncReview";
 import { HealthAlertsBanner } from "@/components/HealthAlertsBanner";
 import { ThemeSettings } from "@/components/ThemeSettings";
+import { DeviceFontSettings } from "@/components/DeviceFontSettings";
 import { ExportKeysSection } from "@/components/ExportKeysSection";
 
 type HubCard = { to: string; icon: string; title: string; description: string; badge?: number };
@@ -123,6 +124,8 @@ export function SettingsPage() {
       </div>
 
       <ThemeSettings />
+
+      <DeviceFontSettings />
 
       <ExportKeysSection />
 
