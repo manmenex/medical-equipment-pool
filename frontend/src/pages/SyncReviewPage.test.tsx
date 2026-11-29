@@ -312,4 +312,25 @@ describe("SyncReviewPage", () => {
       ),
     );
   });
+
+  it("TRANSACTION_ALREADY_RETURNED: no apply-now, shows hint, dismiss is primary, timeline kept", async () => {
+    fetchSyncConflicts.mockResolvedValue(page([item({ result_code: "TRANSACTION_ALREADY_RETURNED" })]));
+    renderPage();
+    const dismiss = await screen.findByRole("button", { name: "ปิดรายการ" });
+    expect(screen.queryByRole("button", { name: "บันทึกทันที" })).toBeNull();
+    expect(screen.getByTestId("already-returned-hint")).toHaveTextContent(
+      'รายการนี้รับคืนในแอปแล้ว กด "ปิดรายการ" ได้เลย',
+    );
+    expect(dismiss.className).toContain("bg-status-borrowed");
+    expect(screen.getByRole("button", { name: "ดูลำดับเหตุการณ์" })).toBeInTheDocument();
+  });
+
+  it("other codes (EQUIPMENT_NOT_AVAILABLE) still offer apply-now and a plain dismiss", async () => {
+    fetchSyncConflicts.mockResolvedValue(page([item({ result_code: "EQUIPMENT_NOT_AVAILABLE" })]));
+    renderPage();
+    const dismiss = await screen.findByRole("button", { name: "ปิดรายการ" });
+    expect(screen.getByRole("button", { name: "บันทึกทันที" })).toBeInTheDocument();
+    expect(screen.queryByTestId("already-returned-hint")).toBeNull();
+    expect(dismiss.className).not.toContain("bg-status-borrowed");
+  });
 });
