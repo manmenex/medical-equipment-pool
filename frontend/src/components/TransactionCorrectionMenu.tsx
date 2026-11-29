@@ -13,7 +13,7 @@ import {
 } from "@/services/borrow";
 import { getEquipment, resolveEquipmentByQr } from "@/services/equipment";
 import { listWards } from "@/services/masterData";
-import type { ReceiptOutcome, TransactionOut } from "@/types";
+import type { CorrectionOut, ReceiptOutcome, TransactionOut } from "@/types";
 
 // Owner Governance 2026-11-27 (D28, layer 3): audited corrections of a
 // device's LATEST non-voided transaction. The caller decides "latest"; the
@@ -22,7 +22,15 @@ import type { ReceiptOutcome, TransactionOut } from "@/types";
 // 403 / 409 message is shown as-is. The transaction carries no operator id,
 // so the menu is offered to every pool operator and the server arbitrates.
 
-type Mode = "void" | "change" | "switch";
+export type CorrectionMode = "void" | "change" | "switch";
+type Mode = CorrectionMode;
+
+// Preset reasons (chips); the submitted reason is the chip label plus any extra text.
+export const REASON_PRESETS = ["เสีย", "มีปัญหา", "ผิดเครื่อง", "คีย์ผิด"] as const;
+
+export function composeReason(preset: string | null, other: string): string {
+  return [preset, other.trim()].filter(Boolean).join(" ");
+}
 
 export function isDispatchEvent(tx: TransactionOut): boolean {
   return tx.status === "open";
@@ -35,7 +43,7 @@ export function isCorrectableShape(tx: TransactionOut): boolean {
 
 interface Props {
   transaction: TransactionOut;
-  onCorrected: (message: string) => void;
+  onCorrected: (message: string, result?: { mode: CorrectionMode; transaction: TransactionOut; outcome?: CorrectionOut }) => void;
 }
 
 export function TransactionCorrectionMenu({ transaction, onCorrected }: Props) {
@@ -82,9 +90,10 @@ export function TransactionCorrectionMenu({ transaction, onCorrected }: Props) {
           mode={mode}
           transaction={transaction}
           onClose={() => setMode(null)}
-          onDone={(msg) => {
+          onDone={(msg, outcome) => {
+            const done = mode;
             setMode(null);
-            onCorrected(msg);
+            onCorrected(msg, outcome && done ? { mode: done, transaction: transaction, outcome } : undefined);
           }}
         />
       )}
@@ -104,10 +113,11 @@ function CorrectionDialog({
   mode: Mode;
   transaction: TransactionOut;
   onClose: () => void;
-  onDone: (message: string) => void;
+  onDone: (message: string, outcome?: CorrectionOut) => void;
 }) {
   const dispatch = isDispatchEvent(transaction);
-  const [reason, setReason] = useState("");
+  const [preset, setPreset] = useState<string | null>(null);
+  const [other, setOther] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [target, setTarget] = useState<{ id: string; label: string } | null>(null);
@@ -116,7 +126,7 @@ function CorrectionDialog({
   const needWards = mode === "switch" && !dispatch;
   const { data: wards } = useQuery({ queryKey: ["wards"], queryFn: listWards, enabled: needWards });
 
-  const trimmed = reason.trim();
+  const trimmed = composeReason(preset, other);
   const tooLong = trimmed.length > WARD_CORRECTION_REASON_MAX_LENGTH;
   const ready =
     trimmed.length > 0 && !tooLong && (mode !== "change" || !!target) && (!needWards || !!wardId) && !busy;
@@ -150,14 +160,15 @@ function CorrectionDialog({
     setBusy(true);
     setError(null);
     try {
-      if (mode === "void") await voidTransaction(transaction.id, trimmed);
-      else if (mode === "change") await changeTransactionDevice(transaction.id, { reason: trimmed, equipment_id: target!.id });
+      let result: CorrectionOut;
+      if (mode === "void") result = await voidTransaction(transaction.id, trimmed);
+      else if (mode === "change") result = await changeTransactionDevice(transaction.id, { reason: trimmed, equipment_id: target!.id });
       else
-        await switchTransactionAction(
+        result = await switchTransactionAction(
           transaction.id,
           dispatch ? { reason: trimmed, outcome } : { reason: trimmed, ward_id: wardId },
         );
-      onDone(DONE[mode]);
+      onDone(DONE[mode], result);
     } catch (err) {
       setError(apiErrorMessage(err, "แก้ไขรายการไม่สำเร็จ"));
       setBusy(false);
@@ -233,15 +244,29 @@ function CorrectionDialog({
         )}
 
         <div>
-          <label htmlFor="correction-reason" className="mb-1 block text-sm font-medium">
+          <p id="correction-reason-label" className="mb-1 block text-sm font-medium">
             เหตุผล *
-          </label>
-          <textarea
+          </p>
+          <div role="group" aria-labelledby="correction-reason-label" className="flex flex-wrap gap-2">
+            {REASON_PRESETS.map((r) => (
+              <button
+                key={r}
+                type="button"
+                aria-pressed={preset === r}
+                onClick={() => setPreset(preset === r ? null : r)}
+                className={`min-h-11 rounded-full border px-4 text-sm ${preset === r ? "border-status-borrowed bg-status-borrowed/10" : "border-[var(--border)]"}`}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+          <input
             id="correction-reason"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            rows={2}
-            className="w-full rounded-lg border border-[var(--border)] bg-transparent px-3 py-2"
+            aria-label="อื่นๆ (ระบุ)"
+            placeholder="อื่นๆ (ระบุ)"
+            value={other}
+            onChange={(e) => setOther(e.target.value)}
+            className="mt-2 w-full rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 text-sm"
           />
           {tooLong && <p className="text-xs text-status-repair">เกิน {WARD_CORRECTION_REASON_MAX_LENGTH} ตัวอักษร</p>}
         </div>

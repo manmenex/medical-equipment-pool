@@ -5,6 +5,15 @@ import type { Checks, ChecklistKind, Cuffs, EquipmentSource } from "@/types";
 // the HN is revealed per transaction through revealHn(), never listed here.
 export type MonitorKind = "dispatch" | "receipt";
 
+// D28 read-only correction link (derived server-side; no new state).
+export interface MonitorCorrectionLink {
+  type: "change_device" | "switch_action";
+  transaction_id: string;
+  equipment_id: string;
+  bcm_code: string | null;
+  kind: MonitorKind;
+}
+
 export interface MonitorEvent {
   id: string;
   kind: MonitorKind;
@@ -34,6 +43,11 @@ export interface MonitorEvent {
   has_hn?: boolean;
   // Roadmap PR34 (D15): an open dispatch (HN can still be added if has_hn is false).
   is_open?: boolean;
+  // D28: voided dispatch (only listed with include_voided) and correction links.
+  voided?: boolean;
+  void_reason?: string | null;
+  corrected_to?: MonitorCorrectionLink | null;
+  corrected_from?: MonitorCorrectionLink | null;
 }
 
 export interface MonitorPageResult {
@@ -46,6 +60,7 @@ export async function fetchMonitorEvents(params: {
   kind: MonitorKind;
   ward_id?: string;
   q?: string;
+  include_voided?: boolean;
   limit?: number;
   cursor?: string;
   business_date_from?: string;

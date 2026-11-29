@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ListSkeleton } from "@/components/Skeleton";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
 import {
@@ -10,14 +10,16 @@ import {
 import { AddHnAction } from "@/components/entry/AddHnAction";
 import { HnReveal } from "@/components/entry/HnField";
 import { SourceBadge } from "@/components/SourceBadge";
-import { TransactionCorrectionMenu } from "@/components/TransactionCorrectionMenu";
+import { TransactionCorrectionMenu, type CorrectionMode } from "@/components/TransactionCorrectionMenu";
 import { invalidateOperationalData } from "@/lib/invalidateOperationalData";
 import { getTransaction } from "@/services/borrow";
+import type { CorrectionOut } from "@/types";
 import { useDebounce } from "@/hooks/useDebounce";
 import { CRYO_ITEMS, STANDARD_ITEMS, totalCuffs } from "@/services/checks";
 import { listWards } from "@/services/masterData";
 import {
   fetchMonitorEvents,
+  type MonitorCorrectionLink,
   type MonitorEvent,
   type MonitorKind,
 } from "@/services/monitor";
@@ -112,7 +114,7 @@ export function groupEvents(events: MonitorEvent[]): Group[] {
       Object.values(e.cuffs_outstanding).some((n) => n > 0)
     )
       s.cuffsOutstanding = true;
-    g.equipmentCount += 1;
+    if (!e.voided) g.equipmentCount += 1;
   }
   return [...groups.values()];
 }
@@ -151,10 +153,69 @@ export function ChecksSummary({ e }: { e: MonitorEvent }) {
   );
 }
 
+/** Where the page should go after a correction: the resulting transaction, on
+ *  the tab it lives in (switch action flips the side; change device keeps it). */
+export function correctionFocus(
+  mode: CorrectionMode,
+  currentKind: MonitorKind,
+  result?: CorrectionOut,
+): { id: string; kind: MonitorKind } | null {
+  const id = result?.new_transaction?.id;
+  if (!id || mode === "void") return null;
+  if (mode === "switch") return { id, kind: currentKind === "dispatch" ? "receipt" : "dispatch" };
+  return { id, kind: currentKind };
+}
+
+/** D28 correction details of one row, from the monitor API's read-only fields. */
+export function CorrectionNotes({ e }: { e: MonitorEvent }) {
+  const eqLink = (l: MonitorCorrectionLink) => (
+    <Link to={`/equipment/${l.equipment_id}`} className="font-medium underline">
+      {l.bcm_code ?? "-"}
+    </Link>
+  );
+  const to = e.corrected_to;
+  const from = e.corrected_from;
+  return (
+    <>
+      {e.voided && (
+        <span className="ml-2 text-xs font-medium text-status-repair" data-testid="voided-badge">
+          ยกเลิกแล้ว{e.void_reason ? ` (${e.void_reason})` : ""}
+        </span>
+      )}
+      {to?.type === "change_device" && (
+        <span className="ml-2 text-xs" data-testid="corrected-to">
+          เปลี่ยนเป็น {eqLink(to)}
+        </span>
+      )}
+      {to?.type === "switch_action" && (
+        <span className="ml-2 text-xs" data-testid="corrected-to">
+          สลับเป็น{to.kind === "receipt" ? "รับคืน" : "เบิกจ่าย"}
+        </span>
+      )}
+      {from?.type === "change_device" && (
+        <span className="ml-2 text-xs" data-testid="corrected-from">
+          เปลี่ยนจาก {eqLink(from)}
+        </span>
+      )}
+      {from?.type === "switch_action" && (
+        <span className="ml-2 text-xs" data-testid="corrected-from">
+          สลับจาก{from.kind === "receipt" ? "รับคืน" : "เบิกจ่าย"}
+        </span>
+      )}
+    </>
+  );
+}
+
 /** Opens the existing D28 correction menu for one transaction. The full
  *  transaction is fetched on demand; corrections go through the existing
  *  dispatch/receipt correction services only. */
-function MonitorCorrection({ transactionId }: { transactionId: string }) {
+function MonitorCorrection({
+  transactionId,
+  onResult,
+}: {
+  transactionId: string;
+  onResult: (mode: CorrectionMode, outcome?: CorrectionOut) => void;
+}) {
   const [requested, setRequested] = useState(false);
   const tx = useQuery({
     queryKey: ["transactions", "monitor-correction", transactionId],
@@ -178,9 +239,10 @@ function MonitorCorrection({ transactionId }: { transactionId: string }) {
       {tx.data && (
         <TransactionCorrectionMenu
           transaction={tx.data}
-          onCorrected={(message) => {
+          onCorrected={(message, result) => {
             setNotice(message);
             void invalidateOperationalData();
+            if (result) onResult(result.mode, result.outcome);
           }}
         />
       )}
@@ -197,6 +259,7 @@ export function MonitorPage() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [focus, setFocus] = useState<{ id: string; kind: MonitorKind } | null>(null);
   const q = useDebounce(search.trim(), 300);
 
   const wards = useQuery({
@@ -221,6 +284,7 @@ export function MonitorPage() {
       fetchMonitorEvents({
         kind,
         ...filters,
+        include_voided: true, // read-only: voided rows are shown struck through, never counted
         limit: 100,
         cursor: pageParam ?? undefined,
       }),
@@ -256,6 +320,23 @@ export function MonitorPage() {
   );
   const groups = useMemo(() => groupEvents(loadedItems), [loadedItems]);
   const partial = !!active.hasNextPage;
+
+  // After a correction: expand + scroll to + highlight the resulting transaction
+  // once it is loaded on the right tab.
+  useEffect(() => {
+    if (!focus || focus.kind !== kind) return;
+    const sub = groups.flatMap((g) => g.submissions).find((s) => s.events.some((e) => e.id === focus.id));
+    if (!sub) return;
+    setOpen((o) => (o[sub.key] ? o : { ...o, [sub.key]: true }));
+    const t = window.setTimeout(() => {
+      document.getElementById(`monitor-tx-${focus.id}`)?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    }, 0);
+    const clear = window.setTimeout(() => setFocus(null), 8000);
+    return () => {
+      window.clearTimeout(t);
+      window.clearTimeout(clear);
+    };
+  }, [focus, kind, groups]);
 
   const wardMatches = useMemo(() => {
     const t = wardText.trim().toLowerCase();
@@ -434,13 +515,19 @@ export function MonitorPage() {
                         )}
                       </span>
                       <span className="whitespace-nowrap text-xs">
-                        {s.time} · {s.events.length} เครื่อง
+                        {s.time} · {s.events.filter((e) => !e.voided).length} เครื่อง
                       </span>
                     </button>
                     {expanded && (
                       <ul className="border-t px-3 py-2 text-sm">
                         {s.events.map((e) => (
-                          <li key={e.id}>
+                          <li
+                            key={e.id}
+                            id={`monitor-tx-${e.id}`}
+                            data-highlight={focus?.id === e.id ? "true" : undefined}
+                            className={focus?.id === e.id ? "rounded bg-amber-500/20 ring-2 ring-amber-400" : undefined}
+                          >
+                            <span className={e.voided ? "line-through opacity-70" : undefined}>
                             <Link
                               to={`/equipment/${e.equipment.id}`}
                               className="font-medium underline"
@@ -448,22 +535,36 @@ export function MonitorPage() {
                               {e.equipment.bcm_code ?? e.equipment.name}
                             </Link>
                             <SourceBadge source={e.equipment.equipment_source} />
+                            {!e.voided && (
                             <span className="ml-2">
                               <ChecksSummary e={e} />
                             </span>
-                            {e.has_hn && (
+                            )}
+                            </span>
+                            <CorrectionNotes e={e} />
+                            {!e.voided && e.has_hn && (
                               <span className="ml-2">
                                 <HnReveal transactionId={e.id} compact />
                               </span>
                             )}
                             {/* Roadmap PR34 (D15): open dispatch without HN = Standby. */}
-                            {e.kind === "dispatch" && e.is_open && !e.has_hn && (
+                            {!e.voided && e.kind === "dispatch" && e.is_open && !e.has_hn && (
                               <span className="ml-2">
                                 <AddHnAction transactionId={e.id} onAdded={() => void active.refetch()} />
                               </span>
                             )}
-                            <MonitorCorrection transactionId={e.id} />
-                            {e.cuffs_outstanding &&
+                            {!e.voided && (
+                              <MonitorCorrection
+                                transactionId={e.id}
+                                onResult={(mode, outcome) => {
+                                  const f = correctionFocus(mode, e.kind, outcome);
+                                  if (!f) return;
+                                  setFocus(f);
+                                  setKind(f.kind);
+                                }}
+                              />
+                            )}
+                            {!e.voided && e.cuffs_outstanding &&
                               Object.values(e.cuffs_outstanding).some(
                                 (n) => n > 0,
                               ) && (

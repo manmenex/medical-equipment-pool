@@ -610,3 +610,48 @@ async def test_legacy_sync_receipt_is_not_undoable(client, ctx, db_session):
     assert (await _tx(db_session, tx["id"])).receipt_saved_at is None
     resp = await _post(client, ctx["staff"], tx["id"], "undo")
     assert resp.status_code == 409 and resp.json()["code"] == "UNDO_WINDOW_EXPIRED"
+
+
+# ------------------------------------------- monitor correction display (read-only)
+
+
+async def _monitor(client, headers, kind, **params):
+    r = await client.get("/api/v1/monitor/events", headers=headers, params={"kind": kind, **params})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+async def test_monitor_hides_voided_by_default_and_lists_them_on_request(client, ctx):
+    tx = await _dispatch(client, ctx["staff"], ctx["eq1"], ctx["ward_a"])
+    assert (await _post(client, ctx["staff"], tx["id"], "void", {"reason": "keyed wrong"})).status_code == 200
+    assert (await _monitor(client, ctx["staff"], "dispatch"))["items"] == []
+    mon = await _monitor(client, ctx["staff"], "dispatch", include_voided=True)
+    assert mon["total"] == 0  # voided rows never count
+    [row] = mon["items"]
+    assert row["voided"] is True and row["void_reason"] == "keyed wrong"
+    assert row["corrected_to"] is None and row["corrected_from"] is None
+
+
+async def test_monitor_change_device_links_both_directions(client, ctx):
+    tx = await _dispatch(client, ctx["staff"], ctx["eq1"], ctx["ward_a"])
+    resp = await _post(client, ctx["staff"], tx["id"], "change-device", {"reason": "wrong pump", "equipment_id": ctx["eq2"]})
+    new_id = resp.json()["new_transaction"]["id"]
+    mon = await _monitor(client, ctx["staff"], "dispatch", include_voided=True)
+    assert mon["total"] == 1
+    by_id = {i["id"]: i for i in mon["items"]}
+    old, new = by_id[tx["id"]], by_id[new_id]
+    assert old["voided"] and old["corrected_to"]["type"] == "change_device"
+    assert old["corrected_to"]["transaction_id"] == new_id and old["corrected_to"]["equipment_id"] == ctx["eq2"]
+    assert not new["voided"] and new["corrected_from"]["type"] == "change_device"
+    assert new["corrected_from"]["transaction_id"] == tx["id"] and new["corrected_from"]["equipment_id"] == ctx["eq1"]
+
+
+async def test_monitor_switch_action_links_voided_dispatch_to_the_receipt(client, ctx):
+    first = await _dispatch(client, ctx["staff"], ctx["eq1"], ctx["ward_a"])
+    wrong = await _dispatch(client, ctx["staff"], ctx["eq1"], ctx["ward_b"], acknowledge_status_warning=True)
+    assert (await _post(client, ctx["staff"], wrong["id"], "switch-action", {"reason": "was a return"})).status_code == 200
+    [voided] = [i for i in (await _monitor(client, ctx["staff"], "dispatch", include_voided=True))["items"] if i["id"] == wrong["id"]]
+    assert voided["corrected_to"]["type"] == "switch_action" and voided["corrected_to"]["kind"] == "receipt"
+    assert voided["corrected_to"]["transaction_id"] == first["id"]
+    [receipt] = (await _monitor(client, ctx["staff"], "receipt", include_voided=True))["items"]
+    assert receipt["id"] == first["id"] and receipt["corrected_from"]["transaction_id"] == wrong["id"]
