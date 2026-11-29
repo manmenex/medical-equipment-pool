@@ -28,8 +28,9 @@ const WARDS: Ward[] = [
   { id: "icu", code: "ICU", name: "ICU", department_id: null },
 ];
 
-function Harness() {
-  const [wardId, setWardId] = useState("");
+const onWardChangeSpy = vi.fn();
+function Harness({ initial = "" }: { initial?: string }) {
+  const [wardId, setWardId] = useState(initial);
   return (
     <WardSection
       title="หอผู้ป่วย"
@@ -37,7 +38,10 @@ function Harness() {
       wards={WARDS}
       departments={[]}
       wardId={wardId}
-      onWardChange={setWardId}
+      onWardChange={(id) => {
+        onWardChangeSpy(id);
+        setWardId(id);
+      }}
       contact=""
       onContact={() => {}}
       phone=""
@@ -45,17 +49,18 @@ function Harness() {
     />
   );
 }
-function renderIt() {
+function renderIt(initial = "") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <Harness />
+      <Harness initial={initial} />
     </QueryClientProvider>,
   );
 }
 
 describe("WardSection combobox and quick wards", () => {
   beforeEach(() => {
+    onWardChangeSpy.mockClear();
     role = "administrator";
     vi.mocked(fetchQuickPresets).mockResolvedValue({ ward_ids: ["w7", "icu"], correction_reasons: ["a"] });
   });
@@ -77,7 +82,7 @@ describe("WardSection combobox and quick wards", () => {
     renderIt();
     const box = screen.getByRole("combobox", { name: "ค้นหาหอผู้ป่วย" });
     await user.click(box);
-    await user.keyboard("{ArrowDown}");
+    await user.keyboard("{ArrowDown}{ArrowDown}");
     expect(screen.getAllByRole("option")[1]).toHaveAttribute("aria-selected", "true");
     await user.keyboard("{Enter}");
     expect(box).toHaveValue("Ward 7A");
@@ -125,5 +130,56 @@ describe("WardSection combobox and quick wards", () => {
     await user.click(screen.getByRole("button", { name: "บันทึก" }));
     await waitFor(() => expect(saveQuickPresets).toHaveBeenCalledWith({ ward_ids: ["w7", "w11"] }));
     await waitFor(() => expect(dlg).not.toBeInTheDocument());
+  });
+
+  it("Enter does nothing in an empty field", async () => {
+    const user = userEvent.setup();
+    renderIt();
+    await user.click(screen.getByRole("combobox", { name: "ค้นหาหอผู้ป่วย" }));
+    await user.keyboard("{Enter}");
+    expect(onWardChangeSpy).not.toHaveBeenCalled();
+  });
+
+  it("Enter does nothing when a ward is already selected", async () => {
+    const user = userEvent.setup();
+    renderIt("w7");
+    const box = screen.getByRole("combobox", { name: "ค้นหาหอผู้ป่วย" });
+    await user.click(box);
+    await user.keyboard("{Enter}");
+    expect(onWardChangeSpy).not.toHaveBeenCalled();
+    expect(box).toHaveValue("Ward 7A");
+  });
+
+  it("Enter does nothing on a fuzzy-only match, but picks a unique prefix match", async () => {
+    const user = userEvent.setup();
+    renderIt();
+    const box = screen.getByRole("combobox", { name: "ค้นหาหอผู้ป่วย" });
+    await user.type(box, "w7a");
+    await user.clear(box);
+    onWardChangeSpy.mockClear();
+    await user.type(box, "wa1");
+    expect(screen.getAllByRole("option").length).toBeGreaterThan(0);
+    await user.keyboard("{Enter}");
+    expect(onWardChangeSpy).not.toHaveBeenCalled();
+    await user.clear(box);
+    await user.type(box, "w7");
+    await user.keyboard("{Enter}");
+    expect(onWardChangeSpy).toHaveBeenCalledWith("w7");
+  });
+
+  it("two sections get distinct listbox ids", async () => {
+    const qc = new QueryClient();
+    render(
+      <QueryClientProvider client={qc}>
+        <Harness />
+        <Harness />
+      </QueryClientProvider>,
+    );
+    const [a, b] = screen.getAllByRole("combobox");
+    await userEvent.setup().click(a);
+    await userEvent.setup().click(b);
+    const ids = screen.getAllByRole("listbox").map((l) => l.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(a.getAttribute("aria-controls")).not.toBe(b.getAttribute("aria-controls"));
   });
 });

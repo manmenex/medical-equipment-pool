@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 
 import { PlusEditorButton, QuickWardsEditor } from "@/components/QuickPresetEditors";
 import { useQuickPresets } from "@/hooks/useQuickPresets";
-import { rankWards } from "@/lib/wardMatch";
+import { rankWards, SCORE, scoreWard } from "@/lib/wardMatch";
 import { ShiftChip } from "@/components/entry/ShiftChip";
 import { useUiStore } from "@/store/uiStore";
 import { resolveWardPhone } from "@/utils/wardPhone";
@@ -48,7 +48,11 @@ export function WardSection({
   const selected = wards.find((w) => w.id === wardId);
   const [text, setText] = useState(selected?.name ?? "");
   const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
+  // Only set by arrow keys / mouse hover; null means nothing is highlighted.
+  const [active, setActive] = useState<number | null>(null);
+  const uid = useId();
+  const listId = `${uid}-ward-listbox`;
+  const optId = (i: number) => `${uid}-ward-opt-${i}`;
   const { wardIds: pinnedIds } = useQuickPresets();
 
   // Keep the text in step when the parent selects a ward (e.g. chips, restore).
@@ -61,7 +65,19 @@ export function WardSection({
     [text, wards, selected],
   );
   const showList = open && matches.length > 0;
-  useEffect(() => setActive(0), [text]);
+  useEffect(() => setActive(null), [text]);
+
+  // Enter picks only a highlighted item, or a single best exact/prefix match.
+  const enterTarget = (): Ward | null => {
+    if (active !== null && matches[active]) return matches[active];
+    if (!text.trim() || (selected && selected.name === text)) return null;
+    const top = matches[0];
+    if (!top) return null;
+    const s0 = scoreWard(top, text);
+    if (s0 < SCORE.prefix) return null;
+    if (matches.length > 1 && scoreWard(matches[1], text) >= s0) return null;
+    return top;
+  };
 
   const chips = useMemo(() => {
     const byUse = wards
@@ -99,9 +115,9 @@ export function WardSection({
             role="combobox"
             aria-label="ค้นหาหอผู้ป่วย"
             aria-expanded={showList}
-            aria-controls="ward-listbox"
+            aria-controls={listId}
             aria-autocomplete="list"
-            aria-activedescendant={showList ? `ward-opt-${active}` : undefined}
+            aria-activedescendant={showList && active !== null ? optId(active) : undefined}
             placeholder="พิมพ์ค้นหาหอผู้ป่วย"
             value={text}
             autoComplete="off"
@@ -115,13 +131,14 @@ export function WardSection({
               if (e.key === "ArrowDown") {
                 e.preventDefault();
                 setOpen(true);
-                setActive((i) => Math.min(i + 1, matches.length - 1));
+                setActive((i) => (i === null ? 0 : Math.min(i + 1, matches.length - 1)));
               } else if (e.key === "ArrowUp") {
                 e.preventDefault();
-                setActive((i) => Math.max(i - 1, 0));
+                setActive((i) => (i === null ? matches.length - 1 : Math.max(i - 1, 0)));
               } else if (e.key === "Enter" && showList) {
                 e.preventDefault();
-                choose(matches[active] ?? matches[0]);
+                const target = enterTarget();
+                if (target) choose(target);
               } else if (e.key === "Escape") {
                 setOpen(false);
               }
@@ -129,9 +146,9 @@ export function WardSection({
             className={inputCls}
           />
           {showList && (
-            <ul id="ward-listbox" role="listbox" className="surface absolute z-10 mt-1 max-h-56 w-full overflow-auto rounded-lg border shadow-lg">
+            <ul id={listId} role="listbox" className="surface absolute z-10 mt-1 max-h-56 w-full overflow-auto rounded-lg border shadow-lg">
               {matches.map((w, i) => (
-                <li key={w.id} id={`ward-opt-${i}`} role="option" aria-selected={i === active}>
+                <li key={w.id} id={optId(i)} role="option" aria-selected={i === active}>
                   <button
                     type="button"
                     tabIndex={-1}
