@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ListSkeleton } from "@/components/Skeleton";
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 
 import {
   CuffsOutstandingPanel,
@@ -9,6 +10,9 @@ import {
 import { AddHnAction } from "@/components/entry/AddHnAction";
 import { HnReveal } from "@/components/entry/HnField";
 import { SourceBadge } from "@/components/SourceBadge";
+import { TransactionCorrectionMenu } from "@/components/TransactionCorrectionMenu";
+import { invalidateOperationalData } from "@/lib/invalidateOperationalData";
+import { getTransaction } from "@/services/borrow";
 import { useDebounce } from "@/hooks/useDebounce";
 import { CRYO_ITEMS, STANDARD_ITEMS, totalCuffs } from "@/services/checks";
 import { listWards } from "@/services/masterData";
@@ -143,6 +147,44 @@ export function ChecksSummary({ e }: { e: MonitorEvent }) {
           {["หน้าจอ", "สายชาร์จ", "Pole Clamp"][n]} {mark(c[i.key])}
         </span>
       ))}
+    </span>
+  );
+}
+
+/** Opens the existing D28 correction menu for one transaction. The full
+ *  transaction is fetched on demand; corrections go through the existing
+ *  dispatch/receipt correction services only. */
+function MonitorCorrection({ transactionId }: { transactionId: string }) {
+  const [requested, setRequested] = useState(false);
+  const tx = useQuery({
+    queryKey: ["transactions", "monitor-correction", transactionId],
+    queryFn: () => getTransaction(transactionId),
+    enabled: requested,
+  });
+  const [notice, setNotice] = useState<string | null>(null);
+  return (
+    <span className="ml-2 inline-flex flex-wrap items-center gap-2">
+      {!requested && (
+        <button
+          type="button"
+          onClick={() => setRequested(true)}
+          className="min-h-11 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium"
+        >
+          แก้ไขรายการ
+        </button>
+      )}
+      {requested && tx.isLoading && <span className="text-xs">กำลังโหลด...</span>}
+      {requested && tx.isError && <span role="alert" className="text-xs">โหลดรายการไม่สำเร็จ</span>}
+      {tx.data && (
+        <TransactionCorrectionMenu
+          transaction={tx.data}
+          onCorrected={(message) => {
+            setNotice(message);
+            void invalidateOperationalData();
+          }}
+        />
+      )}
+      {notice && <span role="status" className="text-xs">{notice}</span>}
     </span>
   );
 }
@@ -399,7 +441,12 @@ export function MonitorPage() {
                       <ul className="border-t px-3 py-2 text-sm">
                         {s.events.map((e) => (
                           <li key={e.id}>
-                            {e.equipment.bcm_code ?? e.equipment.name}
+                            <Link
+                              to={`/equipment/${e.equipment.id}`}
+                              className="font-medium underline"
+                            >
+                              {e.equipment.bcm_code ?? e.equipment.name}
+                            </Link>
                             <SourceBadge source={e.equipment.equipment_source} />
                             <span className="ml-2">
                               <ChecksSummary e={e} />
@@ -415,6 +462,7 @@ export function MonitorPage() {
                                 <AddHnAction transactionId={e.id} onAdded={() => void active.refetch()} />
                               </span>
                             )}
+                            <MonitorCorrection transactionId={e.id} />
                             {e.cuffs_outstanding &&
                               Object.values(e.cuffs_outstanding).some(
                                 (n) => n > 0,
