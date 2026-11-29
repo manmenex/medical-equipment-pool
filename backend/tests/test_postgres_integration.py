@@ -173,7 +173,9 @@ async def _admin_headers(client: AsyncClient) -> dict:
     return {"Authorization": f"Bearer {resp.json()['access_token']}"}
 
 
-async def test_status_history_ward_name_with_real_timestamps_on_postgres(pg_client, pg_seeded_users):
+async def test_status_history_ward_name_with_real_timestamps_on_postgres(
+    pg_client, pg_seeded_users, pg_transaction_seq
+):
     """Real (unspread) DB created_at vs Python changed_at must fall within the +/-5 s match window."""
     headers = await _admin_headers(pg_client)
     eq = await pg_client.post(
