@@ -12,6 +12,8 @@ import {
   dismissSyncConflict,
   fetchSheetSyncOpenCount,
   fetchSyncConflicts,
+  reopenAllSheetSyncConflicts,
+  reopenSyncConflict,
   type DismissReason,
   type SyncConflictItem,
 } from "@/services/syncReview";
@@ -19,7 +21,7 @@ import { DISMISS_REASON_LABELS, opTypeLabel, resultCodeLabel } from "@/utils/syn
 
 export const SYNC_CONFLICTS_KEY = ["sync-conflicts"] as const;
 
-type Pending = { kind: "dismiss" | "apply"; item: SyncConflictItem } | null;
+type Pending = { kind: "dismiss" | "apply" | "reopen"; item: SyncConflictItem } | null;
 
 function fmt(iso: string | null): string {
   if (!iso) return "-";
@@ -31,18 +33,22 @@ export function SyncReviewPage() {
   const { user } = useAuth();
   const qc = useQueryClient();
   const allowed = canReviewSyncConflicts(user);
+  const isAdmin = user?.role === "administrator";
+  const [view, setView] = useState<"open" | "dismissed">("open");
+  const showDismissed = isAdmin && view === "dismissed";
   const query = useQuery({
-    queryKey: SYNC_CONFLICTS_KEY,
-    queryFn: () => fetchSyncConflicts({ limit: 100 }),
+    queryKey: showDismissed ? [...SYNC_CONFLICTS_KEY, "dismissed"] : SYNC_CONFLICTS_KEY,
+    queryFn: () => fetchSyncConflicts(showDismissed ? { limit: 100, status: "dismissed" } : { limit: 100 }),
     enabled: allowed,
   });
-  const isAdmin = user?.role === "administrator";
   const sheetCount = useQuery({
     queryKey: ["sync-conflicts-sheet-count"],
     queryFn: fetchSheetSyncOpenCount,
     enabled: allowed && isAdmin,
   });
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkReopenOpen, setBulkReopenOpen] = useState(false);
+  const [reopenReason, setReopenReason] = useState("");
   const [pending, setPending] = useState<Pending>(null);
   const [reason, setReason] = useState<DismissReason | "">("");
   const [note, setNote] = useState("");
@@ -60,6 +66,7 @@ export function SyncReviewPage() {
     setPending(null);
     setReason("");
     setNote("");
+    setReopenReason("");
     setError(null);
   };
 
@@ -86,9 +93,28 @@ export function SyncReviewPage() {
     }
   };
 
+  const submitBulkReopen = async () => {
+    if (busy || !reopenReason.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await reopenAllSheetSyncConflicts(reopenReason.trim());
+      setMessageKind("success");
+      setMessage(`เปิดคืนรายการ Sheet Sync แล้ว ${res.reopened} รายการ`);
+      setBulkReopenOpen(false);
+      setReopenReason("");
+      await refresh();
+    } catch (e) {
+      setError(apiErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const submit = async () => {
     if (!pending || busy) return;
     if (pending.kind === "dismiss" && !reason) return;
+    if (pending.kind === "reopen" && !reopenReason.trim()) return;
     setBusy(true);
     setError(null);
     try {
@@ -96,6 +122,10 @@ export function SyncReviewPage() {
         await dismissSyncConflict(pending.item.op_id, reason as DismissReason, note.trim() || undefined);
         setMessageKind("success");
         setMessage("ปิดรายการเรียบร้อยแล้ว");
+      } else if (pending.kind === "reopen") {
+        await reopenSyncConflict(pending.item.op_id, reopenReason.trim());
+        setMessageKind("success");
+        setMessage("เปิดคืนรายการเรียบร้อยแล้ว");
       } else {
         await applySyncConflictNow(pending.item.op_id);
         setMessageKind("success");
@@ -141,7 +171,39 @@ export function SyncReviewPage() {
         </p>
       )}
       {user?.role === "administrator" && <SyncStatsPanel />}
-      {isAdmin && (sheetCount.data ?? 0) > 0 && (
+      {isAdmin && (
+        <div role="tablist" className="flex gap-2 text-sm">
+          <button
+            role="tab"
+            aria-selected={view === "open"}
+            className={`rounded-lg border px-3 py-1 ${view === "open" ? "font-semibold" : ""}`}
+            onClick={() => setView("open")}
+          >
+            รอตรวจสอบ
+          </button>
+          <button
+            role="tab"
+            aria-selected={view === "dismissed"}
+            className={`rounded-lg border px-3 py-1 ${view === "dismissed" ? "font-semibold" : ""}`}
+            onClick={() => setView("dismissed")}
+          >
+            ที่ปิดแล้ว
+          </button>
+        </div>
+      )}
+      {showDismissed && items.length > 0 && (
+        <button
+          className="rounded-lg border px-3 py-1 text-sm"
+          onClick={() => {
+            setError(null);
+            setReopenReason("");
+            setBulkReopenOpen(true);
+          }}
+        >
+          เปิดคืนรายการ Sheet Sync ที่ปิดไว้
+        </button>
+      )}
+      {isAdmin && !showDismissed && (sheetCount.data ?? 0) > 0 && (
         <button
           className="rounded-lg border px-3 py-1 text-sm"
           onClick={() => {
@@ -161,7 +223,7 @@ export function SyncReviewPage() {
           {apiErrorMessage(query.error)}
         </p>
       )}
-      {query.data && items.length === 0 && <p className="text-sm text-[var(--text-muted)]">ไม่มีรายการที่รอตรวจสอบ</p>}
+      {query.data && items.length === 0 && <p className="text-sm text-[var(--text-muted)]">{showDismissed ? "ไม่มีรายการที่ปิดแล้ว" : "ไม่มีรายการที่รอตรวจสอบ"}</p>}
       {query.data && query.data.total > items.length && (
         <p className="text-sm text-[var(--text-muted)]">
           แสดง {items.length} จาก {query.data.total} รายการ
@@ -192,6 +254,25 @@ export function SyncReviewPage() {
                 <dt>อุปกรณ์</dt>
                 <dd>{item.device_id ?? "-"}</dd>
               </dl>
+              {showDismissed ? (
+                <div className="mt-3 flex gap-2">
+                  {item.dismiss_reason && (
+                    <span className="text-[var(--text-muted)]">
+                      {DISMISS_REASON_LABELS[item.dismiss_reason as DismissReason] ?? item.dismiss_reason}
+                    </span>
+                  )}
+                  <button
+                    className="rounded-lg border px-3 py-1"
+                    disabled={busy}
+                    onClick={() => {
+                      setReopenReason("");
+                      setPending({ kind: "reopen", item });
+                    }}
+                  >
+                    เปิดคืน
+                  </button>
+                </div>
+              ) : (
               <div className="mt-3 flex gap-2">
                 <button
                   className="rounded-lg border px-3 py-1"
@@ -217,10 +298,51 @@ export function SyncReviewPage() {
                   </button>
                 )}
               </div>
+              )}
             </li>
           );
         })}
       </ul>
+
+      {bulkReopenOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="ยืนยันการเปิดคืนรายการ Sheet Sync"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+        >
+          <div className="surface w-full max-w-md space-y-3 rounded-xl border p-4 text-sm">
+            <h2 className="font-semibold">เปิดคืนรายการ Sheet Sync ที่ปิดไว้</h2>
+            <p>รายการจะกลับไปรอตรวจสอบอีกครั้ง ไม่มีการบันทึกเบิก/รับคืน</p>
+            <label className="block">
+              เหตุผล
+              <textarea
+                className="mt-1 w-full rounded-lg border p-2"
+                maxLength={500}
+                value={reopenReason}
+                onChange={(e) => setReopenReason(e.target.value)}
+              />
+            </label>
+            {error && (
+              <p role="alert" className="text-status-repair">
+                {error}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <button className="rounded-lg border px-3 py-1" disabled={busy} onClick={() => setBulkReopenOpen(false)}>
+                ยกเลิก
+              </button>
+              <button
+                className="rounded-lg bg-status-borrowed px-3 py-1 text-white"
+                disabled={busy || !reopenReason.trim()}
+                onClick={() => void submitBulkReopen()}
+              >
+                {busy ? "กำลังดำเนินการ..." : "ยืนยัน"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {bulkOpen && (
         <div
@@ -259,12 +381,14 @@ export function SyncReviewPage() {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={pending.kind === "dismiss" ? "ยืนยันการปิดรายการ" : "ยืนยันการบันทึกทันที"}
+          aria-label={
+            pending.kind === "dismiss" ? "ยืนยันการปิดรายการ" : pending.kind === "reopen" ? "ยืนยันการเปิดคืนรายการ" : "ยืนยันการบันทึกทันที"
+          }
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
         >
           <div className="surface w-full max-w-md space-y-3 rounded-xl border p-4 text-sm">
             <h2 className="font-semibold">
-              {pending.kind === "dismiss" ? "ปิดรายการโดยไม่บันทึก" : "บันทึกรายการทันที"}
+              {pending.kind === "dismiss" ? "ปิดรายการโดยไม่บันทึก" : pending.kind === "reopen" ? "เปิดคืนรายการ" : "บันทึกรายการทันที"}
             </h2>
             <p>
               {opTypeLabel(pending.item.op_type)} {pending.item.equipment?.bcm_code ?? ""}
@@ -296,6 +420,16 @@ export function SyncReviewPage() {
                   />
                 </label>
               </>
+            ) : pending.kind === "reopen" ? (
+              <label className="block">
+                เหตุผล
+                <textarea
+                  className="mt-1 w-full rounded-lg border p-2"
+                  maxLength={500}
+                  value={reopenReason}
+                  onChange={(e) => setReopenReason(e.target.value)}
+                />
+              </label>
             ) : (
               <>
                 <p>ระบบจะบันทึกรายการนี้เป็นรายการใหม่ตามข้อมูลที่ส่งมา ยืนยันหรือไม่</p>
@@ -316,7 +450,9 @@ export function SyncReviewPage() {
               </button>
               <button
                 className="rounded-lg bg-status-borrowed px-3 py-1 text-white"
-                disabled={busy || (pending.kind === "dismiss" && !reason)}
+                disabled={
+                  busy || (pending.kind === "dismiss" && !reason) || (pending.kind === "reopen" && !reopenReason.trim())
+                }
                 onClick={() => void submit()}
               >
                 {busy ? "กำลังดำเนินการ..." : "ยืนยัน"}

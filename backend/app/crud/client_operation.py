@@ -26,6 +26,7 @@ from app.models.client_operation import (
 )
 
 AUDIT_ACTION_SYNC_CONFLICT_RESOLVED = "sync_conflict_resolved"
+AUDIT_ACTION_SYNC_CONFLICT_REOPENED = "sync_conflict_reopened"
 AUDIT_ACTION_SYNC_ADOPT = "sync_adopt"
 AUDIT_ENTITY_CLIENT_OPERATION = "client_operation"
 RESOLUTION_DISMISSED = "dismissed"

@@ -40,7 +40,7 @@ export interface SyncConflictPage {
   items: SyncConflictItem[];
 }
 
-export async function fetchSyncConflicts(params: { limit?: number; offset?: number } = {}): Promise<SyncConflictPage> {
+export async function fetchSyncConflicts(params: { limit?: number; offset?: number; status?: string } = {}): Promise<SyncConflictPage> {
   const resp = await api.get<SyncConflictPage>("/sync/conflicts", { params });
   return resp.data;
 }
@@ -60,5 +60,14 @@ export async function fetchSheetSyncOpenCount(): Promise<number> {
 
 export async function dismissAllSheetSyncConflicts(): Promise<{ dismissed: number; skipped: number }> {
   const resp = await api.post<{ dismissed: number; skipped: number }>("/sync/conflicts/dismiss-sheet-sync", {});
+  return resp.data;
+}
+
+export async function reopenSyncConflict(opId: string, reason: string): Promise<void> {
+  await api.post(`/sync/conflicts/${opId}/reopen`, { reason });
+}
+
+export async function reopenAllSheetSyncConflicts(reason: string): Promise<{ reopened: number; skipped: number }> {
+  const resp = await api.post<{ reopened: number; skipped: number }>("/sync/conflicts/reopen-sheet-sync", { reason });
   return resp.data;
 }

@@ -36,6 +36,7 @@ from app.core.exceptions import (
 from app.crud import audit as audit_crud
 from app.crud import client_operation as client_op_crud
 from app.crud.client_operation import (
+    AUDIT_ACTION_SYNC_CONFLICT_REOPENED,
     AUDIT_ACTION_SYNC_CONFLICT_RESOLVED,
     AUDIT_ENTITY_CLIENT_OPERATION,
     RESOLUTION_DISMISSED,
@@ -46,6 +47,7 @@ from app.crud.client_operation import (
     reviewable_clause,
 )
 from app.crud import transaction as transaction_crud
+from app.models.audit import AuditLog
 from app.models.client_operation import (
     OP_STATUS_CONFLICT,
     OP_STATUS_PENDING,
@@ -67,7 +69,7 @@ ADMIN_ONLY_RESULT_CODES = ("FORBIDDEN",)
 
 OP_TOO_OLD_CODE = sync_service.CODE_OP_TOO_OLD
 
-LIST_STATUSES = ("unresolved", "conflict", "pending", "resolved")
+LIST_STATUSES = ("unresolved", "conflict", "pending", "resolved", "dismissed")
 MAX_LIMIT = 100
 DEFAULT_LIMIT = 50
 
@@ -112,6 +114,10 @@ def _visible_clause(now: datetime, status: str, is_admin: bool):
         clause = and_(ClientOperation.status == OP_STATUS_PENDING, ClientOperation.first_seen_at <= _cutoff(now))
     elif status == "resolved":
         clause = ClientOperation.status == OP_STATUS_RESOLVED
+    elif status == "dismissed":
+        clause = and_(
+            ClientOperation.status == OP_STATUS_RESOLVED, ClientOperation.resolution == RESOLUTION_DISMISSED
+        )
     else:
         clause = reviewable_clause(_cutoff(now))
     if not is_admin:
@@ -613,3 +619,122 @@ async def _apply_failed(db: AsyncSession, op_id: uuid.UUID, exc: DomainError, re
         raise SyncOpNotResolvableError("This item was already resolved by someone else.") from exc
     await db.commit()
     raise SyncApplyFailedError(f"Apply now failed ({exc.code}): {exc.message}. The item stays in review.") from exc
+
+
+# ---- reopen (undo of a dismiss) -------------------------------------------
+
+async def _pre_dismiss_status(db: AsyncSession, op_id: uuid.UUID) -> str:
+    """The status the op had before its latest dismiss, read from the dismiss
+    audit row's ``before_data`` (the ledger row itself does not keep it).
+    Falls back to ``conflict`` (always reviewable) if no usable audit row."""
+    logs = (
+        await db.execute(
+            select(AuditLog)
+            .where(
+                AuditLog.entity_type == AUDIT_ENTITY_CLIENT_OPERATION,
+                AuditLog.entity_id == op_id,
+                AuditLog.action == AUDIT_ACTION_SYNC_CONFLICT_RESOLVED,
+            )
+            .order_by(AuditLog.created_at.desc())
+        )
+    ).scalars()
+    for log in logs:
+        after = log.after_data or {}
+        before = log.before_data or {}
+        if after.get("resolution") == RESOLUTION_DISMISSED and before.get("status") in (
+            OP_STATUS_CONFLICT,
+            OP_STATUS_PENDING,
+        ):
+            return before["status"]
+    return OP_STATUS_CONFLICT
+
+
+async def reopen(
+    db: AsyncSession,
+    op_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    *,
+    reason: str,
+    ip_address: str | None = None,
+    user_agent: str | None = None,
+) -> dict:
+    """Administrator-only (enforced by the caller): ``resolved/dismissed`` ->
+    its pre-dismiss ``conflict``/``pending`` state, dismiss fields cleared,
+    history kept in the audit log. Applied/other resolved ops are refused.
+    Conditional UPDATE + audit commit atomically."""
+    reason = (reason or "").strip()
+    if not reason:
+        raise InvalidInputError("A reason is required.")
+    row = await client_op_crud.get(db, op_id)
+    if row is None:
+        raise ResourceNotFoundError("Review item not found")
+    if row.status != OP_STATUS_RESOLVED or row.resolution != RESOLUTION_DISMISSED:
+        raise SyncOpNotResolvableError("Only a dismissed operation can be reopened.")
+    prior = {
+        "status": row.status,
+        "resolution": row.resolution,
+        "resolution_note": row.resolution_note,
+        "resolved_by": str(row.resolved_by) if row.resolved_by else None,
+        "resolved_at": row.resolved_at.isoformat() if row.resolved_at else None,
+    }
+    restore = await _pre_dismiss_status(db, op_id)
+    won = (
+        await db.execute(
+            update(ClientOperation)
+            .where(
+                ClientOperation.op_id == op_id,
+                ClientOperation.status == OP_STATUS_RESOLVED,
+                ClientOperation.resolution == RESOLUTION_DISMISSED,
+            )
+            .values(status=restore, resolution=None, resolved_by=None, resolved_at=None, resolution_note=None)
+        )
+    ).rowcount == 1
+    if not won:
+        await db.rollback()
+        raise SyncOpNotResolvableError("This item is no longer dismissed.")
+    await audit_crud.create(
+        db,
+        user_id=actor_id,
+        action=AUDIT_ACTION_SYNC_CONFLICT_REOPENED,
+        entity_type=AUDIT_ENTITY_CLIENT_OPERATION,
+        entity_id=op_id,
+        before_data=prior,
+        after_data={"status": restore, "resolution": None, "reason": reason, "device_id": str(row.device_id)},
+        ip_address=ip_address,
+        user_agent=user_agent,
+    )
+    await db.commit()
+    return {"op_id": op_id, "status": restore}
+
+
+async def reopen_sheet_sync(
+    db: AsyncSession,
+    actor_id: uuid.UUID,
+    *,
+    reason: str,
+    since: datetime | None = None,
+    ip_address: str | None = None,
+    user_agent: str | None = None,
+) -> dict:
+    """Reopen every dismissed Legacy Sheet Sync op (optionally only those
+    dismissed at/after ``since``), one audited ``reopen()`` each."""
+    from app.services.legacy_sheet_sync.runner import DEVICE_ID
+
+    if not (reason or "").strip():
+        raise InvalidInputError("A reason is required.")
+    conds = [
+        ClientOperation.device_id == DEVICE_ID,
+        ClientOperation.status == OP_STATUS_RESOLVED,
+        ClientOperation.resolution == RESOLUTION_DISMISSED,
+    ]
+    if since is not None:
+        conds.append(ClientOperation.resolved_at >= since)
+    ids = list((await db.execute(select(ClientOperation.op_id).where(*conds).order_by(ClientOperation.received_at))).scalars())
+    reopened = skipped = 0
+    for op_id in ids:
+        try:
+            await reopen(db, op_id, actor_id, reason=reason, ip_address=ip_address, user_agent=user_agent)
+            reopened += 1
+        except (SyncOpNotResolvableError, ResourceNotFoundError):
+            skipped += 1
+    return {"reopened": reopened, "skipped": skipped}

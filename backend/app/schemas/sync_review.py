@@ -85,6 +85,26 @@ class BulkDismissSheetSyncResponse(BaseModel):
     skipped: int = 0
 
 
+class ReopenRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=500)
+
+    model_config = {"extra": "forbid"}
+
+
+class BulkReopenSheetSyncRequest(ReopenRequest):
+    since: datetime | None = None
+
+
+class ReopenResponse(BaseModel):
+    op_id: UUID
+    status: str
+
+
+class BulkReopenSheetSyncResponse(BaseModel):
+    reopened: int
+    skipped: int = 0
+
+
 class SheetSyncOpenCount(BaseModel):
     count: int
 
