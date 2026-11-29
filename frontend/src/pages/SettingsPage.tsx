@@ -15,6 +15,7 @@ import { HealthAlertsBanner } from "@/components/HealthAlertsBanner";
 import { ThemeSettings } from "@/components/ThemeSettings";
 import { DeviceFontSettings } from "@/components/DeviceFontSettings";
 import { ExportKeysSection } from "@/components/ExportKeysSection";
+import { CollapsibleSection } from "@/components/CollapsibleSection";
 import { QuickPresetsSection } from "@/components/QuickPresetEditors";
 
 type HubCard = { to: string; icon: string; title: string; description: string; badge?: number };
@@ -112,17 +113,16 @@ export function SettingsPage() {
 
       <HealthAlertsBanner />
 
-      <div className="surface rounded-xl border p-4">
-        <div className="mb-2 text-sm font-medium">บัญชีผู้ใช้</div>
+      <CollapsibleSection id="account" title="บัญชีผู้ใช้" hint={user?.full_name}>
         <div className="text-sm">{user?.full_name}</div>
         <div className="text-sm text-[var(--text-muted)]">{user ? roleLabel(user.role) : ""}</div>
         <Link
           to="/change-password"
-          className="mt-3 inline-block rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm"
+          className="inline-block self-start rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm"
         >
           เปลี่ยนรหัสผ่าน
         </Link>
-      </div>
+      </CollapsibleSection>
 
       <ThemeSettings />
 
@@ -133,29 +133,27 @@ export function SettingsPage() {
       <ExportKeysSection />
 
       {dataCards.length > 0 && (
-        <section aria-labelledby="data-mgmt-heading" className="flex flex-col gap-2">
-          <h2 id="data-mgmt-heading" className="text-sm font-medium">
-            การจัดการข้อมูล
-          </h2>
+        <CollapsibleSection id="data-mgmt" title="การจัดการข้อมูล" hint="จัดการระบบ นำเข้าข้อมูล ตรวจรายการออฟไลน์">
           <div className="grid gap-2 sm:grid-cols-2">
             {dataCards.map((c) => (
               <HubCardLink key={c.to} card={c} />
             ))}
           </div>
-        </section>
+        </CollapsibleSection>
       )}
 
       {migrationCards.length > 0 && (
-        <section aria-labelledby="migration-heading" className="flex flex-col gap-2">
-          <h2 id="migration-heading" className="text-sm font-medium">
-            การย้ายระบบ
-          </h2>
+        <CollapsibleSection
+          id="migration"
+          title="ขั้นสูง / การย้ายระบบ (ใช้ช่วงเปลี่ยนจาก Google Sheet)"
+          hint="ตรวจสอบข้อมูลย้อนหลังและความพร้อมก่อนเปลี่ยนระบบ"
+        >
           <div className="grid gap-2 sm:grid-cols-2">
             {migrationCards.map((c) => (
               <HubCardLink key={c.to} card={c} />
             ))}
           </div>
-        </section>
+        </CollapsibleSection>
       )}
 
       <div className="surface rounded-xl border p-4 text-sm text-[var(--text-muted)]">

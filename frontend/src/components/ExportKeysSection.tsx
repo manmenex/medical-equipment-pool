@@ -1,3 +1,4 @@
+import { CollapsibleSection } from "@/components/CollapsibleSection";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -52,10 +53,7 @@ function ExportKeysInner() {
   }
 
   return (
-    <section aria-labelledby="export-keys-heading" className="surface flex flex-col gap-3 rounded-xl border p-4">
-      <h2 id="export-keys-heading" className="text-sm font-medium">
-        คีย์สำหรับระบบภายนอก (Export API)
-      </h2>
+    <CollapsibleSection id="export-keys" title="คีย์สำหรับระบบภายนอก (Export API)" hint="สร้างและเพิกถอนคีย์สำหรับระบบภายนอก">
 
       <form
         className="flex flex-col gap-2"
@@ -149,7 +147,7 @@ function ExportKeysInner() {
           </div>
         </div>
       )}
-    </section>
+    </CollapsibleSection>
   );
 }
 

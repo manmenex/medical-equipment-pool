@@ -11,6 +11,7 @@ const pick = (label: string, v: string) => fireEvent.change(screen.getByLabelTex
 
 beforeEach(() => {
   localStorage.clear();
+  window.localStorage.setItem("settings.openSections", JSON.stringify(["device-font"])); // sections start collapsed
   document.getElementById(STYLE_ID)?.remove();
 });
 

@@ -1,3 +1,4 @@
+import { CollapsibleSection } from "@/components/CollapsibleSection";
 import { useEffect, useState } from "react";
 
 import {
@@ -42,10 +43,7 @@ export function DeviceFontSettings() {
   };
 
   return (
-    <section aria-labelledby="device-font-heading" className="surface flex flex-col gap-3 rounded-xl border p-4">
-      <h2 id="device-font-heading" className="text-sm font-medium">
-        ฟอนต์ตัวอักษร
-      </h2>
+    <CollapsibleSection id="device-font" title="ฟอนต์ตัวอักษร" hint="ใช้กับอุปกรณ์เครื่องนี้เท่านั้น">
       <p className="text-xs text-[var(--text-muted)]">
         ใช้กับอุปกรณ์เครื่องนี้เท่านั้น ถ้าโหลดฟอนต์ไม่ได้ (ออฟไลน์) จะใช้ฟอนต์เริ่มต้น
       </p>
@@ -93,6 +91,6 @@ export function DeviceFontSettings() {
       <button type="button" onClick={reset} className="self-start rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm">
         คืนค่าเริ่มต้น
       </button>
-    </section>
+    </CollapsibleSection>
   );
 }

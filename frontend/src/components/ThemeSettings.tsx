@@ -1,3 +1,4 @@
+import { CollapsibleSection } from "@/components/CollapsibleSection";
 import { useEffect, useState } from "react";
 
 import { useSaveUserTheme, useUserTheme } from "@/hooks/useUserTheme";
@@ -81,10 +82,7 @@ export function ThemeSettings() {
   };
 
   return (
-    <section aria-labelledby="my-theme-heading" className="surface flex flex-col gap-3 rounded-xl border p-4">
-      <h2 id="my-theme-heading" className="text-sm font-medium">
-        ธีมของฉัน
-      </h2>
+    <CollapsibleSection id="my-theme" title="ธีมของฉัน" hint="โหมดสีและสีหลักของหน้าจอ">
       <div className="flex flex-wrap gap-2" role="group" aria-label="โหมดธีม">
         {MODES.map(([m, label]) => (
           <button
@@ -155,6 +153,6 @@ export function ThemeSettings() {
         {save.isSuccess && <span className="text-xs text-[var(--text-muted)]">บันทึกแล้ว</span>}
         {save.isError && <span className="text-xs text-status-repair">บันทึกไม่สำเร็จ</span>}
       </div>
-    </section>
+    </CollapsibleSection>
   );
 }

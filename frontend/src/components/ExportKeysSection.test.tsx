@@ -47,6 +47,7 @@ function renderIt() {
 
 describe("ExportKeysSection", () => {
   beforeEach(() => {
+    window.localStorage.setItem("settings.openSections", JSON.stringify(["export-keys"])); // sections start collapsed
     listExportKeys.mockReset().mockResolvedValue([row()]);
     createExportKey.mockReset().mockResolvedValue({ ...row(), key: FAKE_KEY });
     revokeExportKey.mockReset().mockResolvedValue(row({ revoked_at: "2026-01-02T00:00:00Z" }));
@@ -75,7 +76,7 @@ describe("ExportKeysSection", () => {
     await user.click(screen.getByRole("button", { name: "สร้างคีย์" }));
     expect(await screen.findByTestId("new-export-key")).toHaveTextContent(FAKE_KEY);
     expect(createExportKey).toHaveBeenCalledWith("new-tool", false);
-    expect(window.localStorage.length).toBe(0);
+    expect(Object.keys(window.localStorage)).toEqual(["settings.openSections"]); // only the UI open-state, never the key
     await user.click(screen.getByRole("button", { name: "ปิด" }));
     expect(screen.queryByText(FAKE_KEY)).not.toBeInTheDocument();
     expect(document.body.textContent).not.toContain(FAKE_KEY);
