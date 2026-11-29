@@ -432,3 +432,51 @@ async def test_reopen_bulk_sheet_sync(client, ctx, db_session):
     assert (await client.get(C, headers=ctx["staff"])).json()["total"] == 2
     assert await _count(db_session, AuditLog, AuditLog.action == "sync_conflict_reopened") == 2
     assert (await client.post(REOPEN_BULK, headers=ctx["admin"], json={"reason": "r"})).json()["reopened"] == 0
+
+
+async def test_redismiss_after_reopen_records_restored_status_and_reopens_again(client, ctx, db_session):
+    _, op2 = await _conflict(client, ctx)
+    oid = op2["op_id"]
+
+    def dismiss():
+        return client.post(f"{C}/{oid}/dismiss", headers=ctx["admin"], json={"reason": "not_real"})
+
+    def reopen():
+        return client.post(f"{C}/{oid}/reopen", headers=ctx["admin"], json={"reason": "again"})
+
+    assert (await dismiss()).status_code == 200
+    assert (await reopen()).status_code == 200
+    r = await dismiss()
+    assert r.status_code == 200 and r.json()["resolution"] == "dismissed"
+    logs = (
+        await db_session.execute(
+            select(AuditLog).where(AuditLog.action == AUDIT_ACTION_SYNC_CONFLICT_RESOLVED).order_by(AuditLog.created_at)
+        )
+    ).scalars().all()
+    assert len(logs) == 2
+    assert all(entry.before_data["status"] == "conflict" for entry in logs)  # restored status recorded
+    r = await reopen()
+    assert r.status_code == 200 and r.json()["status"] == "conflict"
+    assert await _count(db_session, AuditLog, AuditLog.action == "sync_conflict_reopened") == 2
+
+
+async def test_apply_now_succeeds_on_reopened_op(client, ctx, db_session):
+    op1, op2 = await _conflict(client, ctx)
+    oid = op2["op_id"]
+    assert (await client.post(f"{C}/{oid}/dismiss", headers=ctx["admin"], json={"reason": "not_real"})).status_code == 200
+    assert (await client.post(f"{C}/{oid}/reopen", headers=ctx["admin"], json={"reason": "retry"})).status_code == 200
+    await _free_equipment(client, ctx, op1)
+    r = await client.post(f"{C}/{oid}/apply-now", headers=ctx["admin"])
+    assert r.status_code == 200 and r.json()["resolution"] == "applied_as"
+    assert (await client.get(C, headers=ctx["staff"])).json()["total"] == 0
+
+
+async def test_second_reopen_fails_not_dismissed(client, ctx, db_session):
+    _, op2 = await _conflict(client, ctx)
+    oid = op2["op_id"]
+    assert (await client.post(f"{C}/{oid}/dismiss", headers=ctx["admin"], json={"reason": "not_real"})).status_code == 200
+    url = f"{C}/{oid}/reopen"
+    assert (await client.post(url, headers=ctx["admin"], json={"reason": "one"})).status_code == 200
+    r = await client.post(url, headers=ctx["admin"], json={"reason": "two"})
+    assert r.status_code == 409 and r.json()["code"] == "SYNC_OP_NOT_RESOLVABLE"
+    assert await _count(db_session, AuditLog, AuditLog.action == "sync_conflict_reopened") == 1
