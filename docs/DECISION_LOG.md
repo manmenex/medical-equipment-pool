@@ -9535,6 +9535,13 @@ opening-balance transactions are created.
 - **Source:** Owner decision in chat, 2026-11-27 (choices 1ก, 2ข). Docs-only
   Governance PR.
 - **Status:** Approved; implementation follows.
+- **Correction (2026-11-30, factual, within D32; no new decision number):** the
+  original facts and rule said `https` only. All 4 decoded stickers actually
+  use the `http` scheme, so every scan still failed. D32 now accepts scheme
+  `http` or `https` (the printed stickers use http; the URL is never fetched,
+  only the digits are used for the exact Item No match). Every other check is
+  unchanged. Not a new Owner decision: the Owner's decision is to accept the
+  sticker form.
 
 ## 2026-11-27 (second set) — Daily report rows use the legacy row labels (refines D18)
 
@@ -9727,7 +9734,7 @@ opening-balance transactions are created.
 
 - **Facts (verified against real hospital asset stickers; Owner confirmed
   2026-11-30):** the hospital asset QR stickers do not encode a bare Item No.
-  Each encodes one fixed URL form, `https://<host>/<fixed path>/<page>.php?code=<number>`,
+  Each encodes one fixed URL form, `http(s)://<host>/<fixed path>/<page>.php?code=<number>` (see the 2026-11-30 correction below),
   and that number IS the device's Item No. All sampled stickers share the same
   scheme, host and path, with exactly one query key, `code`. (A browser opening
   the page adds `login=1`; that is not in the QR but is tolerated.) Until now
@@ -9735,7 +9742,7 @@ opening-balance transactions are created.
 - **Decision (Owner, in chat, 2026-11-30):** **D32**, Item No QR lookup accepts
   either a bare Item No or the hospital N Smart asset-page URL (host and path
   configured per deployment). Extraction is strict:
-  - `https` only; the exact configured host (no userinfo, no port); the exact
+  - http or https (the printed stickers use http; the URL is never fetched); the exact configured host (no userinfo, no port); the exact
     configured path; no fragment;
   - query keys may only be `code`, optionally plus `login`; exactly one `code`;
   - `code` must be exactly 1 to N ASCII digits (N = 20);
