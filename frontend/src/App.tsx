@@ -6,6 +6,9 @@ import { AppShell } from "@/layouts/AppShell";
 import { LoginPage } from "@/pages/LoginPage";
 
 const DashboardPage = lazy(() => import("@/pages/DashboardPage").then((m) => ({ default: m.DashboardPage })));
+const DashboardBreakdownPage = lazy(() =>
+  import("@/pages/DashboardBreakdownPage").then((m) => ({ default: m.DashboardBreakdownPage }))
+);
 const EquipmentListPage = lazy(() =>
   import("@/pages/EquipmentListPage").then((m) => ({ default: m.EquipmentListPage }))
 );
@@ -96,6 +99,7 @@ export function App() {
               CHANGE_PASSWORD_PATH there. A user who must change their
               password can reach this and nothing else. */}
           <Route path="/change-password" element={<ChangePasswordPage />} />
+          <Route path="/dashboard/breakdown" element={<DashboardBreakdownPage />} />
           <Route path="/equipment" element={<EquipmentListPage />} />
           <Route path="/equipment/:id" element={<EquipmentDetailPage />} />
           <Route path="/scan" element={<ScanPage />} />

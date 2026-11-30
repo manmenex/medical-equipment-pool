@@ -88,7 +88,25 @@ describe("DashboardPage rendering and lifecycle-status counts", () => {
     expect(screen.getByText("ปลดระวางถาวร")).toBeInTheDocument();
   });
 
-  it("links each status count to the equipment list filtered by that exact status", async () => {
+  it("links the total card to status=all and carries the selected ownership chip", async () => {
+    fetchSummary.mockResolvedValue(summary);
+    renderDashboard();
+    await waitFor(() => expect(screen.getByText("42")).toBeInTheDocument());
+    expect(screen.getByText("ทั้งหมด", { selector: "span" }).closest("a")).toHaveAttribute(
+      "href",
+      "/dashboard/breakdown?status=all&ownership=all"
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Demo" }));
+    await waitFor(() =>
+      expect(screen.getByText("พร้อมใช้งาน").closest("a")).toHaveAttribute(
+        "href",
+        "/dashboard/breakdown?status=available_at_pool&ownership=demo"
+      )
+    );
+  });
+
+  it("links each status card to the category breakdown for that exact status", async () => {
     fetchSummary.mockResolvedValue(summary);
     renderDashboard();
 
@@ -96,17 +114,17 @@ describe("DashboardPage rendering and lifecycle-status counts", () => {
 
     expect(screen.getByText("พร้อมใช้งาน").closest("a")).toHaveAttribute(
       "href",
-      "/equipment?status=available_at_pool"
+      "/dashboard/breakdown?status=available_at_pool&ownership=all"
     );
     expect(screen.getByText("จ่ายให้ Ward แล้ว").closest("a")).toHaveAttribute(
       "href",
-      "/equipment?status=issued_to_ward"
+      "/dashboard/breakdown?status=issued_to_ward&ownership=all"
     );
     expect(screen.getByText("ไม่พร้อมใช้งาน").closest("a")).toHaveAttribute(
       "href",
-      "/equipment?status=unavailable_defective"
+      "/dashboard/breakdown?status=unavailable_defective&ownership=all"
     );
-    expect(screen.getByText("ปลดระวางถาวร").closest("a")).toHaveAttribute("href", "/equipment?status=decommissioned");
+    expect(screen.getByText("ปลดระวางถาวร").closest("a")).toHaveAttribute("href", "/dashboard/breakdown?status=decommissioned&ownership=all");
   });
 
   it("shows no chart or analytics content beyond the simple operational counts", async () => {

@@ -14,7 +14,7 @@ from app.core.exceptions import PasswordChangeRequiredError
 from app.core.security import decode_token
 from app.db.session import AsyncSessionLocal, get_db
 from app.models.user import User
-from app.schemas.dashboard import BorrowTrendPoint, DashboardSummary, TopBorrowedItem
+from app.schemas.dashboard import BorrowTrendPoint, CategoryBreakdown, DashboardSummary, TopBorrowedItem
 from app.services import dashboard_service
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
@@ -27,6 +27,16 @@ async def summary(
     _user=Depends(get_current_user),
 ):
     return await dashboard_service.get_summary(db, source=source)
+
+
+@router.get("/category-breakdown", response_model=CategoryBreakdown)
+async def category_breakdown(
+    status: str = Query(default="all"),
+    source: str = Query(default="all", pattern="^(all|pool|demo|loan)$"),
+    db: AsyncSession = Depends(get_db),
+    _user=Depends(get_current_user),
+):
+    return await dashboard_service.get_category_breakdown(db, status=status, source=source)
 
 
 @router.get("/borrow-trend", response_model=list[BorrowTrendPoint])

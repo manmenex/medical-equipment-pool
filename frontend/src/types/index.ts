@@ -252,6 +252,17 @@ export interface DashboardSummary {
   decommissioned: number;
 }
 
+export interface CategoryBreakdownItem {
+  category_id: string | null;
+  category_name: string | null;
+  count: number;
+}
+
+export interface CategoryBreakdown {
+  total: number;
+  items: CategoryBreakdownItem[];
+}
+
 export interface BorrowTrendPoint {
   date: string;
   count: number;
