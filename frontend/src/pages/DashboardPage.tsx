@@ -87,6 +87,7 @@ export function DashboardPage() {
     refetchInterval: 15000,
   });
 
+  const breakdownLink = (status: string) => `/dashboard/breakdown?status=${status}&ownership=${source}`;
   const isEmpty = !isLoading && !isError && (summary?.total ?? 0) === 0;
 
   return (
@@ -139,29 +140,29 @@ export function DashboardPage() {
 
       {!isLoading && !isError && !isEmpty && (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-8">
-          <StatCard label="ทั้งหมด" value={summary?.total ?? 0} to="/equipment" />
+          <StatCard label="ทั้งหมด" value={summary?.total ?? 0} to={breakdownLink("all")} />
           <StatCard
             label={STATUS_LABELS.available_at_pool}
             value={summary?.available_at_pool ?? 0}
-            to="/equipment?status=available_at_pool"
+            to={breakdownLink("available_at_pool")}
             accentClassName="text-status-available"
           />
           <StatCard
             label={STATUS_LABELS.issued_to_ward}
             value={summary?.issued_to_ward ?? 0}
-            to="/equipment?status=issued_to_ward"
+            to={breakdownLink("issued_to_ward")}
             accentClassName="text-status-borrowed"
           />
           <StatCard
             label={STATUS_LABELS.unavailable_defective}
             value={summary?.unavailable_defective ?? 0}
-            to="/equipment?status=unavailable_defective"
+            to={breakdownLink("unavailable_defective")}
             accentClassName="text-status-repair"
           />
           <StatCard
             label={STATUS_LABELS.decommissioned}
             value={summary?.decommissioned ?? 0}
-            to="/equipment?status=decommissioned"
+            to={breakdownLink("decommissioned")}
             accentClassName="text-status-out_of_service"
           />
         </div>

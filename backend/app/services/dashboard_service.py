@@ -6,10 +6,49 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import InvalidInputError
 from app.core.redis import cache_get, cache_set
 from app.models.equipment import Equipment, EquipmentStatus
+from app.models.master_data import EquipmentCategory
 from app.models.transaction import BorrowTransaction, TransactionStatus
 
 
 SOURCE_FILTERS = ("all", "pool", "demo", "loan")
+
+
+def _count_filters(source: str) -> list:
+    """The one set of filters behind every dashboard equipment count.
+
+    Soft-deleted and returned-to-owner (D14) devices never count; retired
+    (decommissioned) devices do, as their own status. Shared by the summary
+    cards and the category breakdown so the two cannot drift apart.
+    """
+    filters = [Equipment.deleted_at.is_(None), Equipment.returned_to_owner_at.is_(None)]
+    if source != "all":
+        filters.append(Equipment.equipment_source == source)
+    return filters
+
+
+async def get_category_breakdown(db: AsyncSession, status: str = "all", source: str = "all") -> dict:
+    """Counts per equipment category for a status ("all" or one of the four) and source."""
+    if source not in SOURCE_FILTERS:
+        raise InvalidInputError(f"source must be one of: {', '.join(SOURCE_FILTERS)}.")
+    valid_statuses = {s.value for s in EquipmentStatus}
+    if status != "all" and status not in valid_statuses:
+        raise InvalidInputError(f"status must be 'all' or one of: {', '.join(sorted(valid_statuses))}.")
+    filters = _count_filters(source)
+    if status != "all":
+        filters.append(Equipment.status == EquipmentStatus(status))
+    count = func.count()
+    stmt = (
+        select(Equipment.category_id, EquipmentCategory.name, count)
+        .outerjoin(EquipmentCategory, EquipmentCategory.id == Equipment.category_id)
+        .where(*filters)
+        .group_by(Equipment.category_id, EquipmentCategory.name)
+        .order_by(count.desc(), EquipmentCategory.name)
+    )
+    rows = (await db.execute(stmt)).all()
+    items = [
+        {"category_id": str(cid) if cid else None, "category_name": name, "count": c} for cid, name, c in rows
+    ]
+    return {"total": sum(i["count"] for i in items), "items": items}
 
 
 async def get_summary(db: AsyncSession, source: str = "all") -> dict:
@@ -22,9 +61,7 @@ async def get_summary(db: AsyncSession, source: str = "all") -> dict:
     if cached:
         return cached
 
-    filters = [Equipment.deleted_at.is_(None), Equipment.returned_to_owner_at.is_(None)]
-    if source != "all":
-        filters.append(Equipment.equipment_source == source)
+    filters = _count_filters(source)
     stmt = select(Equipment.status, func.count()).where(*filters).group_by(Equipment.status)
     rows = (await db.execute(stmt)).all()
     counts = {status.value: 0 for status in EquipmentStatus}

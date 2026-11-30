@@ -9,6 +9,17 @@ class DashboardSummary(BaseModel):
     decommissioned: int
 
 
+class CategoryBreakdownItem(BaseModel):
+    category_id: str | None
+    category_name: str | None
+    count: int
+
+
+class CategoryBreakdown(BaseModel):
+    total: int
+    items: list[CategoryBreakdownItem]
+
+
 class BorrowTrendPoint(BaseModel):
     date: str
     count: int
