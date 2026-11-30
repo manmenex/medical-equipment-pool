@@ -58,18 +58,17 @@ directory (the exact license file from the same release archive). Same
 license already accepted for the `frontend/public/fonts/` copy. Royalty-free;
 permits bundling and embedding, including in a generated PDF.
 
-# Trirong (daily forms PDF, Owner visual-match request 2026-11-26)
+# Sarabun (daily forms PDF, replaces Trirong 2026-11-30)
 
-`Trirong-Regular.ttf` (400) and `Trirong-Bold.ttf` (700) are the **Trirong**
-Thai/Latin serif by Cadson Demak, used only by the printable daily forms
-(`daily_report_forms_service.py`) because the Owner's own tool prints in
-Angsana New, a proprietary Microsoft font that cannot be bundled. Trirong is
-the closest freely licensed looped Thai serif (Times-style Latin).
+`Sarabun-Regular.ttf` (400) and `Sarabun-Bold.ttf` (700) are **Sarabun** by
+Cadson Demak, the Google Fonts build of TH Sarabun New (Thai government
+standard face), used only by the printable daily forms
+(`daily_report_forms_service.py`). It replaces Trirong, whose tone marks looked
+split in the Owner's viewer; the Owner's own tool uses Angsana New, a
+proprietary Microsoft font that cannot be bundled.
 
-- Source: `@fontsource/trirong` 5.3.0 (npm; Google Fonts build of Trirong), the
-  `latin` and `thai` WOFF2 subsets converted to TTF and merged into one file per
-  weight with fontTools (single file per weight, same WeasyPrint reason as above).
-  No glyph outlines were changed and the family name is unchanged.
-- License: SIL Open Font License 1.1, see `OFL-Trirong.txt` (the license file
-  shipped in that package). No Reserved Font Name is declared. Royalty-free;
-  embedding in generated PDFs is permitted.
+- Source: the `Sarabun-400.woff2` / `Sarabun-700.woff2` files already shipped in
+  `frontend/public/fonts/Sarabun/`, converted to TTF with fontTools (single file
+  per weight, same WeasyPrint reason as above). No outlines were changed.
+- License: SIL Open Font License 1.1, see `OFL-Sarabun.txt`. Royalty-free;
+  embedding in generated PDFs is permitted. Noto Sans Thai remains the fallback.

@@ -562,30 +562,29 @@ async def test_keyer_label_replaces_user_name_in_bme_column(db_session, seeded_u
 
 def test_form_font_is_bundled_ofl_serif_and_fits_only_when_overflowing():
     css = forms._font_css()
-    assert "Trirong Form" in css and css.count("@font-face") == 2
+    assert "Sarabun Form" in css and css.count("@font-face") == 2
     fonts = forms._FONTS_DIR
-    assert (fonts / "Trirong-Regular.ttf").exists() and (fonts / "Trirong-Bold.ttf").exists()
-    assert "SIL Open Font License" in (fonts / "OFL-Trirong.txt").read_text()
+    assert (fonts / "Sarabun-Regular.ttf").exists() and (fonts / "Sarabun-Bold.ttf").exists()
+    assert "SIL Open Font License" in (fonts / "OFL-Sarabun.txt").read_text()
     # Legacy sizes (Angsana 14/15/18) scaled by one factor; data text keeps full size when it fits.
-    assert forms.FS_DATA == round(14 * forms.FONT_SCALE, 1) and forms.FS_TITLE > forms.FS_HEAD > forms.FS_DATA
+    assert forms.FS_DATA == 10.0 and forms.FS_TITLE > forms.FS_HEAD > forms.FS_DATA
     assert forms._fit("ICU3", 49.5) == ""
     shrunk = forms._fit("Emergency/Trauma Center", 49.5)
     assert shrunk and float(re.search(r"font-size:([\d.]+)pt", shrunk).group(1)) >= forms.FS_MIN
     html_doc = forms.render_forms_html(svc.DailyReport(D, 60, [], [], [], [], svc.Counts()), "dispatch", "day")
-    assert 'font-family: "Trirong Form", serif' in html_doc and "font-size: %spt" % forms.FS_DATA in html_doc
+    assert 'font-family: "Sarabun Form", serif' in html_doc and "font-size: %spt" % forms.FS_DATA in html_doc
 
 
 def test_form_print_font_and_sizes_are_fixed_and_device_font_independent():
     """Regression guard: the printed forms are server-rendered (WeasyPrint) in the bundled
-    Trirong serif at the fixed legacy-scaled sizes. The per-device font picker (SPA only,
+    Sarabun at the fixed compact sizes. The per-device font picker (SPA only,
     "MEP Latin"/"MEP Thai"/--font-body) must never reach them."""
-    assert forms.FONT_SCALE == 0.78
     assert (forms.FS_TITLE, forms.FS_DATE, forms.FS_FORM, forms.FS_HEAD, forms.FS_HEAD_SMALL,
-            forms.FS_DATA, forms.FS_NOTE, forms.FS_MIN) == (14.0, 11.7, 11.7, 11.7, 10.1, 10.9, 7.8, 5.5)
+            forms.FS_DATA, forms.FS_NOTE, forms.FS_MIN) == (14.0, 11.0, 11.0, 11.0, 9.5, 10.0, 8.0, 6.0)
     html_doc = forms.render_forms_html(svc.DailyReport(D, 60, [], [], [], [], svc.Counts()), "both", "day")
-    assert 'body { font-family: "Trirong Form", serif; font-size: 10.9pt;' in html_doc
+    assert 'body { font-family: "Sarabun Form", serif; font-size: 10.0pt;' in html_doc
     assert "text-align: center; font-size: 14.0pt; font-weight: 700; }" in html_doc
-    assert "th { font-weight: 700; text-align: center; font-size: 11.7pt;" in html_doc
+    assert "th { font-weight: 700; text-align: center; font-size: 11.0pt;" in html_doc
     for forbidden in ("MEP Latin", "MEP Thai", "--font-body", "@media screen"):
         assert forbidden not in html_doc
     sizes = [float(x) for x in re.findall(r"font-size:\s*([\d.]+)pt", html_doc)]
@@ -593,7 +592,7 @@ def test_form_print_font_and_sizes_are_fixed_and_device_font_independent():
     assert not re.search(r"font-size:\s*[\d.]+(px|rem|em)", html_doc)
 
 
-def test_form_pdf_embeds_trirong_and_thai_text_is_intact():
+def test_form_pdf_embeds_sarabun_and_thai_text_is_intact():
     html_doc = forms.render_forms_html(svc.DailyReport(D, 60, [], [], [], [], svc.Counts()), "dispatch", "day")
     pdf = weasyprint.HTML(string=html_doc).write_pdf()
     import pdfplumber
@@ -601,7 +600,7 @@ def test_form_pdf_embeds_trirong_and_thai_text_is_intact():
     with pdfplumber.open(io.BytesIO(pdf)) as doc:
         page = doc.pages[0]
         fonts = {c["fontname"].split("+")[-1] for c in page.chars}
-        assert any("Trirong" in f for f in fonts)
+        assert any("Sarabun" in f for f in fonts)
         assert max(c["size"] for c in page.chars) <= forms.FS_TITLE + 0.1
         # Content-stream order: tone marks are placed by GPOS offsets, so geometric
         # sorting can insert gaps inside a word although the glyphs render correctly.

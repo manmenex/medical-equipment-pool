@@ -17,8 +17,8 @@ and a cross only for an explicit false (Cryo-Cuff items 1/2/3 mapped per D10).
 The remark column prints only the operator-entered note or the Bed Alarms /
 PNEUMATIC PUMP label; system notes (``system_notes``) are never printed.
 Fonts: the Owner's tool prints in Angsana New (proprietary, not bundled); this
-renderer uses the OFL "Trirong" Thai serif at the legacy sizes scaled by
-``FONT_SCALE`` (Angsana is a much narrower face). No HN or patient field is read.
+renderer uses the OFL "Sarabun" (the Google build of TH Sarabun New, the Thai
+government standard face, close to Angsana) at fixed compact sizes. No HN or patient field is read.
 
 D17 (Owner Governance 2026-11-26): each shift's forms end with the paper form
 "Equipment Verify Checklist" (FI-CES-BCM-PO-001/2), reproduced in form and
@@ -100,10 +100,10 @@ _CROSS = (
     'fill="#e02020" stroke="#000" stroke-width="0.9" stroke-linejoin="round"/></svg>'
 )
 
-# Legacy (Angsana New) sizes in pt, scaled for the wider OFL Thai serif.
-FONT_SCALE = 0.78
+# Fixed compact print sizes in pt (Sarabun; sized so ~25-33 rows fit a page like the
+# Owner's sample). Independent of any UI/device font setting.
 FS_TITLE, FS_DATE, FS_FORM, FS_HEAD, FS_HEAD_SMALL, FS_DATA, FS_NOTE, FS_MIN = (
-    round(x * FONT_SCALE, 1) for x in (18.0, 15.0, 15.0, 15.0, 13.0, 14.0, 10.0, 7.0)
+    14.0, 11.0, 11.0, 11.0, 9.5, 10.0, 8.0, 6.0
 )
 _FONTS_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
 _METRICS: tuple[dict[int, str], dict[str, int], int] | None = None
@@ -111,15 +111,15 @@ _FONT_CSS: str | None = None
 
 
 def _font_css() -> str:
-    """@font-face rules for the Trirong form font (single merged TTF per
+    """@font-face rules for the Sarabun form font (single merged TTF per
     weight, base64 inline: WeasyPrint cannot resolve split unicode-range files)."""
     global _FONT_CSS
     if _FONT_CSS is None:
         faces = []
-        for weight, name in ((400, "Trirong-Regular.ttf"), (700, "Trirong-Bold.ttf")):
+        for weight, name in ((400, "Sarabun-Regular.ttf"), (700, "Sarabun-Bold.ttf")):
             uri = "data:font/ttf;base64," + base64.b64encode((_FONTS_DIR / name).read_bytes()).decode("ascii")
             faces.append(
-                f'@font-face {{ font-family: "Trirong Form"; font-weight: {weight}; font-style: normal; '
+                f'@font-face {{ font-family: "Sarabun Form"; font-weight: {weight}; font-style: normal; '
                 f'src: url("{uri}") format("truetype"); }}'
             )
         _FONT_CSS = "\n".join(faces)
@@ -131,7 +131,7 @@ def _text_width_em(text: str) -> float:
     marks advance 0)."""
     global _METRICS
     if _METRICS is None:
-        font = TTFont(_FONTS_DIR / "Trirong-Regular.ttf")
+        font = TTFont(_FONTS_DIR / "Sarabun-Regular.ttf")
         cmap = font.getBestCmap()
         hmtx = font["hmtx"]
         upm = font["head"].unitsPerEm
@@ -332,7 +332,7 @@ def render_forms_html(report: DailyReport, kind: str, shift: str = "both") -> st
 @page {{ size: 595.28pt 841.89pt; margin: 0; }}
 * {{ box-sizing: border-box; }}
 html, body {{ margin: 0; padding: 0; }}
-body {{ font-family: "Trirong Form", serif; font-size: {FS_DATA}pt; color: #000; }}
+body {{ font-family: "Sarabun Form", serif; font-size: {FS_DATA}pt; color: #000; }}
 .page {{ position: relative; width: 595.28pt; height: 841pt; overflow: hidden; page-break-after: always; }}
 .page:last-child {{ page-break-after: auto; }}
 .logo {{ position: absolute; left: 18pt; top: 21.6pt; width: 110.25pt; height: 33pt; }}
