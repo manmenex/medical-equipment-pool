@@ -12,8 +12,8 @@ The consolidated, current rule list is the "Current rules at a glance (as of
 identifiers (D14/D27), HN (D1/D15/D29), dispatch/receipt (D8, D28 corrections
 and the `voided` transaction status), Standby (D16/D25), daily reports and
 forms, legacy sheet sync (D19-D22) and the export API. Per-decision history is
-`docs/DECISION_LOG.md` (D1-D31 merged; D30 long-outstanding read-only report,
-D31 HN retention and monthly backups). The sections below that predate
+`docs/DECISION_LOG.md` (D1-D32 merged; D30 long-outstanding read-only report,
+D31 HN retention and monthly backups; D32 Item No QR also accepts the one hospital N Smart asset-page URL form, strict parse, URL never stored/logged/fetched). The sections below that predate
 those decisions are history; where they conflict, the summary controls.
 
 ## Project purpose and boundary
@@ -62,7 +62,7 @@ Sources: `AGENTS.md`, `docs/BUSINESS_RULES.md`,
 - Receipt uses a binary `usable` / `defective` outcome; backend services map
   the outcome to equipment state.
 - BCM Code, Item Number, hospital Asset Number, and internal UUID have distinct
-  roles. Existing hospital Item Number QR codes are preserved. Asset Number is
+  roles. Existing hospital Item Number QR codes are preserved (they encode the hospital asset-page URL; D32). Asset Number is
   optional (unique when present, never fabricated; Governance 2026-10-21).
 - The first receiving ward is recorded; later physical movements are not
   tracked.

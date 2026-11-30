@@ -48,6 +48,18 @@ implementation status is tracked outside this document
   as Item No), that is a correction to this ADR, not a silent
   implementation workaround.
 
+## Amendment (D32, Owner Governance 2026-11-30)
+
+The assumption that the label's content is directly usable as Item No was
+found to be wrong: the hospital asset QR encodes the hospital N Smart
+asset-page URL, `https://<host>/<path>/<page>.php?code=<number>`, and the
+number is the Item No. Per D32, QR lookup accepts a bare Item No or exactly
+that URL form (https, configured host and path, query keys only `code` plus
+optional `login`, `code` 1-20 ASCII digits), then exact match on item_no. No
+fuzzy or partial matching; other URLs are rejected; the URL is never stored,
+logged, cached or fetched; this system never calls N Smart. The decision
+above is otherwise unchanged. See `docs/DECISION_LOG.md` (D32).
+
 ## References
 
 - [ADR-002](ADR-002-identifier-model.md) — Item No's identifier role.

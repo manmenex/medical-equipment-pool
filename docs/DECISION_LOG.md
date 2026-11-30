@@ -9722,3 +9722,34 @@ opening-balance transactions are created.
 - **Supersedes:** the password rules recorded in the 2026-11 entries above.
 - **Source:** Owner decision in chat, 2026-11-29.
 - **Status:** Approved; implemented.
+
+## 2026-11-30 — Item No QR also accepts the hospital asset-page URL (D32)
+
+- **Facts (verified against real hospital asset stickers; Owner confirmed
+  2026-11-30):** the hospital asset QR stickers do not encode a bare Item No.
+  Each encodes one fixed URL form, `https://<host>/<fixed path>/<page>.php?code=<number>`,
+  and that number IS the device's Item No. All sampled stickers share the same
+  scheme, host and path, with exactly one query key, `code`. (A browser opening
+  the page adds `login=1`; that is not in the QR but is tolerated.) Until now
+  every scan failed because a payload containing "://" was rejected.
+- **Decision (Owner, in chat, 2026-11-30):** **D32**, Item No QR lookup accepts
+  either a bare Item No or the hospital N Smart asset-page URL (host and path
+  configured per deployment). Extraction is strict:
+  - `https` only; the exact configured host (no userinfo, no port); the exact
+    configured path; no fragment;
+  - query keys may only be `code`, optionally plus `login`; exactly one `code`;
+  - `code` must be exactly 1 to N ASCII digits (N = 20);
+  - the extracted number is then matched exactly against `item_no`.
+  - No fuzzy matching and nothing partial. Any other URL is still rejected, as
+    is the retired `MEP:` format. With no host/path configured, the URL form is
+    disabled and only a bare Item No is accepted.
+- **Safeguards:** the URL is never stored, logged, cached or fetched; only the
+  extracted number is used. This system never calls N Smart, so "No MEMS
+  integration" is unchanged.
+- **Amends:** "Item No is internal QR lookup only" (`docs/BUSINESS_RULES.md`)
+  and ADR-004 (hospital QR label content). Not changed: Item No stays
+  QR-lookup-only, not manually searchable, and absent from operator-facing
+  responses; identifier count and roles unchanged; no ward/patient tracking.
+- **Source:** Owner decision in chat, 2026-11-30. Docs-only Governance PR; the
+  implementation PR follows.
+- **Status:** Approved; implementation follows.
