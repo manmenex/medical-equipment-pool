@@ -7,9 +7,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReportsPage } from "@/pages/ReportsPage";
 
 const get = vi.hoisted(() => vi.fn());
+const downloadDailySummary = vi.hoisted(() => vi.fn());
+const printDailyForm = vi.hoisted(() => vi.fn());
 vi.mock("@/services/api", () => ({ api: { get } }));
 vi.mock("@/services/dashboard", () => ({ fetchBorrowTrend: () => Promise.resolve([]) }));
-vi.mock("@/components/DailyReportPanel", () => ({ DailyReportPanel: () => null }));
+vi.mock("@/services/dailyReport", () => ({
+  DEFAULT_GRACE_MINUTES: 60,
+  MAX_GRACE_MINUTES: 240,
+  downloadDailySummary,
+  printDailyForm,
+}));
 vi.mock("recharts", () => ({
   BarChart: () => null,
   Bar: () => null,
@@ -22,23 +29,66 @@ vi.mock("recharts", () => ({
 
 afterEach(() => vi.clearAllMocks());
 
-describe("ReportsPage export", () => {
-  it("sends the selected range as date_from/date_to and wraps the header buttons", async () => {
+function renderPage() {
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <ReportsPage />
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+}
+
+describe("ReportsPage layout", () => {
+  it("renders every common-task card with its description", () => {
+    renderPage();
+    expect(screen.getByRole("heading", { name: "งานที่ใช้บ่อย" })).toBeInTheDocument();
+    const cards: [string, string][] = [
+      ["พิมพ์ฟอร์มประจำกะ", "ใบส่ง/ใบรับเครื่องหน้าตาเหมือนฟอร์มกระดาษเดิม"],
+      ["รายงานประจำวัน (Excel)", "ตารางส่ง-รับ และ Stand By ต่อ Ward ของ 2 กะ"],
+      ["เครื่องค้างนาน", "เครื่องที่อยู่ Ward นานเกินกำหนด"],
+      ["ส่งออกข้อมูลดิบ", "รายการเบิก/รับทั้งหมดในช่วงเวลา สำหรับวิเคราะห์ต่อ"],
+    ];
+    for (const [title, desc] of cards) {
+      expect(screen.getByText(title)).toBeInTheDocument();
+      expect(screen.getByText(desc)).toBeInTheDocument();
+    }
+    expect(screen.getByRole("link", { name: /เครื่องค้างนาน/ })).toHaveAttribute("href", "/reports/outstanding");
+  });
+
+  it("keeps the other reports and the chart under ดูข้อมูลย้อนหลัง with the same links", () => {
+    renderPage();
+    expect(screen.getByRole("heading", { name: "ดูข้อมูลย้อนหลัง" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /รายงานการรับคืน/ })).toHaveAttribute("href", "/reports/receive");
+    expect(screen.getByRole("link", { name: /รายงานการเบิก/ })).toHaveAttribute("href", "/reports/issue");
+    expect(screen.getByRole("link", { name: /รายการตรวจสอบเครื่องมือ/ })).toHaveAttribute(
+      "href",
+      "/reports/equipment-verify-checklist"
+    );
+    expect(screen.getByText("ความถี่การเบิก")).toBeInTheDocument();
+  });
+
+  it("collapses ตัวเลือกขั้นสูง by default, with the 60-minute default", () => {
+    renderPage();
+    const details = screen.getByText("ตัวเลือกขั้นสูง").closest("details");
+    expect(details).not.toBeNull();
+    expect(details).not.toHaveAttribute("open");
+    expect(screen.getByLabelText(/เผื่อเวลา/)).toHaveValue(60);
+  });
+});
+
+describe("ReportsPage actions", () => {
+  it("raw export sends the selected range as date_from/date_to for Excel and CSV", async () => {
     get.mockResolvedValue({ data: new Blob(["x"]) });
     URL.createObjectURL = vi.fn(() => "blob:x");
     URL.revokeObjectURL = vi.fn();
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     const user = userEvent.setup();
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter>
-          <ReportsPage />
-        </MemoryRouter>
-      </QueryClientProvider>
-    );
+    renderPage();
 
+    await user.click(screen.getByRole("button", { name: /ส่งออกข้อมูลดิบ/ }));
     await user.click(screen.getByRole("button", { name: "ส่งออก CSV" }));
-    await waitFor(() => expect(get).toHaveBeenCalled());
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
     const [url, config] = get.mock.calls[0];
     expect(url).toBe("/reports/export");
     expect(config.params.format).toBe("csv");
@@ -46,5 +96,98 @@ describe("ReportsPage export", () => {
     expect(config.params.date_to).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(config.params.date_from < config.params.date_to).toBe(true);
     expect(screen.getByRole("button", { name: "ส่งออก CSV" }).parentElement?.className).toContain("flex-wrap");
+
+    await user.click(screen.getByRole("button", { name: "ส่งออก Excel" }));
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    expect(get.mock.calls[1][1].params.format).toBe("xlsx");
+  });
+
+  it("shift-form card defaults to day/60 and prints dispatch, receipt and summary", async () => {
+    downloadDailySummary.mockResolvedValue(undefined);
+    printDailyForm.mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("button", { name: /พิมพ์ฟอร์มประจำกะ/ }));
+    await user.click(screen.getByRole("button", { name: "พิมพ์ใบส่ง" }));
+    expect(printDailyForm).toHaveBeenLastCalledWith(expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), "dispatch", 60, "day");
+    await user.click(screen.getByRole("radio", { name: "กะกลางคืน" }));
+    await user.click(screen.getByRole("button", { name: "พิมพ์ใบรับ" }));
+    expect(printDailyForm).toHaveBeenLastCalledWith(expect.any(String), "receipt", 60, "night");
+    await user.click(screen.getByRole("radio", { name: "ทั้งสองกะ" }));
+    await user.click(screen.getByRole("button", { name: "พิมพ์ใบส่ง" }));
+    expect(printDailyForm).toHaveBeenLastCalledWith(expect.any(String), "dispatch", 60, "both");
+    await user.click(screen.getByRole("button", { name: "สรุปรวมยอด" }));
+    await waitFor(() => expect(printDailyForm).toHaveBeenLastCalledWith(expect.any(String), "both", 60, "day"));
+    expect(downloadDailySummary).toHaveBeenCalledTimes(1);
+  });
+
+  it("daily Excel card downloads with the chosen grace, allows 0, blocks invalid grace", async () => {
+    downloadDailySummary.mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("button", { name: /รายงานประจำวัน \(Excel\)/ }));
+    await user.click(screen.getByRole("button", { name: "ดาวน์โหลด" }));
+    expect(downloadDailySummary).toHaveBeenLastCalledWith(expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), 60);
+
+    const grace = screen.getByLabelText(/เผื่อเวลา/);
+    await user.clear(grace);
+    await user.type(grace, "0");
+    await user.click(screen.getByRole("button", { name: "ดาวน์โหลด" }));
+    expect(downloadDailySummary).toHaveBeenLastCalledWith(expect.any(String), 0);
+
+    await user.clear(grace);
+    await user.type(grace, "999");
+    expect(screen.getByRole("alert")).toHaveTextContent("0-240");
+    expect(screen.getByRole("button", { name: "ดาวน์โหลด" })).toBeDisabled();
+  });
+
+  it("defaults both date fields to the business date (03:00 -> previous day) and uses it for download and print", async () => {
+    downloadDailySummary.mockResolvedValue(undefined);
+    printDailyForm.mockResolvedValue(undefined);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 25, 3, 0));
+    renderPage();
+    const user = userEvent.setup();
+
+    try {
+      await user.click(screen.getByRole("button", { name: /รายงานประจำวัน \(Excel\)/ }));
+      expect(screen.getByLabelText("วันที่ (รายงานประจำวัน)")).toHaveValue("2026-11-24");
+      await user.click(screen.getByRole("button", { name: "ดาวน์โหลด" }));
+      expect(downloadDailySummary).toHaveBeenLastCalledWith("2026-11-24", 60);
+
+      await user.click(screen.getByRole("button", { name: /พิมพ์ฟอร์มประจำกะ/ }));
+      expect(screen.getByLabelText("วันที่ (ฟอร์มประจำกะ)")).toHaveValue("2026-11-24");
+      await user.click(screen.getByRole("button", { name: "พิมพ์ใบส่ง" }));
+      expect(printDailyForm).toHaveBeenLastCalledWith("2026-11-24", "dispatch", 60, "day");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("grace 999 disables the Excel download and all shift-form buttons", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const grace = screen.getByLabelText(/เผื่อเวลา/);
+    await user.clear(grace);
+    await user.type(grace, "999");
+
+    await user.click(screen.getByRole("button", { name: /รายงานประจำวัน \(Excel\)/ }));
+    expect(screen.getByRole("button", { name: "ดาวน์โหลด" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: /พิมพ์ฟอร์มประจำกะ/ }));
+    for (const name of ["พิมพ์ใบส่ง", "พิมพ์ใบรับ", "สรุปรวมยอด"]) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    }
+  });
+
+  it("shows an error when generation fails", async () => {
+    downloadDailySummary.mockRejectedValue(new Error("boom"));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole("button", { name: /รายงานประจำวัน \(Excel\)/ }));
+    await user.click(screen.getByRole("button", { name: "ดาวน์โหลด" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("สร้างรายงานไม่สำเร็จ"));
   });
 });
