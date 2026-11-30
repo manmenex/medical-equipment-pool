@@ -119,7 +119,7 @@ export function LoginPage() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full rounded-lg bg-status-borrowed py-2.5 font-medium text-white transition hover:opacity-90 disabled:opacity-60"
+          className="block w-full sm:mx-auto sm:w-auto sm:min-w-[12rem] sm:px-8 rounded-lg bg-status-borrowed py-2.5 font-medium text-white transition hover:opacity-90 disabled:opacity-60"
         >
           {loading ? "กำลังเข้าสู่ระบบ..." : "เข้าสู่ระบบ"}
         </button>
