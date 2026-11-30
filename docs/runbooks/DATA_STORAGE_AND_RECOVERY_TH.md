@@ -58,7 +58,7 @@
 
 ```powershell
 .\status.ps1                         # ระบบทำงานปกติไหม
-.\schedule-backup.ps1 -Status        # สำรองรายชั่วโมงทำงานไหม
+.\schedule-backup.ps1                # สำรองรายชั่วโมงทำงานไหม (ไม่ต้องใส่ -Status)
 .\drive-backup.ps1 -Status           # ไฟล์ล่าสุด / อัปโหลด Drive ล่าสุด / ค้างกี่ไฟล์
 .\drive-backup.ps1 -List             # รายชื่อไฟล์บน Drive
 .\schedule-restore-drill.ps1 -Status # ทดสอบกู้คืนรายเดือน
