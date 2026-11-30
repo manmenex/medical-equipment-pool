@@ -22,6 +22,10 @@ def test_valid_url(url_enabled):
     assert extract_item_no_from_qr(f"https://{HOST.upper()}{PATH}?code=7") == "7"
 
 
+def test_uppercase_scheme_accepted(url_enabled):
+    assert extract_item_no_from_qr(f"HTTPS://{HOST}{PATH}?code=123456") == "123456"
+
+
 def test_login_key_allowed(url_enabled):
     assert extract_item_no_from_qr(f"{BASE}?code=123456&login=1") == "123456"
     assert extract_item_no_from_qr(f"{BASE}?login=1&code=123456") == "123456"
@@ -47,6 +51,14 @@ def test_login_key_allowed(url_enabled):
         f"https://user:pw@{HOST}{PATH}?code=123456",
         f"https://{HOST}:8443{PATH}?code=123456",
         f"ftp://{HOST}{PATH}?code=123456",
+        f"https://assets.example.%69nvalid{PATH}?code=123456",
+        f"https://{HOST}/fake/%70ath/asset.php?code=123456",
+        f"https://assets.exämple.invalid{PATH}?code=123456",
+        f"https://xn--assets-9ua.example.invalid{PATH}?code=123456",
+        f"https://{HOST}.{PATH}?code=123456",
+        f"https://{HOST}{PATH};x=1?code=123456",
+        f"{BASE}?code=1;x=2;",
+        f"{BASE}?code=1;x=2",
     ],
 )
 def test_bad_urls_rejected(url_enabled, payload):
