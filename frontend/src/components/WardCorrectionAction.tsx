@@ -17,7 +17,7 @@ interface WardCorrectionActionProps {
 
 const DEFAULT_LABEL = "แก้ไขแผนกรับเครื่อง";
 const DEFAULT_TRIGGER_CLASSNAME =
-  "w-full sm:w-auto sm:min-w-[12rem] sm:px-6 rounded-lg border border-[var(--border)] py-2.5 text-sm font-medium disabled:opacity-60";
+  "w-full sm:w-auto sm:min-w-[12rem] sm:self-start sm:px-6 rounded-lg border border-[var(--border)] py-2.5 text-sm font-medium disabled:opacity-60";
 
 // Roadmap PR9B review round 2 (Finding 1, Finding 3): the single reusable
 // "correction action" unit -- current-ward-agnostic trigger button plus its

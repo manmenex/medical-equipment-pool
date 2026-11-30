@@ -494,7 +494,7 @@ export function EquipmentDetailPage() {
                 type="button"
                 onClick={() => fetchNextPage()}
                 disabled={isFetchingNextPage}
-                className="mt-3 w-full sm:w-auto sm:min-w-[12rem] sm:px-6 rounded-lg border border-[var(--border)] py-2.5 text-sm font-medium disabled:opacity-60"
+                className="mt-3 w-full sm:w-auto sm:min-w-[12rem] sm:self-start sm:px-6 rounded-lg border border-[var(--border)] py-2.5 text-sm font-medium disabled:opacity-60"
               >
                 {isFetchingNextPage ? "กำลังโหลด..." : "โหลดเพิ่มเติม"}
               </button>
