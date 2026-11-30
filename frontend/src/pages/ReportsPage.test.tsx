@@ -143,6 +143,45 @@ describe("ReportsPage actions", () => {
     expect(screen.getByRole("button", { name: "ดาวน์โหลด" })).toBeDisabled();
   });
 
+  it("defaults both date fields to the business date (03:00 -> previous day) and uses it for download and print", async () => {
+    downloadDailySummary.mockResolvedValue(undefined);
+    printDailyForm.mockResolvedValue(undefined);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 25, 3, 0));
+    renderPage();
+    const user = userEvent.setup();
+
+    try {
+      await user.click(screen.getByRole("button", { name: /รายงานประจำวัน \(Excel\)/ }));
+      expect(screen.getByLabelText("วันที่ (รายงานประจำวัน)")).toHaveValue("2026-11-24");
+      await user.click(screen.getByRole("button", { name: "ดาวน์โหลด" }));
+      expect(downloadDailySummary).toHaveBeenLastCalledWith("2026-11-24", 60);
+
+      await user.click(screen.getByRole("button", { name: /พิมพ์ฟอร์มประจำกะ/ }));
+      expect(screen.getByLabelText("วันที่ (ฟอร์มประจำกะ)")).toHaveValue("2026-11-24");
+      await user.click(screen.getByRole("button", { name: "พิมพ์ใบส่ง" }));
+      expect(printDailyForm).toHaveBeenLastCalledWith("2026-11-24", "dispatch", 60, "day");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("grace 999 disables the Excel download and all shift-form buttons", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const grace = screen.getByLabelText(/เผื่อเวลา/);
+    await user.clear(grace);
+    await user.type(grace, "999");
+
+    await user.click(screen.getByRole("button", { name: /รายงานประจำวัน \(Excel\)/ }));
+    expect(screen.getByRole("button", { name: "ดาวน์โหลด" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: /พิมพ์ฟอร์มประจำกะ/ }));
+    for (const name of ["พิมพ์ใบส่ง", "พิมพ์ใบรับ", "สรุปรวมยอด"]) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    }
+  });
+
   it("shows an error when generation fails", async () => {
     downloadDailySummary.mockRejectedValue(new Error("boom"));
     const user = userEvent.setup();
