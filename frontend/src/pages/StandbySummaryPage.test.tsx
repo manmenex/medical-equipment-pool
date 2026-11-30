@@ -10,8 +10,11 @@ const fetchStandbySummary = vi.fn();
 const fetchStandbyText = vi.fn();
 const saveStandbyOverride = vi.fn();
 const saveStandbyBaseline = vi.fn();
+const fetchStandbyLineWards = vi.fn();
+const saveStandbyLineWards = vi.fn();
 const downloadDailySummary = vi.fn();
 let mockRole = "equipment_pool_staff";
+let lineExcluded: string[] = [];
 
 vi.mock("@/hooks/useAuth", async () => {
   const actual = await vi.importActual<typeof import("@/hooks/useAuth")>("@/hooks/useAuth");
@@ -25,6 +28,8 @@ vi.mock("@/services/standbySummary", () => ({
   fetchStandbyText: (...a: unknown[]) => fetchStandbyText(...a),
   saveStandbyOverride: (...a: unknown[]) => saveStandbyOverride(...a),
   saveStandbyBaseline: (...a: unknown[]) => saveStandbyBaseline(...a),
+  fetchStandbyLineWards: (...a: unknown[]) => fetchStandbyLineWards(...a),
+  saveStandbyLineWards: (...a: unknown[]) => saveStandbyLineWards(...a),
 }));
 vi.mock("@/services/dailyReport", () => ({
   DEFAULT_GRACE_MINUTES: 60,
@@ -75,8 +80,16 @@ function setup() {
 
 beforeEach(() => {
   mockRole = "equipment_pool_staff";
+  lineExcluded = [];
+  fetchStandbyLineWards.mockImplementation(async () => lineExcluded);
+  saveStandbyLineWards.mockImplementation(async (ids: string[]) => {
+    lineExcluded = ids;
+    return ids;
+  });
   fetchStandbySummary.mockImplementation(async (_d: string, c: StandbyCutoff) => summary(c));
-  fetchStandbyText.mockResolvedValue("Infusion pump standby\n28/07/2026\nW5A = 2 เครื่อง");
+  fetchStandbyText.mockImplementation(async () =>
+    ["Infusion pump standby", "28/07/2026", ...["W5A = 2 เครื่อง", "W5B = -"].filter((l) => !lineExcluded.includes(`ward:${l.slice(0, 3)}`))].join("\n"),
+  );
 });
 afterEach(() => vi.clearAllMocks());
 
@@ -164,7 +177,7 @@ describe("StandbySummaryPage", () => {
     setup();
     await waitFor(() => expect(screen.getByTestId("standby-text")).toHaveTextContent("W5A = 2 เครื่อง"));
     await user.click(screen.getByRole("button", { name: "คัดลอกข้อความ" }));
-    expect(writeText).toHaveBeenCalledWith("Infusion pump standby\n28/07/2026\nW5A = 2 เครื่อง");
+    expect(writeText).toHaveBeenCalledWith("Infusion pump standby\n28/07/2026\nW5A = 2 เครื่อง\nW5B = -");
     expect(await screen.findByText("คัดลอกแล้ว")).toBeInTheDocument();
   });
 
@@ -291,6 +304,59 @@ describe("StandbySummaryPage", () => {
       await user.clear(input);
       await user.type(input, "5{Enter}");
       await waitFor(() => expect(screen.getByTestId("standby-text")).toHaveTextContent("W5A = 5"));
+    });
+  });
+
+  describe("LINE ward selection", () => {
+    const lineBox = async (ward: string) => screen.findByRole("checkbox", { name: `แสดง ${ward} ในข้อความ LINE` });
+
+    it("unchecking a ward (admin) removes it from the LINE text and persists the setting", async () => {
+      mockRole = "administrator";
+      const user = userEvent.setup();
+      setup();
+      const box = await lineBox("W5A");
+      expect(box).toBeChecked();
+      await waitFor(() => expect(screen.getByTestId("standby-text")).toHaveTextContent("W5A = 2 เครื่อง"));
+      await user.click(box);
+      await waitFor(() => expect(saveStandbyLineWards).toHaveBeenCalledWith(["ward:W5A"]));
+      await waitFor(() => expect(screen.getByTestId("standby-text")).not.toHaveTextContent("W5A"));
+      expect(screen.getByTestId("standby-text")).toHaveTextContent("W5B = -");
+      expect(await lineBox("W5A")).not.toBeChecked();
+      await user.click(await lineBox("W5A"));
+      await waitFor(() => expect(saveStandbyLineWards).toHaveBeenLastCalledWith([]));
+      await waitFor(() => expect(screen.getByTestId("standby-text")).toHaveTextContent("W5A = 2 เครื่อง"));
+    });
+
+    it("loads the stored exclusions from the server", async () => {
+      lineExcluded = ["ward:W5B"];
+      setup();
+      expect(await lineBox("W5B")).not.toBeChecked();
+      expect(await lineBox("W5A")).toBeChecked();
+    });
+
+    it("disables the checkboxes and select all / clear for non-admins with a tooltip", async () => {
+      setup();
+      const box = await lineBox("W5A");
+      expect(box).toBeDisabled();
+      expect(box).toHaveAttribute("title", expect.stringContaining("admin"));
+      expect(screen.getByRole("button", { name: "เลือกทั้งหมด" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "ล้าง" })).toBeDisabled();
+      expect(saveStandbyLineWards).not.toHaveBeenCalled();
+    });
+
+    it("select all / clear sets every ward on or off", async () => {
+      mockRole = "administrator";
+      const user = userEvent.setup();
+      lineExcluded = ["ward:W5A"];
+      setup();
+      await lineBox("W5A");
+      await user.click(screen.getByRole("button", { name: "ล้าง" }));
+      await waitFor(() => expect(saveStandbyLineWards).toHaveBeenLastCalledWith(["ward:W5A", "ward:W5B"]));
+      await waitFor(() => expect(screen.getByTestId("standby-text")).not.toHaveTextContent("W5B"));
+      await user.click(screen.getByRole("button", { name: "เลือกทั้งหมด" }));
+      await waitFor(() => expect(saveStandbyLineWards).toHaveBeenLastCalledWith([]));
+      await waitFor(() => expect(screen.getByTestId("standby-text")).toHaveTextContent("W5B = -"));
+      expect(await lineBox("W5A")).toBeChecked();
     });
   });
 });

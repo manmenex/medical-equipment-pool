@@ -2,13 +2,15 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { ListSkeleton } from "@/components/Skeleton";
 import { Fragment, memo, useCallback, useEffect, useMemo, useState } from "react";
 
-import { canDispatchOrReceiveEquipment, useAuth } from "@/hooks/useAuth";
+import { canDispatchOrReceiveEquipment, canManageQuickPresets, useAuth } from "@/hooks/useAuth";
 import { apiErrorMessage } from "@/services/api";
 import { DEFAULT_GRACE_MINUTES, downloadDailySummary } from "@/services/dailyReport";
 import {
+  fetchStandbyLineWards,
   fetchStandbySummary,
   fetchStandbyText,
   saveStandbyBaseline,
+  saveStandbyLineWards,
   saveStandbyOverride,
   type StandbyCutoff,
   type StandbyField,
@@ -22,6 +24,7 @@ import { currentBusinessDate } from "@/utils/shift";
 // whenever it was edited. Only counts are shown: no HN, no patient data.
 
 const MAX_VALUE = 9999;
+const LINE_ADMIN_ONLY = "เฉพาะผู้ดูแลระบบ (admin) เท่านั้นที่เปลี่ยนได้";
 // Summaries are only edited from this page (mutations update the cache), so a
 // short staleTime avoids refetching on every remount / window focus.
 const STALE_MS = 30_000;
@@ -255,6 +258,21 @@ export function StandbySummaryPage() {
       void queryClient.invalidateQueries({ queryKey: ["standby-text", date, cutoff] });
     },
   });
+  const canEditLine = canManageQuickPresets(user);
+  const lineWards = useQuery({
+    queryKey: ["standby-line-wards"],
+    queryFn: fetchStandbyLineWards,
+    enabled: allowed,
+    staleTime: STALE_MS,
+  });
+  const excluded = useMemo(() => new Set(lineWards.data ?? []), [lineWards.data]);
+  const saveLine = useMutation({
+    mutationFn: (ids: string[]) => saveStandbyLineWards(ids),
+    onSuccess: (ids) => {
+      queryClient.setQueryData(["standby-line-wards"], ids);
+      void queryClient.invalidateQueries({ queryKey: ["standby-text"] });
+    },
+  });
   const { mutate: mutateEdit } = edit;
   const onSave = useCallback((key: string, value: number | null) => mutateEdit({ key, value }), [mutateEdit]);
 
@@ -355,6 +373,11 @@ export function StandbySummaryPage() {
           โหลดสรุปไม่สำเร็จ {apiErrorMessage(summary.error)}
         </p>
       )}
+      {saveLine.isError && (
+        <p role="alert" className="text-sm text-red-600">
+          บันทึกการเลือกแผนกไม่สำเร็จ {apiErrorMessage(saveLine.error)}
+        </p>
+      )}
       {edit.isError && (
         <p role="alert" className="text-sm text-red-600">
           บันทึกไม่สำเร็จ {apiErrorMessage(edit.error)}
@@ -376,12 +399,36 @@ export function StandbySummaryPage() {
                 <tr className="text-xs text-[var(--text-muted)]">
                   <th className={cell}>แผนก</th>
                   <th className={`${cell} text-right`}>จำนวน (เครื่อง)</th>
+                  <th className={`${cell} text-center`}>
+                    <span className="block">LINE</span>
+                    <span className="flex items-center justify-center gap-1 whitespace-nowrap font-normal">
+                      <button
+                        type="button"
+                        disabled={!canEditLine || saveLine.isPending}
+                        title={canEditLine ? undefined : LINE_ADMIN_ONLY}
+                        onClick={() => saveLine.mutate([])}
+                        className="underline disabled:no-underline disabled:opacity-50"
+                      >
+                        เลือกทั้งหมด
+                      </button>
+                      /
+                      <button
+                        type="button"
+                        disabled={!canEditLine || saveLine.isPending}
+                        title={canEditLine ? undefined : LINE_ADMIN_ONLY}
+                        onClick={() => saveLine.mutate(data.infusion.wards.map((w) => w.key))}
+                        className="underline disabled:no-underline disabled:opacity-50"
+                      >
+                        ล้าง
+                      </button>
+                    </span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {data.infusion.wards.length === 0 && (
                   <tr>
-                    <td className={cell} colSpan={2}>
+                    <td className={cell} colSpan={3}>
                       ไม่มีเครื่อง Stand By ที่หอผู้ป่วย
                     </td>
                   </tr>
@@ -390,7 +437,7 @@ export function StandbySummaryPage() {
                   <Fragment key={g.id}>
                     <tr data-testid="standby-group-row">
                       <th
-                        colSpan={2}
+                        colSpan={3}
                         scope="colgroup"
                         className="border-t border-[var(--border)] px-2 pb-0.5 pt-2 text-left text-xs font-semibold text-[var(--text-muted)]"
                       >
@@ -404,6 +451,21 @@ export function StandbySummaryPage() {
                         </th>
                         <td className={`${cell} text-right`}>
                           <EditableNumber field={w} label={`Stand By ${w.label}`} disabled={disabled} onSave={onSave} dense />
+                        </td>
+                        <td className={`${cell} text-center`}>
+                          <input
+                            type="checkbox"
+                            aria-label={`แสดง ${w.label} ในข้อความ LINE`}
+                            checked={!excluded.has(w.key)}
+                            disabled={!canEditLine || saveLine.isPending}
+                            title={canEditLine ? undefined : LINE_ADMIN_ONLY}
+                            onChange={(e) =>
+                              saveLine.mutate(
+                                e.target.checked ? [...excluded].filter((k) => k !== w.key) : [...excluded, w.key],
+                              )
+                            }
+                            className="h-4 w-4"
+                          />
                         </td>
                       </tr>
                     ))}

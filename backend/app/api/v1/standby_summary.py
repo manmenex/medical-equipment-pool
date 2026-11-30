@@ -15,6 +15,7 @@ from starlette.responses import PlainTextResponse
 
 from app.api.v1.deps import ADMINISTRATOR_ONLY_ROLES, EQUIPMENT_POOL_OPERATION_ROLES, require_roles
 from app.db.session import get_db
+from app.api.v1.app_settings import load_standby_line_excluded
 from app.services import standby_summary_service as svc
 
 router = APIRouter(prefix="/standby-summary", tags=["standby-summary"])
@@ -120,7 +121,10 @@ async def get_standby_summary_text(
     _user=Depends(require_roles(*EQUIPMENT_POOL_OPERATION_ROLES)),
 ):
     """The Owner's LINE-style message built from the effective values."""
-    return PlainTextResponse(svc.render_text(await svc.build_summary(db, summary_date, cutoff)))
+    summary = await svc.build_summary(db, summary_date, cutoff)
+    # Shared admin setting: ward rows hidden from the LINE text only (never the Excel).
+    excluded = set(await load_standby_line_excluded(db))
+    return PlainTextResponse(svc.render_text(summary, excluded))
 
 
 class OverrideIn(BaseModel):

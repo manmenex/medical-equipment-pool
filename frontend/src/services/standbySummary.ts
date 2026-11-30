@@ -77,3 +77,17 @@ export async function saveStandbyBaseline(chargers: number, clamps: number): Pro
   });
   return resp.data;
 }
+
+/** Ward row keys hidden from the LINE text (shared admin setting; Excel unaffected). */
+export async function fetchStandbyLineWards(): Promise<string[]> {
+  const resp = await api.get<{ excluded_ward_ids: string[] }>("/settings/standby-line-wards");
+  return resp.data.excluded_ward_ids;
+}
+
+/** Admin only. */
+export async function saveStandbyLineWards(excluded: string[]): Promise<string[]> {
+  const resp = await api.put<{ excluded_ward_ids: string[] }>("/settings/standby-line-wards", {
+    excluded_ward_ids: excluded,
+  });
+  return resp.data.excluded_ward_ids;
+}

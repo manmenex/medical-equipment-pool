@@ -765,3 +765,18 @@ async def test_old_per_ward_override_key_still_read_for_single_ward_row(client, 
     wards = _wards((await _get(client, staff, "night")).json())
     assert wards["Ward 5"]["override_value"] == 7 and wards["Ward 5"]["effective_value"] == 7
     assert "W5A" not in wards
+
+
+async def test_copy_text_honours_admin_excluded_wards_but_not_summary_or_excel(client, seeded_users, db_session):
+    await _scenario(db_session)
+    await _baseline(db_session)
+    staff = await _auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF)
+    admin = await _auth_headers(client)
+    before = (await _get(client, staff, "night", "/text")).text
+    assert "W5A = 2 เครื่อง" in before
+    r = await client.put("/api/v1/settings/standby-line-wards", headers=admin, json={"excluded_ward_ids": ["ward:Ward 5"]})
+    assert r.status_code == 200, r.text
+    after = (await _get(client, staff, "night", "/text")).text
+    assert "W5A" not in after and "W5B = -" in after
+    # The summary JSON (and so the Excel source values) still carry the excluded ward.
+    assert "Ward 5" in _wards((await _get(client, staff, "night")).json())

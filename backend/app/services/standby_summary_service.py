@@ -500,7 +500,7 @@ def _num(v: int | None) -> str:
     return "-" if not v else str(v)
 
 
-def render_text(summary: StandbySummary) -> str:
+def render_text(summary: StandbySummary, excluded_keys: frozenset[str] | set[str] = frozenset()) -> str:
     d = summary.summary_date
     lines = ["Infusion pump standby", f"{d.day:02d}/{d.month:02d}/{d.year}"]
     # LINE text keeps the admin sort_order (stable: layout order breaks ties).
@@ -508,7 +508,7 @@ def render_text(summary: StandbySummary) -> str:
         v = w.effective_value
         # Same rows as before D18: every admin-mapped ward (zero shows "-"), plus any
         # row with standby or an edit; empty layout placeholder rows stay out.
-        if not w.in_text:
+        if not w.in_text or w.key in excluded_keys:
             continue
         name = w.text_label or w.label
         lines.append(f"{name} = -" if not v else f"{name} = {v} เครื่อง")

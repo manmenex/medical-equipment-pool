@@ -8,10 +8,16 @@ from app.api.v1.deps import get_current_user, require_roles
 from app.core.audit import AUDIT_ACTION_UPDATE, AUDIT_ENTITY_APP_SETTINGS, record_audit_event
 from app.core.exceptions import InvalidInputError
 from app.db.session import get_db
-from app.models.app_setting import SETTING_CORRECTION_REASONS, SETTING_WARD_QUICK_PICKS, AppSetting
+from app.models.app_setting import SETTING_CORRECTION_REASONS, SETTING_STANDBY_LINE_EXCLUDED, SETTING_WARD_QUICK_PICKS, AppSetting
 from app.models.master_data import Ward
 from app.models.user import ROLE_ADMINISTRATOR
-from app.schemas.app_settings import DEFAULT_CORRECTION_REASONS, QuickPresets, QuickPresetsUpdate
+from app.schemas.app_settings import (
+    DEFAULT_CORRECTION_REASONS,
+    QuickPresets,
+    QuickPresetsUpdate,
+    StandbyLineWards,
+    StandbyLineWardsUpdate,
+)
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -72,3 +78,43 @@ async def put_quick_presets(
     )
     await db.commit()
     return after
+
+
+async def load_standby_line_excluded(db: AsyncSession) -> list[str]:
+    row = await db.get(AppSetting, SETTING_STANDBY_LINE_EXCLUDED)
+    return list(row.value.get("ward_ids", [])) if row else []
+
+
+@router.get("/standby-line-wards", response_model=StandbyLineWards)
+async def get_standby_line_wards(db: AsyncSession = Depends(get_db), _user=Depends(get_current_user)):
+    return StandbyLineWards(excluded_ward_ids=await load_standby_line_excluded(db))
+
+
+@router.put("/standby-line-wards", response_model=StandbyLineWards)
+async def put_standby_line_wards(
+    payload: StandbyLineWardsUpdate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    actor=Depends(require_roles(ROLE_ADMINISTRATOR)),
+):
+    before = await load_standby_line_excluded(db)
+    now = datetime.now(timezone.utc)
+    value = {"ward_ids": payload.excluded_ward_ids}
+    row = await db.get(AppSetting, SETTING_STANDBY_LINE_EXCLUDED)
+    if row is None:
+        db.add(AppSetting(key=SETTING_STANDBY_LINE_EXCLUDED, value=value, updated_at=now, updated_by=actor.id))
+    else:
+        row.value, row.updated_at, row.updated_by = value, now, actor.id
+    await db.flush()
+    await record_audit_event(
+        db,
+        actor_user_id=actor.id,
+        action=AUDIT_ACTION_UPDATE,
+        entity_type=AUDIT_ENTITY_APP_SETTINGS,
+        entity_id=None,
+        before={"standby_line_excluded_ward_ids": before},
+        after={"standby_line_excluded_ward_ids": payload.excluded_ward_ids},
+        request=request,
+    )
+    await db.commit()
+    return StandbyLineWards(excluded_ward_ids=payload.excluded_ward_ids)

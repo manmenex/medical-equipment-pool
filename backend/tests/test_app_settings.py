@@ -70,3 +70,65 @@ async def test_unknown_ward_and_duplicates_rejected(client, seeded_users, db_ses
     w1 = await create_ward(client, admin, "W1")
     assert (await client.put(URL, headers=admin, json={"ward_ids": [w1, w1]})).status_code in (400, 422)
     assert await _logs(db_session) == []
+
+
+LINE_URL = "/api/v1/settings/standby-line-wards"
+
+
+async def test_line_wards_defaults_auth_and_roundtrip(client, seeded_users, db_session):
+    assert (await client.get(LINE_URL)).status_code in (401, 403)
+    staff = await auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF)
+    assert (await client.get(LINE_URL, headers=staff)).json() == {"excluded_ward_ids": []}
+    assert (await client.put(LINE_URL, headers=staff, json={"excluded_ward_ids": ["ward:W5A"]})).status_code == 403
+    assert (await client.put(LINE_URL, json={"excluded_ward_ids": []})).status_code in (401, 403)
+    admin = await auth_headers(client)
+    r = await client.put(LINE_URL, headers=admin, json={"excluded_ward_ids": ["ward:W5A", "ward:W5B"]})
+    assert r.status_code == 200, r.text
+    assert (await client.get(LINE_URL, headers=staff)).json() == {"excluded_ward_ids": ["ward:W5A", "ward:W5B"]}
+    logs = await _logs(db_session)
+    assert len(logs) == 1 and logs[0].action == "update"
+    assert logs[0].after_data == {"standby_line_excluded_ward_ids": ["ward:W5A", "ward:W5B"]}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"excluded_ward_ids": ["W5A"]},
+        {"excluded_ward_ids": ["ward:"]},
+        {"excluded_ward_ids": ["ward:a", "ward:a"]},
+        {"excluded_ward_ids": [f"ward:{i}" for i in range(201)]},
+        {"excluded_ward_ids": ["ward:" + "x" * 120]},
+        {"excluded_ward_ids": "ward:a"},
+        {"other": 1},
+    ],
+)
+async def test_line_wards_validation(client, seeded_users, db_session, body):
+    admin = await auth_headers(client)
+    assert (await client.put(LINE_URL, headers=admin, json=body)).status_code in (400, 422)
+    assert await _logs(db_session) == []
+
+
+async def test_line_wards_boundary_200_allowed(client, seeded_users):
+    admin = await auth_headers(client)
+    ids = [f"ward:{i}" for i in range(200)]
+    assert (await client.put(LINE_URL, headers=admin, json={"excluded_ward_ids": ids})).status_code == 200
+
+
+async def test_render_text_hides_excluded_rows_even_when_positive():
+    from datetime import date, datetime, timezone
+
+    from app.services import standby_summary_service as svc
+
+    def f(key, label, v):
+        return svc.FieldValue(key=key, label=label, system_value=v)
+
+    z = f("x", "x", 0)
+    s = svc.StandbySummary(
+        summary_date=date(2026, 7, 28), cutoff="night", cutoff_at=datetime.now(timezone.utc),
+        business_day_start=datetime.now(timezone.utc), infusion_categories=[], pneumatic_categories=[],
+        wards=[f("ward:W5A", "W5A", 3), f("ward:W5B", "W5B", 2)], bme_devices=z, chargers=z, clamps=z, ready=z,
+        baseline=svc.Baseline(None, None, None), pneumatic_in_use=z, pneumatic_returned=z,
+    )
+    assert "W5A = 3 เครื่อง" in svc.render_text(s)
+    out = svc.render_text(s, {"ward:W5A"})
+    assert "W5A" not in out and "W5B = 2 เครื่อง" in out
