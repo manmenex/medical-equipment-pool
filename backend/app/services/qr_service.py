@@ -14,6 +14,8 @@ _MAX_ITEM_NO_LENGTH = 64
 _LEGACY_QR_PREFIX = "MEP:"
 
 # D32: the hospital asset sticker encodes a URL whose `code` is the Item No.
+# The printed stickers use http; the URL is never fetched, only the digits are used.
+_URL_ALLOWED_SCHEMES = {"http", "https"}
 _URL_ALLOWED_KEYS = {"code", "login"}
 _MAX_URL_CODE_DIGITS = 20
 
@@ -36,7 +38,7 @@ def _extract_item_no_from_url(candidate: str) -> str:
         pairs = parse_qsl(parts.query, keep_blank_values=False, strict_parsing=True)
     except ValueError:
         raise bad from None
-    if parts.scheme != "https" or parts.fragment or parts.username is not None or parts.password is not None:
+    if parts.scheme not in _URL_ALLOWED_SCHEMES or parts.fragment or parts.username is not None or parts.password is not None:
         raise bad
     if "@" in parts.netloc or ":" in parts.netloc or parts.netloc.lower() != host:
         raise bad
