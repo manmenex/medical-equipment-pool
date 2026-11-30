@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ListSkeleton } from "@/components/Skeleton";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useState } from "react";
 
 import { canDispatchOrReceiveEquipment, useAuth } from "@/hooks/useAuth";
 import { apiErrorMessage } from "@/services/api";
@@ -32,6 +32,8 @@ interface EditableNumberProps {
   disabled: boolean;
   /** Mobile list row: 72px x 44px input, hint/reset rendered inside the row. */
   compact?: boolean;
+  /** Desktop table cell: 64px right-aligned input, ~32px tall. */
+  dense?: boolean;
   onSave: (key: string, value: number | null) => void;
 }
 
@@ -41,6 +43,7 @@ export const EditableNumber = memo(function EditableNumber({
   label,
   disabled,
   compact = false,
+  dense = false,
   onSave,
 }: EditableNumberProps) {
   const shown = field.effective_value === null ? "" : String(field.effective_value);
@@ -111,7 +114,7 @@ export const EditableNumber = memo(function EditableNumber({
     );
   }
   return (
-    <span className="inline-flex flex-wrap items-center gap-2">
+    <span className={`inline-flex flex-wrap items-center gap-2 ${dense ? "justify-end" : ""}`}>
       <input
         type="number"
         inputMode="numeric"
@@ -127,7 +130,9 @@ export const EditableNumber = memo(function EditableNumber({
         onKeyDown={(e) => {
           if (e.key === "Enter") commit();
         }}
-        className={`min-h-[44px] w-20 rounded-lg border bg-transparent px-2 py-1 text-sm md:min-h-0 ${
+        className={`rounded-lg border bg-transparent px-2 py-1 text-sm ${
+          dense ? "h-7 w-16 text-right" : "min-h-[44px] w-20 md:min-h-0"
+        } ${
           edited ? "border-amber-500" : "border-[var(--border)]"
         }`}
       />
@@ -292,7 +297,7 @@ export function StandbySummaryPage() {
     `min-h-[44px] rounded-lg border px-2 py-2 text-sm font-medium sm:px-3 ${
       active ? "border-status-borrowed bg-status-borrowed/15 text-status-borrowed" : "border-[var(--border)]"
     }`;
-  const cell = "px-2 py-2 text-sm";
+  const cell = "px-2 py-0.5 text-sm";
 
   return (
     <section className="flex min-w-0 flex-col gap-4 sm:p-4" aria-labelledby="standby-title">
@@ -300,6 +305,11 @@ export function StandbySummaryPage() {
         สรุป Stand By
       </h1>
 
+      <div
+        data-testid="standby-layout"
+        className="flex min-w-0 flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,11fr)_minmax(0,9fr)] lg:items-start"
+      >
+      <div data-testid="standby-settings" className="flex min-w-0 flex-col gap-4">
       <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
         <label className="flex min-w-0 flex-col gap-1 text-xs">
           วันที่
@@ -361,42 +371,43 @@ export function StandbySummaryPage() {
               เครื่องที่ส่งแล้วและยังไม่มี HN แยกตาม Ward
             </p>
             <div className="hidden md:block">
-            <table className="w-full table-fixed text-left" data-testid="standby-table">
-              <colgroup>
-                <col className="w-[22%]" />
-                <col className="w-[24%]" />
-                <col className="w-[18%]" />
-                <col />
-              </colgroup>
+            <table className="w-max max-w-full text-left" data-testid="standby-table">
               <thead>
                 <tr className="text-xs text-[var(--text-muted)]">
-                  <th className={cell}>รูปแบบการจ่ายเครื่อง</th>
-                  <th className={cell}>ประเภทการรักษา</th>
                   <th className={cell}>แผนก</th>
-                  <th className={cell}>จำนวน (เครื่อง)</th>
+                  <th className={`${cell} text-right`}>จำนวน (เครื่อง)</th>
                 </tr>
               </thead>
               <tbody>
                 {data.infusion.wards.length === 0 && (
                   <tr>
-                    <td className={cell} colSpan={4}>
+                    <td className={cell} colSpan={2}>
                       ไม่มีเครื่อง Stand By ที่หอผู้ป่วย
                     </td>
                   </tr>
                 )}
-                {data.infusion.wards.map((w, i, all) => (
-                  <tr key={w.key} className="border-t border-[var(--border)]">
-                    <td className={`${cell} break-words align-top`}>{i > 0 && all[i - 1].mode === w.mode ? "" : (w.mode ?? "")}</td>
-                    <td className={`${cell} break-words align-top`}>
-                      {i > 0 && all[i - 1].mode === w.mode && all[i - 1].treatment === w.treatment ? "" : (w.treatment ?? "")}
-                    </td>
-                    <th scope="row" className={`${cell} break-words align-top font-normal`}>
-                      {w.label}
-                    </th>
-                    <td className={cell}>
-                      <EditableNumber field={w} label={`Stand By ${w.label}`} disabled={disabled} onSave={onSave} />
-                    </td>
-                  </tr>
+                {wardGroups.map((g) => (
+                  <Fragment key={g.id}>
+                    <tr data-testid="standby-group-row">
+                      <th
+                        colSpan={2}
+                        scope="colgroup"
+                        className="border-t border-[var(--border)] px-2 pb-0.5 pt-2 text-left text-xs font-semibold text-[var(--text-muted)]"
+                      >
+                        {g.title}
+                      </th>
+                    </tr>
+                    {g.wards.map((w) => (
+                      <tr key={w.key} className="h-8">
+                        <th scope="row" className={`${cell} break-words font-normal`}>
+                          {w.label}
+                        </th>
+                        <td className={`${cell} text-right`}>
+                          <EditableNumber field={w} label={`Stand By ${w.label}`} disabled={disabled} onSave={onSave} dense />
+                        </td>
+                      </tr>
+                    ))}
+                  </Fragment>
                 ))}
               </tbody>
             </table>
@@ -477,7 +488,13 @@ export function StandbySummaryPage() {
         </>
       )}
 
-      <section className="surface min-w-0 rounded-xl border p-3 sm:p-4" aria-labelledby="text-title">
+      </div>
+
+      <section
+        data-testid="standby-line-panel"
+        className="surface min-w-0 rounded-xl border p-3 sm:p-4 lg:sticky lg:top-0 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto"
+        aria-labelledby="text-title"
+      >
         <h2 id="text-title" className="mb-2 text-sm font-medium">
           ข้อความ LINE
         </h2>
@@ -518,6 +535,7 @@ export function StandbySummaryPage() {
           </p>
         )}
       </section>
+      </div>
     </section>
   );
 }
