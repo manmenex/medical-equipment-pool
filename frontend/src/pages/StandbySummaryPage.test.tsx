@@ -103,11 +103,12 @@ describe("StandbySummaryPage", () => {
     expect(screen.getByRole("button", { name: "สรุปกะ Day (20:00)" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("groups ward rows by dispense mode / treatment type like the Excel", async () => {
+  it("shows only the แผนก and จำนวน columns, grouped by divider rows", async () => {
     setup();
-    expect(await screen.findByText("รูปแบบการจ่ายเครื่อง")).toBeInTheDocument();
-    expect(screen.getByText("ประเภทการรักษา")).toBeInTheDocument();
-    expect(screen.getByText("แผนก")).toBeInTheDocument();
+    expect(await screen.findByText("แผนก")).toBeInTheDocument();
+    expect(screen.getByText("จำนวน (เครื่อง)")).toBeInTheDocument();
+    expect(screen.queryByText("รูปแบบการจ่ายเครื่อง")).toBeNull();
+    expect(screen.queryByText("ประเภทการรักษา")).toBeNull();
   });
 
   it("shows all editable fields", async () => {
@@ -218,7 +219,7 @@ describe("StandbySummaryPage", () => {
       setup();
       const table = await screen.findByTestId("standby-table");
       expect(table.parentElement).toHaveClass("hidden", "md:block");
-      expect(table).toHaveClass("table-fixed");
+      expect(table).not.toHaveClass("w-full");
       const list = screen.getByTestId("standby-mobile-list");
       expect(list).toHaveClass("md:hidden");
       expect(within(list).queryByRole("table")).toBeNull();
@@ -242,6 +243,54 @@ describe("StandbySummaryPage", () => {
       const list = await screen.findByTestId("standby-mobile-list");
       expect(await within(list).findByTestId("m-edited-ward:W5A")).toHaveTextContent("แก้แล้ว");
       expect(within(list).getByTestId("m-hint-ward:W5A")).toHaveTextContent("ระบบ: 2");
+    });
+  });
+
+  describe("desktop two-column layout", () => {
+    it("puts settings on the left and a sticky, scrollable LINE panel on the right", async () => {
+      setup();
+      const layout = await screen.findByTestId("standby-layout");
+      expect(layout).toHaveClass("flex-col", "lg:grid");
+      const settings = screen.getByTestId("standby-settings");
+      const panel = screen.getByTestId("standby-line-panel");
+      expect(settings.parentElement).toBe(layout);
+      expect(panel.parentElement).toBe(layout);
+      expect(settings.contains(panel)).toBe(false);
+      expect(settings.contains(await screen.findByTestId("standby-table"))).toBe(true);
+      expect(settings.contains(await screen.findByRole("spinbutton", { name: "สายชาร์จ" }))).toBe(true);
+      expect(panel).toContainElement(screen.getByTestId("standby-text"));
+      expect(panel).toHaveClass("lg:sticky", "lg:top-0", "lg:overflow-y-auto");
+      expect(panel.className).toMatch(/lg:max-h-/);
+      expect(panel).not.toHaveClass("sticky");
+      expect(layout.lastElementChild).toBe(panel);
+    });
+
+    it("renders each group label once as a divider row and keeps a compact right-aligned input", async () => {
+      fetchStandbySummary.mockImplementation(async (_d: string, c: StandbyCutoff) => {
+        const s = summary(c);
+        s.infusion.wards = s.infusion.wards.map((w) => ({ ...w, mode: "Standby support", treatment: "IPD ตึก A" }));
+        return s;
+      });
+      setup();
+      const table = await screen.findByTestId("standby-table");
+      expect(within(table).getAllByText("Standby support · IPD ตึก A")).toHaveLength(1);
+      expect(within(table).getAllByTestId("standby-group-row")).toHaveLength(1);
+      expect(within(table).getAllByRole("columnheader", { name: /แผนก|จำนวน/ })).toHaveLength(2);
+      expect(within(table).getByRole("spinbutton", { name: "Stand By W5A" })).toHaveClass("w-16", "text-right");
+    });
+
+    it("still updates the LINE text after editing a number", async () => {
+      const user = userEvent.setup();
+      saveStandbyOverride.mockResolvedValueOnce(summary("night", { "ward:W5A": 5 }));
+      fetchStandbyText
+        .mockResolvedValueOnce("W5A = 2 เครื่อง")
+        .mockResolvedValue("W5A = 5 เครื่อง");
+      setup();
+      const input = await findTableInput("Stand By W5A");
+      await waitFor(() => expect(screen.getByTestId("standby-text")).toHaveTextContent("W5A = 2"));
+      await user.clear(input);
+      await user.type(input, "5{Enter}");
+      await waitFor(() => expect(screen.getByTestId("standby-text")).toHaveTextContent("W5A = 5"));
     });
   });
 });
