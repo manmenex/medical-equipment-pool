@@ -79,7 +79,7 @@ export function ImageScanButton({ onScan, decode = defaultDecode }: ImageScanBut
         type="button"
         disabled={progress !== null}
         onClick={() => inputRef.current?.click()}
-        className="min-h-11 rounded-lg border border-[var(--border)] px-3 text-sm disabled:opacity-50"
+        className="min-h-11 w-full rounded-lg border border-[var(--border)] px-3 text-sm disabled:opacity-50 sm:w-auto sm:min-w-[12rem] sm:self-start"
       >
         สแกนจากรูปภาพ
       </button>

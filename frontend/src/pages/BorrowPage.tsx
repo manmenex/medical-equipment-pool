@@ -473,7 +473,7 @@ export function BorrowPage() {
           type="button"
           onClick={() => void submit()}
           disabled={submitting || items.length === 0 || !wardId}
-          className="w-full rounded-xl bg-status-borrowed py-3 text-base font-semibold text-white disabled:opacity-50"
+          className="w-full sm:w-auto sm:min-w-[12rem] sm:px-6 rounded-xl bg-status-borrowed py-3 text-base font-semibold text-white disabled:opacity-50"
         >
           {submitting ? "กำลังบันทึก..." : `ยืนยันการเบิกจ่าย (${items.length} เครื่อง)`}
         </button>

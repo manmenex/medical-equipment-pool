@@ -170,7 +170,7 @@ export function DashboardPage() {
 
       <div>
         <div className="mb-2 text-sm font-medium text-[var(--text-muted)]">การดำเนินการด่วน</div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="grid max-w-3xl grid-cols-2 gap-3 sm:grid-cols-3">
           {canDispatchOrReceive && <QuickActionLink {...DISPATCH_QUICK_ACTIONS[0]} />}
           {canDispatchOrReceive && <QuickActionLink {...DISPATCH_QUICK_ACTIONS[1]} />}
           {canAddDemoLoan && <QuickActionLink to={DEMO_LOAN_LINK} icon="➕" label="เพิ่มเครื่อง Demo/ยืม" />}

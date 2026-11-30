@@ -51,7 +51,7 @@ export function OfflineStaleGate() {
         <button
           type="button"
           onClick={acknowledgeStaleness}
-          className="w-full rounded-lg bg-status-repair py-2.5 font-medium text-white"
+          className="w-full sm:w-auto sm:min-w-[12rem] sm:self-start sm:px-6 rounded-lg bg-status-repair py-2.5 font-medium text-white"
         >
           รับทราบและดำเนินการต่อ
         </button>

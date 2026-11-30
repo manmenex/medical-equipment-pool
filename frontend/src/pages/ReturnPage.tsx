@@ -544,7 +544,7 @@ export function ReturnPage() {
               type="button"
               onClick={() => void submit()}
               disabled={submitting || items.length === 0}
-              className="w-full rounded-xl bg-status-available py-3 text-base font-semibold text-white disabled:opacity-50"
+              className="w-full sm:w-auto sm:min-w-[12rem] sm:px-6 rounded-xl bg-status-available py-3 text-base font-semibold text-white disabled:opacity-50"
             >
               {submitting ? "กำลังบันทึก..." : `ยืนยันการรับคืน (${items.length} เครื่อง)`}
             </button>
