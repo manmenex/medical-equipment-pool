@@ -17,7 +17,7 @@ interface CardDef {
 }
 
 const cardClass =
-  "surface flex min-h-[88px] w-full items-start gap-3 rounded-xl border border-[var(--border)] p-4 text-left";
+  "surface flex w-full items-start gap-3 rounded-xl border border-[var(--border)] p-3 text-left";
 const buttonClass = "rounded-lg border border-[var(--border)] px-3 py-2 text-sm font-medium";
 
 function InfoTip({ text }: { text: string }) {
@@ -49,7 +49,7 @@ function CardBody({ icon, title, desc }: { icon: string; title: string; desc: st
 
 function HistoryItem({ to, title, desc }: { to: string; title: string; desc: string }) {
   return (
-    <Link to={to} className="surface flex flex-col gap-1 rounded-lg border border-[var(--border)] p-3">
+    <Link to={to} className="surface flex flex-col gap-1 rounded-lg border border-[var(--border)] p-2.5">
       <span className="text-sm font-medium">{title}</span>
       <span className="text-xs opacity-70">{desc}</span>
     </Link>
@@ -144,7 +144,7 @@ export function ReportsPage() {
         <h2 id="common-tasks-title" className="text-base font-semibold">
           งานที่ใช้บ่อย
         </h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid max-w-4xl grid-cols-1 gap-2 sm:grid-cols-2">
           {CARDS.map(renderCard)}
           <Link to="/reports/outstanding" className={cardClass}>
             <CardBody icon="⏰" title="เครื่องค้างนาน" desc="เครื่องที่อยู่ Ward นานเกินกำหนด" />
@@ -183,7 +183,7 @@ export function ReportsPage() {
         <h2 id="history-title" className="text-base font-semibold">
           ดูข้อมูลย้อนหลัง
         </h2>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <div className="grid max-w-4xl grid-cols-1 gap-2 sm:grid-cols-2">
           <HistoryItem to="/reports/receive" title="รายงานการรับคืน" desc="ดูรายการเครื่องที่รับคืนเข้าคลัง" />
           <HistoryItem to="/reports/issue" title="รายงานการเบิก" desc="ดูรายการเครื่องที่เบิกไปแต่ละ Ward" />
           <HistoryItem
