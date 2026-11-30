@@ -116,6 +116,9 @@ services:
       EXPORT_HN_PORT: "${EXPORT_HN_PORT:-}"
       EXPORT_HN_ALLOWED_PEERS: "${EXPORT_HN_ALLOWED_PEERS:-}"
       # Read-only here: the admin health banner only checks sync staleness while it is enabled.
+      # D32: hospital asset-page URL form for QR lookup; empty = disabled.
+      QR_ITEM_URL_HOST: "${QR_ITEM_URL_HOST:-}"
+      QR_ITEM_URL_PATH: "${QR_ITEM_URL_PATH:-}"
       LEGACY_SHEET_SYNC_ENABLED: "${LEGACY_SHEET_SYNC_ENABLED:-false}"
       ENVIRONMENT: production
       DEBUG: "false"

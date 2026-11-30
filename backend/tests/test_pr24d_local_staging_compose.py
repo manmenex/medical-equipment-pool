@@ -142,6 +142,12 @@ def test_frontend_waits_for_backend_healthy():
     assert depends_on.get("backend", {}).get("condition") == "service_healthy"
 
 
+def test_backend_passes_qr_item_url_settings():
+    env = _load_compose()["services"]["backend"]["environment"]
+    assert env["QR_ITEM_URL_HOST"] == "${QR_ITEM_URL_HOST:-}"
+    assert env["QR_ITEM_URL_PATH"] == "${QR_ITEM_URL_PATH:-}"
+
+
 def test_environment_fixed_to_production():
     services = _load_compose()["services"]
     assert services["backend"]["environment"]["ENVIRONMENT"] == "production"
