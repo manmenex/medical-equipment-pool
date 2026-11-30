@@ -80,6 +80,12 @@ class Settings(BaseSettings):
     DEBUG: bool = True
 
     PROJECT_NAME: str = "Medical Equipment Pool"
+
+    # D32: hospital N Smart asset-page URL form accepted for Item No QR lookup.
+    # Both must be set to enable it; empty = only a bare Item No is accepted.
+    # Host only (no scheme/port); path exactly as in the sticker URL.
+    QR_ITEM_URL_HOST: str = ""
+    QR_ITEM_URL_PATH: str = ""
     API_V1_PREFIX: str = "/api/v1"
 
     DATABASE_URL: str = "postgresql+asyncpg://mep_user:mep_password@localhost:5432/mep_db"

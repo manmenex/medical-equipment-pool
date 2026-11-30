@@ -45,6 +45,8 @@ services:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change-me-in-production-use-a-random-64-byte-value}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost,http://localhost:5173}
       ENVIRONMENT: ${ENVIRONMENT:-development}
+      QR_ITEM_URL_HOST: ${QR_ITEM_URL_HOST:-}
+      QR_ITEM_URL_PATH: ${QR_ITEM_URL_PATH:-}
       S3_ENDPOINT: http://minio:9000
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-mep_minio_admin}
       S3_SECRET_KEY: ${S3_SECRET_KEY:-mep_minio_password}
