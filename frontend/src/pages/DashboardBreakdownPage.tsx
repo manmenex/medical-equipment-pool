@@ -66,8 +66,8 @@ export function DashboardBreakdownPage() {
       )}
 
       {data && (
-        <>
-          <div className="surface flex items-center justify-between rounded-xl border p-4">
+        <div className="flex w-full max-w-xl flex-col gap-4">
+          <div className="surface flex items-center justify-between rounded-xl border px-3 py-2">
             <span className="text-sm text-[var(--text-muted)]">รวม</span>
             <span className="text-2xl font-semibold" data-testid="breakdown-total">
               {data.total.toLocaleString()}
@@ -90,19 +90,19 @@ export function DashboardBreakdownPage() {
                     {item.category_id ? (
                       <Link
                         to={rowLink(item.category_id)}
-                        className="surface flex min-h-[48px] cursor-pointer items-center gap-3 rounded-xl border p-3 transition hover:border-status-borrowed hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-borrowed"
+                        className="surface flex min-h-[44px] md:min-h-[40px] cursor-pointer items-center gap-3 rounded-xl border px-3 py-1.5 transition hover:border-status-borrowed hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-borrowed"
                       >
                         {body}
                       </Link>
                     ) : (
-                      <div className="surface flex min-h-[48px] items-center gap-3 rounded-xl border p-3">{body}</div>
+                      <div className="surface flex min-h-[44px] md:min-h-[40px] items-center gap-3 rounded-xl border px-3 py-1.5">{body}</div>
                     )}
                   </li>
                 );
               })}
             </ul>
           )}
-        </>
+        </div>
       )}
     </div>
   );
