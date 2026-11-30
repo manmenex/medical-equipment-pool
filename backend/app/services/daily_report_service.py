@@ -129,7 +129,9 @@ WARD_LAYOUT: list[tuple[str, list[tuple[str, str, list[str]]]]] = [
     ),
 ]
 # Rows the Owner's file shades grey across the count columns.
-SHADED_ROWS = {"Ward 6", "Ward 11", "OR", "ICU1", "ICU2  CCU"}
+# Owner 2026-11-30: no rows are shaded any more (all rows plain white,
+# Stand By column yellow) to match the printed daily-form sample.
+SHADED_ROWS: frozenset[str] = frozenset()
 
 
 # Short "ชนิดเครื่อง" sheet names and the form "หมายเหตุ" labels (Owner's tool).
