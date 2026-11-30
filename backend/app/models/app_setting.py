@@ -14,6 +14,7 @@ JSONType = JSONB().with_variant(JSON(), "sqlite")
 
 SETTING_WARD_QUICK_PICKS = "ward_quick_picks"
 SETTING_CORRECTION_REASONS = "correction_reasons"
+SETTING_STANDBY_LINE_EXCLUDED = "standby_line_excluded_ward_ids"
 
 
 class AppSetting(Base):

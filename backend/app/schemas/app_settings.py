@@ -47,3 +47,32 @@ class QuickPresetsUpdate(BaseModel):
         if len({r.casefold() for r in cleaned}) != len(cleaned):
             raise ValueError("duplicate reasons")
         return cleaned
+
+
+MAX_LINE_EXCLUDED = 200
+MAX_LINE_KEY_LENGTH = 120
+WARD_ROW_KEY_PREFIX = "ward:"
+
+
+class StandbyLineWards(BaseModel):
+    """Standby summary ward rows (field keys, "ward:<label>") hidden from the LINE text."""
+
+    excluded_ward_ids: list[str]
+
+
+class StandbyLineWardsUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    excluded_ward_ids: list[str]
+
+    @field_validator("excluded_ward_ids")
+    @classmethod
+    def _keys(cls, v):
+        if len(v) > MAX_LINE_EXCLUDED:
+            raise ValueError(f"at most {MAX_LINE_EXCLUDED} wards")
+        for k in v:
+            if not k.startswith(WARD_ROW_KEY_PREFIX) or len(k) == len(WARD_ROW_KEY_PREFIX) or len(k) > MAX_LINE_KEY_LENGTH:
+                raise ValueError("invalid ward id")
+        if len(set(v)) != len(v):
+            raise ValueError("duplicate ward ids")
+        return v
