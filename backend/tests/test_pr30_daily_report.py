@@ -254,7 +254,10 @@ async def test_workbook_sheets_headers_and_counts(client, seeded_users, db_sessi
     assert ws["A5"].value == "Standby support" and ws["B5"].value == "IPD ตึก A" and ws["A22"].value == "After request"
     assert ws.freeze_panes == "D5" and ws.row_dimensions[3].height == 36
     assert [ws.column_dimensions[c].width for c in "ABCDEFGHIJ"] == [15, 14, 24, 8, 8, 8, 8, 8, 11, 11]
-    assert ws["H5"].fill.start_color.rgb.endswith("FFFF00") and ws["D6"].fill.start_color.rgb.endswith("DDD9C4")
+    assert ws["H5"].fill.start_color.rgb.endswith("FFFF00")
+    # Owner 2026-11-30: no ward row is shaded any more; Stand By stays yellow on every row.
+    assert ws["D6"].fill.fill_type is None and ws["H6"].fill.start_color.rgb.endswith("FFFF00")
+    assert svc.SHADED_ROWS == frozenset()
     assert ws["D5"].border.left.style == "thin"
 
     # Ward table counts Infusion Pump only; zero cells are blank; unknown labels -> "อื่น ๆ" block.
