@@ -22,6 +22,11 @@ def test_valid_url(url_enabled):
     assert extract_item_no_from_qr(f"https://{HOST.upper()}{PATH}?code=7") == "7"
 
 
+def test_http_scheme_accepted(url_enabled):
+    assert extract_item_no_from_qr(f"http://{HOST}{PATH}?code=123456") == "123456"
+    assert extract_item_no_from_qr(f"HTTP://{HOST}{PATH}?code=123456&login=1") == "123456"
+
+
 def test_uppercase_scheme_accepted(url_enabled):
     assert extract_item_no_from_qr(f"HTTPS://{HOST}{PATH}?code=123456") == "123456"
 
@@ -35,7 +40,6 @@ def test_login_key_allowed(url_enabled):
     "payload",
     [
         f"https://other.example.invalid{PATH}?code=123456",
-        f"http://{HOST}{PATH}?code=123456",
         f"https://{HOST}/other/asset.php?code=123456",
         f"https://{HOST}{PATH}/?code=123456",
         f"{BASE}?code=123456&x=1",
