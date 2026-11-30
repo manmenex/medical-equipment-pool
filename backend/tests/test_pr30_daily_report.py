@@ -575,6 +575,41 @@ def test_form_font_is_bundled_ofl_serif_and_fits_only_when_overflowing():
     assert 'font-family: "Trirong Form", serif' in html_doc and "font-size: %spt" % forms.FS_DATA in html_doc
 
 
+def test_form_print_font_and_sizes_are_fixed_and_device_font_independent():
+    """Regression guard: the printed forms are server-rendered (WeasyPrint) in the bundled
+    Trirong serif at the fixed legacy-scaled sizes. The per-device font picker (SPA only,
+    "MEP Latin"/"MEP Thai"/--font-body) must never reach them."""
+    assert forms.FONT_SCALE == 0.78
+    assert (forms.FS_TITLE, forms.FS_DATE, forms.FS_FORM, forms.FS_HEAD, forms.FS_HEAD_SMALL,
+            forms.FS_DATA, forms.FS_NOTE, forms.FS_MIN) == (14.0, 11.7, 11.7, 11.7, 10.1, 10.9, 7.8, 5.5)
+    html_doc = forms.render_forms_html(svc.DailyReport(D, 60, [], [], [], [], svc.Counts()), "both", "day")
+    assert 'body { font-family: "Trirong Form", serif; font-size: 10.9pt;' in html_doc
+    assert "text-align: center; font-size: 14.0pt; font-weight: 700; }" in html_doc
+    assert "th { font-weight: 700; text-align: center; font-size: 11.7pt;" in html_doc
+    for forbidden in ("MEP Latin", "MEP Thai", "--font-body", "@media screen"):
+        assert forbidden not in html_doc
+    sizes = [float(x) for x in re.findall(r"font-size:\s*([\d.]+)pt", html_doc)]
+    assert sizes and max(sizes) <= forms.FS_TITLE
+    assert not re.search(r"font-size:\s*[\d.]+(px|rem|em)", html_doc)
+
+
+def test_form_pdf_embeds_trirong_and_thai_text_is_intact():
+    html_doc = forms.render_forms_html(svc.DailyReport(D, 60, [], [], [], [], svc.Counts()), "dispatch", "day")
+    pdf = weasyprint.HTML(string=html_doc).write_pdf()
+    import pdfplumber
+
+    with pdfplumber.open(io.BytesIO(pdf)) as doc:
+        page = doc.pages[0]
+        fonts = {c["fontname"].split("+")[-1] for c in page.chars}
+        assert any("Trirong" in f for f in fonts)
+        assert max(c["size"] for c in page.chars) <= forms.FS_TITLE + 0.1
+        # Content-stream order: tone marks are placed by GPOS offsets, so geometric
+        # sorting can insert gaps inside a word although the glyphs render correctly.
+        text = page.extract_text(use_text_flow=True)
+    squeezed = re.sub(r"\s+", "", text)
+    assert "ส่งเครื่อง" in squeezed and "ผู้ส่งเครื่อง" in squeezed and "ผู้รับเครื่อง" in squeezed
+
+
 @pytest.mark.asyncio
 async def test_forms_pdf_renders_paginated_with_thai_font(client, seeded_users, db_session):
     w = await _world(db_session, seeded_users)
