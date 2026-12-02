@@ -161,3 +161,4 @@ export function QuickReceiptModal({
       </div>
     </Modal>
   );
+}
