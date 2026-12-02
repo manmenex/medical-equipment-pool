@@ -169,7 +169,7 @@ Unknown `event_id`s (including withdrawn events, which were never exposed, and `
 
 ## `POST /api/v1/export/type-counts` — report N Smart per-type loan counts (D35)
 
-Lets the consumer pass on N Smart's "แสดงรายการข้อมูลเครื่องมือที่เปิดให้ยืม" page (ชนิดเครื่องมือ, รวม, ว่าง, ถูกยืม). The Standby summary uses `lent` as the in-use number for PNEUMATIC PUMP and the single type "ALARMS, OCCUPANCY, BED" (one "Bed Alarms" line), in the LINE text and the Excel. This system still never calls N Smart.
+Lets the consumer pass on N Smart's "แสดงรายการข้อมูลเครื่องมือที่เปิดให้ยืม" page (ชนิดเครื่องมือ, รวม, ว่าง, ถูกยืม). The Standby summary uses `lent` as the in-use number for PNEUMATIC PUMP and the single type "ALARMS, OCCUPANCY, BED" (one "Bed Alarms" line), in the Excel and on the page; the LINE text carries only the pneumatic in-use number and no Bed Alarms or source line (D36). This system still never calls N Smart.
 
 - Auth: same as `keying-status` (`keying_report` scope; `403` without it, `401` if missing/unknown/revoked).
 - Request (at most 100 counts; unknown fields rejected with `422`; integers >= 0):
