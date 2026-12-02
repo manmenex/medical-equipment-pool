@@ -1,3 +1,4 @@
+import { checksItems } from "@/services/checks";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyingBadge, useKeyingStatus } from "@/components/KeyingBadge";
 import { useState } from "react";
@@ -465,6 +466,19 @@ export function EquipmentDetailPage() {
                       date or a maintenance/compliance deadline. */}
                   {tx.status === "open" && (
                     <div className="text-xs text-[var(--text-muted)]">ระยะเวลา {daysSinceDispatch(tx.borrowed_at)} วัน</div>
+                  )}
+                  {(["dispatch_checks", "receipt_checks"] as const).map((k) =>
+                    tx[k] ? (
+                      <div key={k} className="text-xs" data-testid={`tx-${k}`}>
+                        <span className="font-medium">{k === "dispatch_checks" ? "ตรวจตอนเบิก" : "ตรวจตอนรับคืน"}:</span>{" "}
+                        {checksItems(tx[k]!).map((i, n) => (
+                          <span key={n} className={i.ok ? "" : "font-bold text-orange-400"}>
+                            {n > 0 && " · "}
+                            {i.label} {i.ok ? "✓" : "✗"}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null,
                   )}
                   {tx.has_hn && <HnReveal transactionId={tx.id} />}
                   {/* Roadmap PR34 (D15): an open dispatch without HN is Standby; staff may add one. */}
