@@ -9828,8 +9828,7 @@ opening-balance transactions are created.
   - No effect on the lifecycle, reports or exports.
 - **Safeguards:** this system never writes to, calls, or depends on N Smart; the
   status is informational data supplied by the tool. No patient data in any
-  field; `nsmart_ref` and `message` are free text capped in length and never
-  logged beyond the audit-free table.
+  field; `nsmart_ref` and `message` are free text capped in length.
 - **Amends:** "No MEMS integration" boundary text (AGENTS.md,
   `docs/BUSINESS_RULES.md`, `docs/ARCHITECTURE_GUARDRAILS.md`) and
   `docs/api/export.md` (the API was read-only apart from this endpoint). Not

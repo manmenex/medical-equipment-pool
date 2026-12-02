@@ -164,5 +164,5 @@ Lets the consumer tell this system which events it has keyed into N Smart; the a
 {"accepted": 1, "rejected": [{"event_id": "…", "reason": "unknown_event"}]}
 ```
 
-Unknown `event_id`s (and events withheld by the hold-back, hn_update events, or excluded demo/loan events) are listed under `rejected` and are not an error. Duplicate `event_id`s within one batch: the last one wins.
+Unknown `event_id`s (including withdrawn events, which were never exposed, and `hn_update` events) are listed under `rejected` and are not an error. Duplicate `event_id`s within one batch: the last one wins.
 - Display: "คีย์ N Smart แล้ว" (+ref) for `keyed`, "รอคีย์" when no report, "ต้องคีย์เอง" / failed with the message, and "ถูกยกเลิก – ตรวจ N Smart" when a keyed event was compensated or withdrawn. No effect on lifecycle, reports or exports.
