@@ -61,6 +61,9 @@ $originalLocation = Get-Location
 Set-Location -LiteralPath (Split-Path -Parent $root)
 try {
     $updateScript = Join-Path $PSScriptRoot 'update.ps1'
+    # A ZIP has no .git, so hand the SHA to update.ps1 (child process inherits
+    # it) for the image build info. Display-only; ignored unless 7-40 hex.
+    if ($Version -match '^[0-9a-fA-F]{7,40}$') { $env:MEP_APP_VERSION = $Version }
     $runUpdate = {
         $r = Invoke-MepHostCommand -FilePath (Get-MepPwshExecutable) -AllowNonZeroExit -NoCapture `
             -Arguments @('-NoProfile', '-File', $updateScript)

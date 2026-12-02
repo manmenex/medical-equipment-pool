@@ -85,7 +85,11 @@ services:
       retries: 5
 
   backend:
-    build: ../../backend
+    build:
+      context: ../../backend
+      args:
+        APP_VERSION: "${APP_VERSION:-}"
+        APP_BUILD_TIME: "${APP_BUILD_TIME:-}"
     # Fixed container name intentionally makes `docker compose up
     # --scale backend=2` fail (Compose refuses two containers with the
     # same name) -- the embedded APScheduler (app/worker/scheduler.py)
@@ -163,7 +167,11 @@ services:
       - "127.0.0.1:${EXPORT_HN_PORT:-18443}:${EXPORT_HN_PORT:-18443}"
 
   frontend:
-    build: ../../frontend
+    build:
+      context: ../../frontend
+      args:
+        APP_VERSION: "${APP_VERSION:-}"
+        APP_BUILD_TIME: "${APP_BUILD_TIME:-}"
     restart: unless-stopped
     depends_on:
       backend:
@@ -182,7 +190,11 @@ services:
   # this service's key (not the Drive backup secrets).
   legacy-sheet-sync:
     profiles: ["legacy-sheet-sync"]
-    build: ../../backend
+    build:
+      context: ../../backend
+      args:
+        APP_VERSION: "${APP_VERSION:-}"
+        APP_BUILD_TIME: "${APP_BUILD_TIME:-}"
     restart: unless-stopped
     command: ["python", "-m", "app.services.legacy_sheet_sync", "--loop"]
     # Serves no HTTP; the backend image's HEALTHCHECK (port 8000) would

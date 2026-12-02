@@ -3,6 +3,11 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+# Display-only build info (Settings page "เวอร์ชันระบบ"); read by vite.config.ts.
+ARG APP_VERSION=""
+ARG APP_BUILD_TIME=""
+ENV APP_VERSION=${APP_VERSION} \
+    APP_BUILD_TIME=${APP_BUILD_TIME}
 RUN npm run build
 
 FROM nginx:1.27-alpine

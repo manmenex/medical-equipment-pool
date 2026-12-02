@@ -38,7 +38,11 @@ services:
       - "9001:9001"
 
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      args:
+        APP_VERSION: "${APP_VERSION:-}"
+        APP_BUILD_TIME: "${APP_BUILD_TIME:-}"
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mep_user}:${POSTGRES_PASSWORD:-mep_password}@postgres:5432/${POSTGRES_DB:-mep_db}
       REDIS_URL: redis://redis:6379/0
@@ -59,7 +63,11 @@ services:
       - "8000:8000"
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        APP_VERSION: "${APP_VERSION:-}"
+        APP_BUILD_TIME: "${APP_BUILD_TIME:-}"
     depends_on:
       - backend
     ports:

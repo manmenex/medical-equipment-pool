@@ -16,6 +16,7 @@ import { ThemeSettings } from "@/components/ThemeSettings";
 import { DeviceFontSettings } from "@/components/DeviceFontSettings";
 import { ExportKeysSection } from "@/components/ExportKeysSection";
 import { CollapsibleSection } from "@/components/CollapsibleSection";
+import { VersionCard } from "@/components/VersionCard";
 import { QuickPresetsSection } from "@/components/QuickPresetEditors";
 
 type HubCard = { to: string; icon: string; title: string; description: string; badge?: number };
@@ -155,6 +156,8 @@ export function SettingsPage() {
           </div>
         </CollapsibleSection>
       )}
+
+      <VersionCard />
 
       <div className="surface rounded-xl border p-4 text-sm text-[var(--text-muted)]">
         Medical Equipment Pool v1.0 · Offline-ready PWA

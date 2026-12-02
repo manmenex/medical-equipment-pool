@@ -8,6 +8,10 @@ import { VitePWA } from "vite-plugin-pwa";
 import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(process.env.APP_VERSION ?? ""),
+    __APP_BUILD_TIME__: JSON.stringify(process.env.APP_BUILD_TIME ?? ""),
+  },
   plugins: [
     react(),
     VitePWA({

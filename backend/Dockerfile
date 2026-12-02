@@ -59,6 +59,12 @@ COPY . .
 RUN useradd --create-home appuser && chown -R appuser:appuser /app
 USER appuser
 
+# Display-only build info (Settings page "เวอร์ชันระบบ"); empty -> "dev".
+ARG APP_VERSION=""
+ARG APP_BUILD_TIME=""
+ENV APP_VERSION=${APP_VERSION} \
+    APP_BUILD_TIME=${APP_BUILD_TIME}
+
 EXPOSE 8000
 
 # 127.0.0.1, not `localhost` -- same reasoning as frontend/Dockerfile.

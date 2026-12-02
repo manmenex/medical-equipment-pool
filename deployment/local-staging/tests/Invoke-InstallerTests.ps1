@@ -1948,6 +1948,21 @@ Test-Case 'Invoke-MepCommand: single-line output is still a collection, not a ba
     Assert-True ($probeResult.Count -eq 1) "one printed line must be one element, got $($probeResult.Count)"
 }
 
+Test-Case 'Set-MepBuildInfoEnvironment: exports a hex APP_VERSION and a UTC APP_BUILD_TIME' {
+    # Display-only build info for the Settings page. Real Common.ps1, no mock.
+    $probe = {
+        Set-StrictMode -Version Latest
+        . (Join-Path $script:DeploymentRootForTests 'lib/Common.ps1')
+        Set-MepBuildInfoEnvironment
+        return [pscustomobject]@{ Version = $env:APP_VERSION; Time = $env:APP_BUILD_TIME }
+    }
+    $r = & $probe
+    Assert-True ($r.Time -match '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$') "build time must be UTC ISO, got [$($r.Time)]"
+    Assert-True (($r.Version -eq '') -or ($r.Version -match '^[0-9a-f]{7,40}$')) "version must be empty or hex, got [$($r.Version)]"
+    $composeText = Get-Content -Raw -LiteralPath (Join-Path $script:DeploymentRootForTests 'compose.yml')
+    Assert-True ($composeText -match 'APP_VERSION: "\$\{APP_VERSION:-\}"') 'compose.yml must pass APP_VERSION as a build arg'
+}
+
 Test-Case 'update: refuses an installation that never completed' {
     # P1-C. .env exists (so this is not simply "no installation"), but the
     # Administrator invariant was never satisfied.
