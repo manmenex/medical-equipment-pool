@@ -10,7 +10,7 @@ import {
 import { canInstall, promptInstall, subscribeInstall } from "@/offline/pwa";
 import { getSyncState } from "@/offline/syncWorker";
 
-const BLOCK_TEXT: Record<UpdateBlock, string> = {
+export const BLOCK_TEXT: Record<UpdateBlock, string> = {
   form_dirty: "มีฟอร์มที่ยังไม่ได้บันทึก กรุณาบันทึกหรือยกเลิกก่อน",
   ops_pending: "ยังมีรายการรอส่ง กรุณารอให้ส่งเสร็จก่อน",
   sync_sending: "กำลังส่งข้อมูล กรุณารอสักครู่",
@@ -18,7 +18,8 @@ const BLOCK_TEXT: Record<UpdateBlock, string> = {
 };
 
 // PR25E S6 (design 13.3, 13.1): "new version" notice and install button.
-// Never reloads on its own; the operator taps the button when convenient.
+// Owner request 2026-12-02: auto-applied at a safe moment (useAutoUpdate); the
+// button remains for the operator. Never reloads mid-entry.
 export function UpdateNotice() {
   const [update, setUpdate] = useState<UpdateState>(getUpdateState());
   const [block, setBlock] = useState<UpdateBlock | null>(null);

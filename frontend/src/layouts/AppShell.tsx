@@ -4,6 +4,7 @@ import { prefetchProps } from "@/lib/routePrefetch";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 
 import { PageTransition } from "@/components/PageTransition";
+import { useAutoUpdate } from "@/hooks/useAutoUpdate";
 import { UpdateNotice } from "@/components/UpdateNotice";
 import { DbStatusLight } from "@/components/DbStatusLight";
 import { RefreshButton } from "@/components/RefreshButton";
@@ -49,6 +50,7 @@ const DISPATCH_NAV_ITEMS: NavItem[] = [
 ];
 
 export function AppShell() {
+  useAutoUpdate();
   const { user } = useAuth();
   const navigate = useNavigate();
   const theme = useUiStore((s) => s.theme);

@@ -162,3 +162,66 @@ describe("IndexedDB schema versioning", () => {
     expect(next.device_seq).toBe(2);
   });
 });
+
+describe("auto-apply and force update (Owner request 2026-12-02)", () => {
+  it("auto-applies only when ready and safe", async () => {
+    const { autoApplyIfSafe } = await import("./appUpdate");
+    const apply = vi.fn().mockResolvedValue(undefined);
+    expect(await autoApplyIfSafe(() => false)).toBe(false);
+    setUpdateReady(apply);
+    expect(await autoApplyIfSafe(() => false)).toBe(true);
+    expect(apply).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not auto-apply with a dirty form or sending", async () => {
+    const { autoApplyIfSafe } = await import("./appUpdate");
+    const apply = vi.fn().mockResolvedValue(undefined);
+    setUpdateReady(apply);
+    registerFormDirty(Symbol("f"), true);
+    expect(await autoApplyIfSafe(() => false)).toBe(false);
+    resetAppUpdate();
+    setUpdateReady(apply);
+    expect(await autoApplyIfSafe(() => true)).toBe(false);
+    expect(apply).not.toHaveBeenCalled();
+  });
+
+  it("does not auto-apply with pending outbox ops", async () => {
+    const { autoApplyIfSafe } = await import("./appUpdate");
+    const apply = vi.fn().mockResolvedValue(undefined);
+    setUpdateReady(apply);
+    const mod = await import("./offlineStore");
+    vi.spyOn(mod, "listAllActiveOutboxCount").mockResolvedValue(2);
+    expect(await autoApplyIfSafe(() => false)).toBe(false);
+    expect(apply).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+
+  it("force clears only precache Cache Storage, unregisters SW, reloads; IndexedDB untouched", async () => {
+    const { forceUpdateApp } = await import("./appUpdate");
+    const deleted: string[] = [];
+    vi.stubGlobal("caches", {
+      keys: async () => ["workbox-precache-v2-x", "other"],
+      delete: async (k: string) => (deleted.push(k), true),
+    });
+    const unregister = vi.fn().mockResolvedValue(true);
+    const post = vi.fn();
+    vi.stubGlobal("navigator", { serviceWorker: { getRegistrations: async () => [{ waiting: { postMessage: post }, unregister }] } });
+    const idbDelete = vi.spyOn(globalThis.indexedDB, "deleteDatabase");
+    const reload = vi.fn();
+    expect(await forceUpdateApp(false, reload)).toBeNull();
+    expect(deleted).toEqual(["workbox-precache-v2-x"]);
+    expect(unregister).toHaveBeenCalled();
+    expect(post).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
+    expect(idbDelete).not.toHaveBeenCalled();
+    expect(reload).toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("force is blocked by a dirty form", async () => {
+    const { forceUpdateApp } = await import("./appUpdate");
+    registerFormDirty(Symbol("f"), true);
+    const reload = vi.fn();
+    expect(await forceUpdateApp(false, reload)).toBe("form_dirty");
+    expect(reload).not.toHaveBeenCalled();
+  });
+});

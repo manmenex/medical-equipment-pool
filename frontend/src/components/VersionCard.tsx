@@ -1,5 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 
+import { useState } from "react";
+
+import { BLOCK_TEXT } from "@/components/UpdateNotice";
+import { forceUpdateApp, getUpdateState, unsentOpsCount, type UpdateBlock } from "@/offline/appUpdate";
+import { getSyncState } from "@/offline/syncWorker";
 import { fetchServerVersion } from "@/services/system";
 
 const shortSha = (v: string) => (/^[0-9a-f]{7,40}$/i.test(v) ? v.slice(0, 7) : v);
@@ -43,8 +48,25 @@ export function VersionCard({
   const server = useQuery({ queryKey: ["server-version"], queryFn: fetchServerVersion, retry: false });
   const app = appVersion || "dev";
   const serverVersion = server.data?.version;
+  const [confirmOps, setConfirmOps] = useState(false);
+  const [block, setBlock] = useState<UpdateBlock | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const run = async () => {
+    setBusy(true);
+    setConfirmOps(false);
+    const b = await forceUpdateApp(getSyncState().status === "running");
+    setBlock(b);
+    setBusy(false);
+  };
+  const onForce = async () => {
+    setBlock(null);
+    if ((await unsentOpsCount()) > 0) setConfirmOps(true);
+    else await run();
+  };
   const outdated = !!serverVersion && serverVersion !== "dev" && app !== "dev" && serverVersion !== app;
 
+  const showForce = outdated || getUpdateState().ready;
   return (
     <section className="surface flex flex-col gap-1 rounded-xl border p-4" aria-label="เวอร์ชันระบบ">
       <h2 className="text-sm font-semibold">เวอร์ชันระบบ</h2>
@@ -57,6 +79,34 @@ export function VersionCard({
       {outdated && (
         <div role="status" className="text-sm text-amber-500">
           แอปบนเครื่องนี้ยังเป็นตัวเก่า กดปุ่มรีเฟรช ⟳ ด้านบน
+        </div>
+      )}
+      {showForce && (
+        <div className="flex flex-col gap-1">
+          <button
+            type="button"
+            className="min-h-[44px] self-start rounded-lg border px-3 py-2 text-sm"
+            disabled={busy}
+            onClick={() => void onForce()}
+          >
+            บังคับอัปเดตแอป
+          </button>
+          {block && <span className="text-sm text-status-repair">{BLOCK_TEXT[block]}</span>}
+        </div>
+      )}
+      {confirmOps && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+          <div className="surface flex max-w-sm flex-col gap-3 rounded-xl border p-4 text-sm">
+            <p>ยังมีรายการรอส่ง รายการเหล่านี้จะไม่หาย และจะถูกส่งต่อหลังรีโหลด</p>
+            <div className="flex justify-end gap-2">
+              <button type="button" className="min-h-[44px] rounded-lg border px-3" onClick={() => setConfirmOps(false)}>
+                ยกเลิก
+              </button>
+              <button type="button" className="min-h-[44px] rounded-lg border px-3" onClick={() => void run()}>
+                อัปเดตต่อ
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </section>

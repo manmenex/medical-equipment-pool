@@ -104,6 +104,64 @@ export async function applyUpdateNow(reload: () => void = () => window.location.
   reload();
 }
 
+// Owner request 2026-12-02: a waiting update is also applied automatically,
+// but only at a safe moment (never mid-entry), and the operator can force it.
+
+/** Auto-apply attempt: only when a new version is waiting and applyUpdateIfSafe allows. */
+export async function autoApplyIfSafe(syncRunning: () => boolean): Promise<boolean> {
+  if (!state.ready && !state.required) return false;
+  return (await applyUpdateIfSafe(syncRunning)) === null;
+}
+
+/** Number of unsent outbox ops; Infinity when storage cannot be read (treated as "unsent"). */
+export async function unsentOpsCount(): Promise<number> {
+  try {
+    return await listAllActiveOutboxCount();
+  } catch {
+    return Number.POSITIVE_INFINITY;
+  }
+}
+
+const APP_SHELL_CACHE_PREFIX = "workbox-precache";
+
+/** Delete only the app-shell (precache) Cache Storage entries. Never touches IndexedDB. */
+export async function clearAppShellCaches(): Promise<void> {
+  if (typeof caches === "undefined") return;
+  const keys = await caches.keys();
+  await Promise.all(keys.filter((k) => k.startsWith(APP_SHELL_CACHE_PREFIX)).map((k) => caches.delete(k)));
+}
+
+/**
+ * Force the update even when no waiting worker was detected: skipWaiting,
+ * unregister the service worker, delete app-shell caches, reload. IndexedDB
+ * (outbox, journal, device identity, auth) is NOT touched. Blocks on a dirty
+ * form or an in-flight send; unsent ops are kept (the caller confirms first).
+ */
+export async function forceUpdateApp(
+  syncRunning: boolean,
+  reload: () => void = () => window.location.reload(),
+): Promise<UpdateBlock | null> {
+  if (hasDirtyForm()) return "form_dirty";
+  if (syncRunning) return "sync_sending";
+  try {
+    const regs = (await navigator.serviceWorker?.getRegistrations?.()) ?? [];
+    for (const r of regs) {
+      r.waiting?.postMessage({ type: "SKIP_WAITING" });
+      await r.unregister().catch(() => undefined);
+    }
+  } catch {
+    // continue: cache deletion + reload still help
+  }
+  try {
+    await clearAppShellCaches();
+  } catch {
+    // best effort
+  }
+  if (hasDirtyForm()) return "form_dirty";
+  reload();
+  return null;
+}
+
 /** Test hook. */
 export function resetAppUpdate(): void {
   state = { ready: false, required: false };
