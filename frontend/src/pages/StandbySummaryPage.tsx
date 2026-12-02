@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { ListSkeleton } from "@/components/Skeleton";
 import { Fragment, memo, useCallback, useEffect, useMemo, useState } from "react";
 
-import { canDispatchOrReceiveEquipment, canManageQuickPresets, useAuth } from "@/hooks/useAuth";
+import { canDispatchOrReceiveEquipment, useAuth } from "@/hooks/useAuth";
 import { apiErrorMessage } from "@/services/api";
 import { DEFAULT_GRACE_MINUTES, downloadDailySummary } from "@/services/dailyReport";
 import {
@@ -24,7 +24,7 @@ import { currentBusinessDate } from "@/utils/shift";
 // whenever it was edited. Only counts are shown: no HN, no patient data.
 
 const MAX_VALUE = 9999;
-const LINE_ADMIN_ONLY = "เฉพาะผู้ดูแลระบบ (admin) เท่านั้นที่เปลี่ยนได้";
+const LINE_ADMIN_ONLY = "เฉพาะเจ้าหน้าที่ศูนย์เครื่องมือแพทย์/ผู้ดูแลระบบเท่านั้นที่เปลี่ยนได้";
 // Summaries are only edited from this page (mutations update the cache), so a
 // short staleTime avoids refetching on every remount / window focus.
 const STALE_MS = 30_000;
@@ -258,7 +258,7 @@ export function StandbySummaryPage() {
       void queryClient.invalidateQueries({ queryKey: ["standby-text", date, cutoff] });
     },
   });
-  const canEditLine = canManageQuickPresets(user);
+  const canEditLine = canDispatchOrReceiveEquipment(user);
   const lineWards = useQuery({
     queryKey: ["standby-line-wards"],
     queryFn: fetchStandbyLineWards,
