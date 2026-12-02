@@ -5,7 +5,6 @@ import { useSearchParams } from "react-router-dom";
 import { CuffsOutstandingPanel } from "@/components/CuffsOutstandingPanel";
 import { ChecksEditor } from "@/components/entry/ChecksEditor";
 import { CheckGlyphs, ItemEditPanel } from "@/components/entry/ItemEditPanel";
-import { QuickDispatchModal } from "@/components/entry/InlineSwitchModals";
 import { resolveBcmText } from "@/components/entry/lookup";
 import { ScanBar } from "@/components/entry/ScanBar";
 import { useWardRefs } from "@/components/entry/useWardRefs";
@@ -85,10 +84,8 @@ export function ReturnPage() {
   const [submitting, setSubmitting] = useState(false);
   const [adding, setAdding] = useState(false);
   const [showOpen, setShowOpen] = useState(false);
-  // D28 layer 1: a scanned device that is already at the pool -> offer a one-tap switch to dispatch.
+  // A scanned device that is already at the pool is flagged "อยู่ในคลัง" (no switch-to-dispatch suggestion).
   const [poolItems, setPoolItems] = useState<PoolItem[]>([]);
-  const [dispatchFor, setDispatchFor] = useState<string | null>(null);
-  const [inlineMsg, setInlineMsg] = useState<string | null>(null);
   // D28 layer 2: undo window of the last online save (never set for queued offline ops).
   const [undo, setUndo] = useState<UndoTarget | null>(null);
   const itemsRef = useRef<ReceiptItem[]>([]);
@@ -97,7 +94,6 @@ export function ReturnPage() {
   poolRef.current = poolItems;
   useDirtyForm(items.length > 0);
 
-  const dispatchItem = poolItems.find((p) => p.equipmentId === dispatchFor) ?? null;
   const ward = wards.find((w) => w.id === wardId);
   const { data: active } = useQuery({
     queryKey: ["active-borrows"],
@@ -171,7 +167,6 @@ export function ReturnPage() {
         return `⛔ ${label} ไม่ได้ถูกจ่ายออกไป ไม่ถูกเพิ่ม`;
       }
       setNotice(null);
-      setInlineMsg(null);
       setDone([]);
       const add = item;
       setItems((prev) => (prev.some((i) => i.equipmentId === eq.id) ? prev : [...prev, add]));
@@ -401,11 +396,6 @@ export function ReturnPage() {
                 {notice}
               </p>
             )}
-            {inlineMsg && (
-              <p role="status" className="mt-2 rounded-lg bg-status-available/10 px-3 py-2 text-sm text-status-available">
-                {inlineMsg}
-              </p>
-            )}
             <ul className="mt-2 flex flex-col gap-1.5">
               {poolItems.map((p) => (
                 <li key={`pool-${p.equipmentId}`} className="flex flex-col gap-1">
@@ -428,16 +418,6 @@ export function ReturnPage() {
                       </>
                     }
                   />
-                  <div role="alert" className="flex items-center gap-2 rounded-lg border border-amber-500/60 bg-amber-500/10 px-3 py-2 text-sm">
-                    <span className="min-w-0 flex-1">เครื่องนี้อยู่ในคลัง — จ่ายแทน?</span>
-                    <button
-                      type="button"
-                      onClick={() => setDispatchFor(p.equipmentId)}
-                      className="min-h-11 whitespace-nowrap rounded-md bg-status-borrowed px-3 text-xs font-medium text-white"
-                    >
-                      จ่ายแทน
-                    </button>
-                  </div>
                 </li>
               ))}
               {items.map((it) => {
@@ -551,22 +531,6 @@ export function ReturnPage() {
             <p className="text-xs text-[var(--text-muted)]">เวลาและกะบันทึกอัตโนมัติ</p>
           </div>
         </>
-      )}
-      {dispatchItem && (
-        <QuickDispatchModal
-          equipmentId={dispatchItem.equipmentId}
-          bcm={dispatchItem.bcm}
-          name={dispatchItem.name}
-          wards={wards}
-          departments={departments}
-          onClose={() => setDispatchFor(null)}
-          onDone={(wardName) => {
-            setPoolItems((prev) => prev.filter((x) => x.equipmentId !== dispatchItem.equipmentId));
-            setDispatchFor(null);
-            setInlineMsg(`✓ จ่าย ${dispatchItem.bcm}${wardName ? ` ไป ${wardName}` : ""} แล้ว`);
-            void queryClient.invalidateQueries({ queryKey: ["active-borrows"] });
-          }}
-        />
       )}
       {undo && <UndoToast key={undo.ids.join(",")} {...undo} onClose={() => setUndo(null)} onUndone={({ failedIds }) => setDone((prev) => prev.filter((d) => d.id && failedIds.includes(d.id)))} />}
     </div>
