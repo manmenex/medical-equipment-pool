@@ -57,7 +57,7 @@ export function hasDirtyForm(): boolean {
   return dirtyForms.size > 0;
 }
 
-export type UpdateBlock = "form_dirty" | "ops_pending" | "sync_sending" | "storage_unreadable";
+export type UpdateBlock = "offline" | "form_dirty" | "ops_pending" | "sync_sending" | "storage_unreadable";
 
 /** Why an update must wait right now, or null when it is safe to apply. */
 export async function updateBlockReason(syncRunning: boolean): Promise<UpdateBlock | null> {
@@ -143,6 +143,14 @@ export async function forceUpdateApp(
 ): Promise<UpdateBlock | null> {
   if (hasDirtyForm()) return "form_dirty";
   if (syncRunning) return "sync_sending";
+  // Never strand the device without an app: the server must answer first.
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return "offline";
+  try {
+    const res = await fetch("/index.html", { cache: "no-store" });
+    if (!res.ok) return "offline";
+  } catch {
+    return "offline";
+  }
   try {
     const regs = (await navigator.serviceWorker?.getRegistrations?.()) ?? [];
     for (const r of regs) {

@@ -206,6 +206,7 @@ describe("auto-apply and force update (Owner request 2026-12-02)", () => {
     const unregister = vi.fn().mockResolvedValue(true);
     const post = vi.fn();
     vi.stubGlobal("navigator", { serviceWorker: { getRegistrations: async () => [{ waiting: { postMessage: post }, unregister }] } });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true }));
     const idbDelete = vi.spyOn(globalThis.indexedDB, "deleteDatabase");
     const reload = vi.fn();
     expect(await forceUpdateApp(false, reload)).toBeNull();
@@ -223,5 +224,22 @@ describe("auto-apply and force update (Owner request 2026-12-02)", () => {
     const reload = vi.fn();
     expect(await forceUpdateApp(false, reload)).toBe("form_dirty");
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("force offline never unregisters, deletes caches or reloads", async () => {
+    const { forceUpdateApp } = await import("./appUpdate");
+    const del = vi.fn();
+    vi.stubGlobal("caches", { keys: async () => ["workbox-precache-x"], delete: del });
+    const unregister = vi.fn();
+    vi.stubGlobal("navigator", { onLine: true, serviceWorker: { getRegistrations: async () => [{ unregister }] } });
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("down")));
+    const reload = vi.fn();
+    expect(await forceUpdateApp(false, reload)).toBe("offline");
+    vi.stubGlobal("navigator", { onLine: false, serviceWorker: { getRegistrations: async () => [{ unregister }] } });
+    expect(await forceUpdateApp(false, reload)).toBe("offline");
+    expect(unregister).not.toHaveBeenCalled();
+    expect(del).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });

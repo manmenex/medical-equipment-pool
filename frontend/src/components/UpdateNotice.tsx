@@ -11,6 +11,7 @@ import { canInstall, promptInstall, subscribeInstall } from "@/offline/pwa";
 import { getSyncState } from "@/offline/syncWorker";
 
 export const BLOCK_TEXT: Record<UpdateBlock, string> = {
+  offline: "ต่อเซิร์ฟเวอร์ไม่ได้ ยังไม่บังคับอัปเดต (แอปตัวเดิมยังใช้งานได้)",
   form_dirty: "มีฟอร์มที่ยังไม่ได้บันทึก กรุณาบันทึกหรือยกเลิกก่อน",
   ops_pending: "ยังมีรายการรอส่ง กรุณารอให้ส่งเสร็จก่อน",
   sync_sending: "กำลังส่งข้อมูล กรุณารอสักครู่",
