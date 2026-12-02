@@ -13320,3 +13320,25 @@ async def test_migration_0029_asset_number_optional_both_paths():
         assert (await _asset_number_state())[0][2] == "NO"
     finally:
         await _drop_scratch_database()
+
+
+# ---------------------------------------------------------------------------
+# Export cursor with a non-UTC offset (production 500, 2026-12-02)
+# ---------------------------------------------------------------------------
+
+from app.services import export_service as _pg_export_service
+
+
+async def test_export_cursor_accepts_non_utc_offset_on_postgres(pg_client, pg_session, pg_seeded_users):
+    """NsmartRealtime sends local time (+07:00). UTCDateTime rejects a non-UTC
+    aware bind on PostgreSQL, which surfaced as a 500; the endpoint must
+    normalise to UTC first."""
+    admin = pg_seeded_users[ROLE_ADMINISTRATOR]
+    _row, key = await _pg_export_service.create_key(pg_session, name="pg-test", created_by=admin.id)
+    await pg_session.commit()
+    headers = {"X-API-Key": key}
+    bkk = timezone(timedelta(hours=7))
+    for at in (datetime(2026, 9, 13, 10, 23, tzinfo=bkk), datetime.now(bkk) + timedelta(days=1)):
+        resp = await pg_client.get("/api/v1/export/cursor", headers=headers, params={"at": at.isoformat()})
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["cursor"] == 0  # empty event table
