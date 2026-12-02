@@ -9841,7 +9841,7 @@ opening-balance transactions are created.
 ## 2026-12-02 — N Smart per-type loan counts reported back and used by the Standby summary (D35)
 
 - **Facts:** the Standby summary's pneumatic "เครื่องที่ใช้งานอยู่" (and the
-  ALARMS, OCCUPANCY, BED loan counts the Owner also reports in LINE) are counted
+  bed-alarm ("ALARMS, OCCUPANCY, BED", one N Smart type) loan count the Owner also reports in LINE) are counted
   from this system's own dispatches, which differ from what N Smart shows. The
   external keying tool (NsmartReserve) can read N Smart's "แสดงรายการข้อมูลเครื่องมือที่เปิดให้ยืม"
   page (columns ชนิดเครื่องมือ, รวม, ว่าง, ถูกยืม).
