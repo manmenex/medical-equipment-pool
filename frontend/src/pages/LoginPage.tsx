@@ -32,10 +32,23 @@ export function lockedMessage(details: Record<string, unknown> | undefined): str
   );
 }
 
+/** Only the username is ever stored; never the password. Logout does not clear it. */
+export const REMEMBERED_USERNAME_KEY = "mep.rememberedUsername";
+
+function readRemembered(): string {
+  try {
+    return localStorage.getItem(REMEMBERED_USERNAME_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
 export function LoginPage() {
   const navigate = useNavigate();
   const setAccessToken = useAuthStore((s) => s.setAccessToken);
-  const [identifier, setIdentifier] = useState("");
+  const [initialRemembered] = useState(readRemembered);
+  const [identifier, setIdentifier] = useState(initialRemembered);
+  const [remember, setRemember] = useState(initialRemembered !== "");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,6 +62,12 @@ export function LoginPage() {
       // PR25E S4: never let a previous logout's wipe run after this login.
       await whenLogoutWipeDone();
       const { access_token } = await login(identifier, password);
+      try {
+        if (remember) localStorage.setItem(REMEMBERED_USERNAME_KEY, identifier);
+        else localStorage.removeItem(REMEMBERED_USERNAME_KEY);
+      } catch {
+        /* storage unavailable: remembering is a convenience only */
+      }
       setAccessToken(access_token);
       navigate("/", { replace: true });
     } catch (err) {
@@ -67,7 +86,7 @@ export function LoginPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center p-4">
-      <form onSubmit={handleSubmit} className="surface w-full max-w-sm rounded-2xl border p-6 shadow-sm">
+      <form method="post" onSubmit={handleSubmit} className="surface w-full max-w-sm rounded-2xl border p-6 shadow-sm">
         <div className="mb-6 text-center">
           <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-status-borrowed text-2xl text-white">
             🏥
@@ -84,7 +103,9 @@ export function LoginPage() {
         </label>
         <input
           id="login-identifier"
-          autoFocus
+          name="username"
+          autoComplete="username"
+          autoFocus={initialRemembered === ""}
           value={identifier}
           onChange={(e) => setIdentifier(e.target.value)}
           className="mb-4 w-full rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 outline-none focus:border-status-borrowed"
@@ -98,6 +119,8 @@ export function LoginPage() {
         <div className="field-group mb-4 flex items-center rounded-lg border border-[var(--border)]">
           <input
             id="login-password"
+            name="password"
+            autoComplete="current-password"
             type={showPassword ? "text" : "password"}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -113,6 +136,16 @@ export function LoginPage() {
             {showPassword ? "🙈" : "👁"}
           </button>
         </div>
+
+        <label className="mb-4 flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={remember}
+            onChange={(e) => setRemember(e.target.checked)}
+            className="h-4 w-4 shrink-0"
+          />
+          จดจำชื่อผู้ใช้
+        </label>
 
         {error && <p className="mb-4 text-sm text-status-repair">{error}</p>}
 

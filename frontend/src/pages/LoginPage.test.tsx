@@ -126,3 +126,67 @@ describe("LoginPage identifier hint", () => {
     expect(field.getAttribute("placeholder")).not.toMatch(/admin/i);
   });
 });
+
+describe("LoginPage remember username", () => {
+  const KEY = "mep.rememberedUsername";
+  beforeEach(() => {
+    login.mockReset();
+    login.mockResolvedValue({ access_token: "t" });
+    localStorage.clear();
+  });
+
+  it("defaults off and stores nothing when unchecked", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    expect(screen.getByLabelText("จดจำชื่อผู้ใช้")).not.toBeChecked();
+    await submit(user);
+    await waitFor(() => expect(login).toHaveBeenCalled());
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("stores only the username when checked, never the password", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByLabelText("จดจำชื่อผู้ใช้"));
+    await submit(user);
+    await waitFor(() => expect(localStorage.getItem(KEY)).toBe("ADMINISTRATOR001"));
+    const dump = JSON.stringify({ ...localStorage });
+    expect(dump).not.toContain("Password@123");
+  });
+
+  it("prefills with box checked, and unchecking removes it on success", async () => {
+    localStorage.setItem(KEY, "nurse1");
+    const user = userEvent.setup();
+    renderPage();
+    expect(screen.getByLabelText("รหัสพนักงาน / อีเมล")).toHaveValue("nurse1");
+    expect(screen.getByLabelText("จดจำชื่อผู้ใช้")).toBeChecked();
+    await user.type(screen.getByLabelText("รหัสผ่าน"), "pw");
+    await user.click(screen.getByLabelText("จดจำชื่อผู้ใช้"));
+    await user.click(screen.getByRole("button", { name: /เข้าสู่ระบบ/ }));
+    await waitFor(() => expect(localStorage.getItem(KEY)).toBeNull());
+  });
+
+  it("keeps the remembered name when login fails", async () => {
+    localStorage.setItem(KEY, "nurse1");
+    login.mockRejectedValue(axiosLikeError("INVALID_CREDENTIALS", "bad"));
+    const user = userEvent.setup();
+    renderPage();
+    await user.type(screen.getByLabelText("รหัสผ่าน"), "pw");
+    await user.click(screen.getByRole("button", { name: /เข้าสู่ระบบ/ }));
+    await waitFor(() => expect(login).toHaveBeenCalled());
+    expect(localStorage.getItem(KEY)).toBe("nurse1");
+  });
+
+  it("exposes password-manager friendly attributes", () => {
+    renderPage();
+    const u = screen.getByLabelText("รหัสพนักงาน / อีเมล");
+    const p = screen.getByLabelText("รหัสผ่าน");
+    expect(u).toHaveAttribute("name", "username");
+    expect(u).toHaveAttribute("autocomplete", "username");
+    expect(p).toHaveAttribute("name", "password");
+    expect(p).toHaveAttribute("autocomplete", "current-password");
+    expect(p).toHaveAttribute("type", "password");
+    expect(u.closest("form")).toHaveAttribute("method", "post");
+    expect(screen.getByRole("button", { name: /เข้าสู่ระบบ/ })).toHaveAttribute("type", "submit");
+  });
+});
