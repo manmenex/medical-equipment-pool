@@ -172,6 +172,13 @@ async def test_start_from_now_and_from_instant(client, ctx, db_session):
     # naive instants are read as UTC
     resp = await client.get("/api/v1/export/cursor", headers=ctx["key"], params={"at": "2000-01-01T00:00:00"})
     assert resp.json()["cursor"] == 0
+    # a non-UTC offset (consumer's local time) is converted, not rejected
+    bkk = (datetime.now(timezone(timedelta(hours=7))) + timedelta(days=1)).isoformat()
+    resp = await client.get("/api/v1/export/cursor", headers=ctx["key"], params={"at": bkk})
+    assert resp.status_code == 200 and resp.json()["cursor"] == 3
+    bkk_past = (datetime.now(timezone(timedelta(hours=7))) - timedelta(days=1)).isoformat()
+    resp = await client.get("/api/v1/export/cursor", headers=ctx["key"], params={"at": bkk_past})
+    assert resp.json()["cursor"] == 0
 
 
 async def test_failed_dispatch_emits_no_event(client, ctx, db_session):
