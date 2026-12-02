@@ -12,8 +12,8 @@ The consolidated, current rule list is the "Current rules at a glance (as of
 identifiers (D14/D27), HN (D1/D15/D29), dispatch/receipt (D8, D28 corrections
 and the `voided` transaction status), Standby (D16/D25), daily reports and
 forms, legacy sheet sync (D19-D22) and the export API. Per-decision history is
-`docs/DECISION_LOG.md` (D1-D32 merged; D30 long-outstanding read-only report,
-D31 HN retention and monthly backups; D32 Item No QR also accepts the one hospital N Smart asset-page URL form, strict parse, URL never stored/logged/fetched). The sections below that predate
+`docs/DECISION_LOG.md` (D1-D33 merged; D30 long-outstanding read-only report,
+D31 HN retention and monthly backups; D33 ward correction emits export events (compensating correction + new dispatch) once the dispatch is visible; D32 Item No QR also accepts the one hospital N Smart asset-page URL form, strict parse, URL never stored/logged/fetched). The sections below that predate
 those decisions are history; where they conflict, the summary controls.
 
 ## Project purpose and boundary
