@@ -658,6 +658,30 @@ describe("EquipmentDetailPage business-date/shift filter controls (Roadmap PR16 
 // ---------------------------------------------------------------------------
 
 describe("EquipmentDetailPage event-basis request serialization (PR61 review fix, H1)", () => {
+  it("date inputs are tappable on phones once an event is chosen: enabled, min-w-0, and the hint explains the gating", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await waitForHistoryLoaded();
+
+    expect(screen.getByText(/เลือก เบิก\/รับคืน ก่อนกรองวันที่\/กะ/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("เหตุการณ์"), "receipt");
+    const from = screen.getByLabelText("วันที่ทำการ ตั้งแต่");
+    const to = screen.getByLabelText("วันที่ทำการ ถึง");
+    expect(from).toBeEnabled();
+    expect(to).toBeEnabled();
+    expect(from).toHaveClass("min-w-0");
+    expect(to).toHaveClass("min-w-0");
+    expect(screen.queryByText(/เลือก เบิก\/รับคืน ก่อนกรองวันที่\/กะ/)).not.toBeInTheDocument();
+
+    await user.type(from, "2026-07-01");
+    await user.click(screen.getByRole("button", { name: "นำตัวกรองไปใช้" }));
+    await waitFor(() =>
+      expect(listTransactions).toHaveBeenLastCalledWith(
+        expect.objectContaining({ business_date_from: "2026-07-01", event: "receipt" })
+      )
+    );
+  });
+
   it("business_date_from/business_date_to/shift controls are disabled until a concrete event is chosen", async () => {
     renderPage();
     await waitForHistoryLoaded();
