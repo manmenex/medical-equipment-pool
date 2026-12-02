@@ -664,9 +664,6 @@ def render_text(summary: StandbySummary, excluded_keys: frozenset[str] | set[str
         f"เครื่องที่ใช้งานอยู่ ⏩ : {_lit(summary.pneumatic_in_use.effective_value)}",
         f"รับคืนเครื่องวันนี้ ⏩ : {_lit(summary.pneumatic_returned.effective_value)}",
     ]
-    # D35: same lines at both cut-offs; the source line says where the in-use numbers came from.
-    lines += [f"{ln.type} ⏩ : {_num(ln.value)}" for ln in summary.loans]
-    lines.append(nsmart_source_text(summary))
     return "\n".join(lines)
 
 
