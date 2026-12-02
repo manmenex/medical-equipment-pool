@@ -34,7 +34,7 @@ export async function createUser(input: CreateUserInput): Promise<ManagedUser> {
 
 export async function updateUser(
   id: string,
-  patch: { role_name?: Role; is_active?: boolean; email?: string | null },
+  patch: { role_name?: Role; is_active?: boolean; email?: string | null; full_name?: string },
 ): Promise<ManagedUser> {
   return (await api.patch<ManagedUser>(`/users/${id}`, patch)).data;
 }

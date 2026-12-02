@@ -18,6 +18,9 @@ export function UsersPanel({ currentUserId }: { currentUserId?: string }) {
   // Held only in component state while the dialog is open; cleared on close.
   const [tempResult, setTempResult] = useState<PasswordResetResult | null>(null);
   const [copied, setCopied] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editError, setEditError] = useState<string | null>(null);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["users"] });
 
@@ -30,6 +33,22 @@ export function UsersPanel({ currentUserId }: { currentUserId?: string }) {
     },
     onError: (err) => setError(apiErrorMessage(err, "อัปเดตผู้ใช้ไม่สำเร็จ")),
   });
+
+  const renameMutation = useMutation({
+    mutationFn: ({ id, full_name }: { id: string; full_name: string }) => updateUser(id, { full_name }),
+    onSuccess: () => {
+      setEditingId(null);
+      setEditError(null);
+      return refresh();
+    },
+    onError: (err) => setEditError(apiErrorMessage(err, "แก้ไขชื่อไม่สำเร็จ")),
+  });
+
+  const startEdit = (u: ManagedUser) => {
+    setEditingId(u.id);
+    setEditName(u.full_name);
+    setEditError(null);
+  };
 
   const resetMutation = useMutation({
     mutationFn: (id: string) => resetUserPassword(id),
@@ -90,7 +109,45 @@ export function UsersPanel({ currentUserId }: { currentUserId?: string }) {
                 return (
                   <tr key={u.id} className="border-b last:border-0">
                     <td className="p-2">{u.employee_code}</td>
-                    <td className="p-2">{u.full_name}</td>
+                    <td className="p-2">
+                      {editingId === u.id ? (
+                        <div className="flex flex-col items-start gap-2">
+                          <input
+                            aria-label={`ชื่อ ${u.employee_code}`}
+                            value={editName}
+                            maxLength={100}
+                            onChange={(e) => setEditName(e.target.value)}
+                            className={INPUT}
+                          />
+                          {editError && (
+                            <p role="alert" className="text-sm text-red-600">
+                              {editError}
+                            </p>
+                          )}
+                          <div className="flex gap-2">
+                            <button
+                              disabled={renameMutation.isPending}
+                              onClick={() => {
+                                const name = editName.trim();
+                                if (!name) {
+                                  setEditError("กรุณากรอกชื่อ");
+                                  return;
+                                }
+                                renameMutation.mutate({ id: u.id, full_name: name });
+                              }}
+                              className="rounded-lg bg-status-borrowed px-2 py-1 text-white disabled:opacity-50"
+                            >
+                              บันทึก
+                            </button>
+                            <button onClick={() => setEditingId(null)} className="surface rounded-lg border px-2 py-1">
+                              ยกเลิก
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        u.full_name
+                      )}
+                    </td>
                     <td className="p-2">{u.email ?? "-"}</td>
                     <td className="p-2">
                       <select
@@ -116,6 +173,13 @@ export function UsersPanel({ currentUserId }: { currentUserId?: string }) {
                         aria-label={`${u.is_active ? "ปิดใช้งาน" : "เปิดใช้งาน"} ${u.employee_code}`}
                       >
                         {u.is_active ? "ปิดใช้งาน" : "เปิดใช้งาน"}
+                      </button>
+                      <button
+                        onClick={() => startEdit(u)}
+                        className="surface rounded-lg border px-2 py-1"
+                        aria-label={`แก้ไขชื่อ ${u.employee_code}`}
+                      >
+                        แก้ไขชื่อ
                       </button>
                       <button
                         disabled={isSelf}
