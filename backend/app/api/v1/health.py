@@ -1,13 +1,32 @@
+import os
+
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.redis import get_redis
+from app.api.v1.deps import get_current_user
 from app.db.session import get_db
+from app.models.user import User
 from app.schemas.health import ReadinessOut
 
 router = APIRouter(tags=["health"])
+
+
+def _build_info() -> dict[str, str]:
+    """Display-only build info baked in by the image build (APP_VERSION /
+    APP_BUILD_TIME build args). "dev"/"" when the image was built without."""
+    return {
+        "version": os.environ.get("APP_VERSION", "").strip() or "dev",
+        "build_time": os.environ.get("APP_BUILD_TIME", "").strip(),
+    }
+
+
+@router.get("/version")
+async def version(_user: User = Depends(get_current_user)) -> dict[str, str]:
+    """Server build version for the Settings page (logged-in users only)."""
+    return _build_info()
 
 
 @router.get("/health")

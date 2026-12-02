@@ -14,7 +14,10 @@ const listWards = vi.fn();
 vi.mock("@/services/masterData", () => ({ listWards: () => listWards() }));
 
 const fetchHealthAlerts = vi.fn();
-vi.mock("@/services/system", () => ({ fetchHealthAlerts: () => fetchHealthAlerts() }));
+vi.mock("@/services/system", () => ({
+  fetchHealthAlerts: () => fetchHealthAlerts(),
+  fetchServerVersion: () => Promise.resolve({ version: "dev", build_time: "" }),
+}));
 
 let mockUser: UserProfile | null = null;
 vi.mock("@/hooks/useAuth", async () => {

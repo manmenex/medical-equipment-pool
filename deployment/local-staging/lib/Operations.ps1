@@ -90,6 +90,7 @@ function Invoke-MepBuildImages {
     or by success metadata.
     #>
     Write-Host 'Building application images from the current source...'
+    Set-MepBuildInfoEnvironment
     $result = Invoke-DockerCompose -Arguments @('build', 'backend', 'frontend') -AllowNonZeroExit -Phase 'build'
     if ($result.ExitCode -eq 0 -and (Test-MepLegacySyncEnabled)) {
         # Same source, separate image: rebuild so it is not stale on the new schema.

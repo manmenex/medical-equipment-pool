@@ -956,5 +956,21 @@ function Get-CurrentSourceSha {
     finally {
         Pop-Location
     }
+    # A ZIP install has no .git folder; update-online.ps1 exports the SHA it
+    # was given (or the ZIP's own SHA) as MEP_APP_VERSION for this child run.
+    $fromEnv = "$($env:MEP_APP_VERSION)".Trim()
+    if ($fromEnv -match '^[0-9a-fA-F]{7,40}$') { return $fromEnv.ToLowerInvariant() }
     return 'unknown-local-source'
+}
+
+function Set-MepBuildInfoEnvironment {
+    <#
+    .SYNOPSIS
+    Exports APP_VERSION / APP_BUILD_TIME for `docker compose build` (compose
+    passes them as build args; the Settings page shows them). Display-only:
+    an unknown source leaves APP_VERSION empty and the app shows "dev".
+    #>
+    $sha = Get-CurrentSourceSha
+    if ($sha -match '^[0-9a-f]{7,40}$') { $env:APP_VERSION = $sha } else { $env:APP_VERSION = '' }
+    $env:APP_BUILD_TIME = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
 }
