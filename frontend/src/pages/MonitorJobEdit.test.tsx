@@ -116,6 +116,19 @@ describe("Monitor job dialog (แก้ไขงานนี้)", () => {
     expect(await within(dlg).findByRole("status")).toHaveTextContent("สำเร็จ 3 จาก 3");
   });
 
+  it("warns about N Smart; แก้ไขแทน leaves the void path and does not call the void API", async () => {
+    setup([ev("1"), ev("2")]);
+    const user = userEvent.setup();
+    const dlg = await openJob(user);
+    expect(within(dlg).getByText(/อาจถูกคีย์เข้า N Smart ไปแล้ว/)).toBeInTheDocument();
+    await user.click(within(dlg).getByRole("button", { name: "แก้ไขแทน" }));
+    expect(within(dlg).queryByRole("button", { name: "ยกเลิกทั้งงาน" })).not.toBeInTheDocument();
+    expect(within(dlg).getAllByRole("button", { name: "แก้ไขรายการ" }).length).toBeGreaterThan(0);
+    expect(voidTransaction).not.toHaveBeenCalled();
+    await user.click(within(dlg).getByRole("button", { name: "กลับไปยกเลิกทั้งงาน" }));
+    expect(within(dlg).getByRole("button", { name: "ยกเลิกทั้งงาน" })).toBeInTheDocument();
+  });
+
   it("reports a partial failure per item and leaves the others as they are", async () => {
     voidTransaction.mockReset();
     setup([ev("1"), ev("2")]);

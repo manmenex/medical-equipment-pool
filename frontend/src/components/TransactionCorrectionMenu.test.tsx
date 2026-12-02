@@ -99,6 +99,17 @@ describe("TransactionCorrectionMenu (D28 layer 3)", () => {
     expect(onCorrected).toHaveBeenCalledWith("ยกเลิกรายการแล้ว", expect.objectContaining({ mode: "void" }));
   });
 
+  it("void warns about N Smart and แก้ไขแทน opens change-device without voiding", async () => {
+    const user = userEvent.setup();
+    renderMenu(tx({}));
+    await open(user, "ยกเลิกรายการ");
+    expect(screen.getByText(/อาจถูกคีย์เข้า N Smart ไปแล้ว/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "แก้ไขแทน" }));
+    expect(screen.getByRole("dialog", { name: "เปลี่ยนเครื่อง" })).toBeInTheDocument();
+    expect(screen.queryByText(/อาจถูกคีย์เข้า N Smart/)).not.toBeInTheDocument();
+    expect(voidTransaction).not.toHaveBeenCalled();
+  });
+
   it("shows the server message when the correction is refused", async () => {
     voidTransaction.mockRejectedValue({ isAxiosError: true, response: { data: { detail: "ไม่มีสิทธิ์แก้ไขรายการนี้" } } });
     const user = userEvent.setup();

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState, type ReactNode } from "react";
 
-import { composeReason } from "@/components/TransactionCorrectionMenu";
+import { N_SMART_VOID_WARNING, composeReason } from "@/components/TransactionCorrectionMenu";
 import { useQuickPresets } from "@/hooks/useQuickPresets";
 import { apiErrorMessage } from "@/services/api";
 import { WARD_CORRECTION_REASON_MAX_LENGTH, switchTransactionAction, voidTransaction } from "@/services/borrow";
@@ -34,6 +34,7 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
   const [outcome, setOutcome] = useState<ReceiptOutcome | null>(null);
   const [wardId, setWardId] = useState("");
   const [busy, setBusy] = useState(false);
+  const [editInstead, setEditInstead] = useState(false);
   const running = useRef(false); // synchronous guard against a fast double tap
   const [lockedFor, setLockedFor] = useState<MonitorEvent[] | null>(null);
   const [progress, setProgress] = useState<Record<string, Progress>>({});
@@ -123,6 +124,17 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
           })}
         </ul>
 
+        {editInstead && (
+          <div role="status" className="flex flex-col items-start gap-2 text-sm">
+            <p>กด แก้ไขรายการ ที่เครื่องที่ต้องการแก้ (เปลี่ยนเครื่อง / สลับงาน) แทนการยกเลิก</p>
+            <button type="button" onClick={() => setEditInstead(false)} className="min-h-11 rounded-lg border border-[var(--border)] px-4 font-medium">
+              กลับไปยกเลิกทั้งงาน
+            </button>
+          </div>
+        )}
+
+        {!editInstead && (
+        <>
         <div>
           <p className="mb-1 text-sm font-medium">เหตุผล (ใช้กับทั้งงาน) *</p>
           <div role="group" aria-label="เหตุผลทั้งงาน" className="flex flex-wrap gap-2">
@@ -185,6 +197,13 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
           </select>
         )}
 
+        <div role="note" className="flex flex-col items-start gap-2 rounded-lg border border-status-repair p-3 text-sm">
+          <p>{N_SMART_VOID_WARNING}</p>
+          <button type="button" disabled={busy} onClick={() => setEditInstead(true)} className="min-h-11 rounded-lg border border-[var(--border)] px-4 font-medium disabled:opacity-60">
+            แก้ไขแทน
+          </button>
+        </div>
+
         <div className="flex flex-col gap-2">
           <button
             type="button"
@@ -203,6 +222,8 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
             สลับทั้งงานเป็น{switchTo}
           </button>
         </div>
+        </>
+        )}
 
         {finished && (
           <p role="status" className="text-sm">
