@@ -5,14 +5,14 @@
 **Update trigger:** The event shape, cursor semantics, key handling, or limits change.
 **Maintainer:** Repository Owner
 
-> **Boundary.** This system never calls N Smart or the consumer. (D34: the consumer may report keying status back with `POST /export/keying-status`; see below.) The consumer polls this API and keys into N Smart itself (Governance 2026-10-13, `docs/DECISION_LOG.md`). The payload contains no patient data and no HN: an HN may be recorded on a dispatch (Roadmap PR29, encrypted at rest) but is never part of this API (explicit allow-list; not even a `has_hn` flag).
+> **Boundary.** This system never calls N Smart or the consumer. (D34/D35: the consumer may report keying status back with `POST /export/keying-status` and N Smart's per-type loan counts with `POST /export/type-counts`; see below.) The consumer polls this API and keys into N Smart itself (Governance 2026-10-13, `docs/DECISION_LOG.md`). The payload contains no patient data and no HN: an HN may be recorded on a dispatch (Roadmap PR29, encrypted at rest) but is never part of this API (explicit allow-list; not even a `has_hn` flag).
 
 ## Authentication
 
 A dedicated machine key, separate from human logins.
 
 - Header: `X-API-Key: mepx_...` on every request. **Not** `Authorization: Bearer`.
-- Only `GET /api/v1/export/events`, `GET /api/v1/export/cursor` and (D34, `keying_report` scope) `POST /api/v1/export/keying-status` accept it. It is rejected (`401`) everywhere else, including as a bearer token.
+- Only `GET /api/v1/export/events`, `GET /api/v1/export/cursor` and (D34, `keying_report` scope) `POST /api/v1/export/keying-status` and (D35, same scope) `POST /api/v1/export/type-counts` accept it. It is rejected (`401`) everywhere else, including as a bearer token.
 - Human JWTs (any role) are rejected (`401`) on `/export/*`. Administrators manage keys; they do not poll with them.
 - Missing, unknown and revoked keys return the same `401 NOT_AUTHENTICATED` with `WWW-Authenticate: ApiKey`.
 - Keys are 256-bit random values, stored only as a SHA-256 digest, shown once at creation. Revocation takes effect on the next request.
@@ -166,3 +166,24 @@ Lets the consumer tell this system which events it has keyed into N Smart; the a
 
 Unknown `event_id`s (including withdrawn events, which were never exposed, and `hn_update` events) are listed under `rejected` and are not an error. Duplicate `event_id`s within one batch: the last one wins.
 - Display: "คีย์ N Smart แล้ว" (+ref) for `keyed`, "รอคีย์" when no report, "ต้องคีย์เอง" / failed with the message, and "ถูกยกเลิก – ตรวจ N Smart" when a keyed event was compensated or withdrawn. No effect on lifecycle, reports or exports.
+
+## `POST /api/v1/export/type-counts` — report N Smart per-type loan counts (D35)
+
+Lets the consumer pass on N Smart's "แสดงรายการข้อมูลเครื่องมือที่เปิดให้ยืม" page (ชนิดเครื่องมือ, รวม, ว่าง, ถูกยืม). The Standby summary uses `lent` as the in-use number for PNEUMATIC PUMP and the single type "ALARMS, OCCUPANCY, BED" (one "Bed Alarms" line), in the LINE text and the Excel. This system still never calls N Smart.
+
+- Auth: same as `keying-status` (`keying_report` scope; `403` without it, `401` if missing/unknown/revoked).
+- Request (at most 100 counts; unknown fields rejected with `422`; integers >= 0):
+
+```json
+{
+  "counts": [
+    {"type": "PNEUMATIC PUMP", "total": 35, "available": 3, "lent": 32}
+  ],
+  "reported_at": "2026-12-02T07:15:00+07:00"
+}
+```
+
+- `reported_at`: ISO-8601 instant of reading the N Smart page (offsets accepted, stored as UTC; naive = UTC).
+- The request **replaces** the stored snapshot. Types match case- and space-insensitively.
+- Response `200`: `{"accepted": <n>}`.
+- A snapshot is used only if it is at most 1 hour old and the cut-off is no more than 12 hours before `reported_at`; otherwise it is not used: the system's own count applies and the page says so. No patient data.

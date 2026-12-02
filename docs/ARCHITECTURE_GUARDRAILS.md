@@ -76,8 +76,9 @@
 - Do not write to, call, or depend on a MEMS (N Smart). External tools may
   consume read-only export APIs; MEMS integration stays outside this system.
   (D34: the external tool may report keying status back through the
-  `keying_report` export-key scope; this system stores and shows it, never
-  calls N Smart.)
+  `keying_report` export-key scope; D35: likewise N Smart's per-type loan
+  counts via `POST /export/type-counts`, used by the Standby summary; this
+  system stores and shows them, never calls N Smart.)
 - Do not include unrelated refactoring in a focused feature, fix, migration, or security PR.
 
 ## Security and privacy
