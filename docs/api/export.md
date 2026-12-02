@@ -186,4 +186,4 @@ Lets the consumer pass on N Smart's "แสดงรายการข้อม�
 - `reported_at`: ISO-8601 instant of reading the N Smart page (offsets accepted, stored as UTC; naive = UTC).
 - The request **replaces** the stored snapshot. Types match case- and space-insensitively.
 - Response `200`: `{"accepted": <n>}`.
-- A snapshot older than 1 hour is not used: the system's own count applies and the page says so. No patient data.
+- A snapshot is used only if it is at most 1 hour old and the cut-off is no more than 12 hours before `reported_at`; otherwise it is not used: the system's own count applies and the page says so. No patient data.

@@ -9857,6 +9857,14 @@ opening-balance transactions are created.
     match case- and space-insensitively. Staff edits still win over it.
   - If there is no snapshot newer than 1 hour, the system's own count is used
     and the page/text say so.
+  - The snapshot is used only if it is at most 1 hour old AND the cut-off is no
+    more than 12 hours before the snapshot time (a past date is never filled
+    from today's counts).
+  - LINE text: a ward with a Stand By count or a stored edit at either cut-off
+    of the date is listed at both cut-offs, with "-" for zero, so Night and Day
+    texts have the same lines. The text gains `Bed Alarms ⏩ : n` and a source
+    line, "ตัวเลขจาก N Smart เวลา HH:MM" or, in the fallback, "ตัวเลขจากระบบเอง
+    (ไม่มีข้อมูล N Smart ที่ใหม่กว่า 1 ชม.)".
 - **Safeguards:** this system never writes to, calls, or depends on N Smart; the
   counts are informational data supplied by the tool. No patient data, no HN.
   No effect on the lifecycle or equipment states.
