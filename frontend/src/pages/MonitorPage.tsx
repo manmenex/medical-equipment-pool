@@ -514,7 +514,7 @@ export function MonitorPage() {
                       }
                       className="flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2 text-left text-sm"
                     >
-                      <span>
+                      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                         <strong>{s.ward}</strong>
                         {" "}
                         ·{" "}
@@ -526,7 +526,7 @@ export function MonitorPage() {
                           </span>
                         )}
                       </span>
-                      <span className="whitespace-nowrap text-xs">
+                      <span className="shrink-0 whitespace-nowrap text-xs">
                         {s.time} · {s.events.filter((e) => !e.voided).length} เครื่อง
                       </span>
                     </button>
@@ -534,7 +534,7 @@ export function MonitorPage() {
                       <button
                         type="button"
                         onClick={() => setJobKey(s.key)}
-                        className="mr-2 min-h-11 whitespace-nowrap rounded-lg border border-[var(--border)] px-3 text-xs font-medium"
+                        className="mr-2 min-h-11 shrink-0 whitespace-nowrap rounded-lg border border-[var(--border)] px-3 text-xs font-medium"
                       >
                         แก้ไขงานนี้
                       </button>
