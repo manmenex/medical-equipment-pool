@@ -334,13 +334,19 @@ describe("StandbySummaryPage", () => {
       expect(await lineBox("W5A")).toBeChecked();
     });
 
-    it("disables the checkboxes and select all / clear for non-admins with a tooltip", async () => {
+    it("enables the checkboxes and select all / clear for pool staff", async () => {
       setup();
-      const box = await lineBox("W5A");
-      expect(box).toBeDisabled();
-      expect(box).toHaveAttribute("title", expect.stringContaining("admin"));
-      expect(screen.getByRole("button", { name: "เลือกทั้งหมด" })).toBeDisabled();
-      expect(screen.getByRole("button", { name: "ล้าง" })).toBeDisabled();
+      expect(await lineBox("W5A")).toBeEnabled();
+      expect(screen.getByRole("button", { name: "เลือกทั้งหมด" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "ล้าง" })).toBeEnabled();
+    });
+
+    it("shows no LINE controls and makes no request for read-only", () => {
+      mockRole = "read_only";
+      setup();
+      expect(screen.queryByRole("checkbox", { name: /ในข้อความ LINE/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: "เลือกทั้งหมด" })).toBeNull();
+      expect(fetchStandbyLineWards).not.toHaveBeenCalled();
       expect(saveStandbyLineWards).not.toHaveBeenCalled();
     });
 

@@ -10,7 +10,7 @@ from app.core.exceptions import InvalidInputError
 from app.db.session import get_db
 from app.models.app_setting import SETTING_CORRECTION_REASONS, SETTING_STANDBY_LINE_EXCLUDED, SETTING_WARD_QUICK_PICKS, AppSetting
 from app.models.master_data import Ward
-from app.models.user import ROLE_ADMINISTRATOR
+from app.models.user import ROLE_ADMINISTRATOR, ROLE_EQUIPMENT_POOL_STAFF
 from app.schemas.app_settings import (
     DEFAULT_CORRECTION_REASONS,
     QuickPresets,
@@ -90,12 +90,13 @@ async def get_standby_line_wards(db: AsyncSession = Depends(get_db), _user=Depen
     return StandbyLineWards(excluded_ward_ids=await load_standby_line_excluded(db))
 
 
+# Per-key allow-list: only this setting is writable by pool staff; all other keys stay admin-only.
 @router.put("/standby-line-wards", response_model=StandbyLineWards)
 async def put_standby_line_wards(
     payload: StandbyLineWardsUpdate,
     request: Request,
     db: AsyncSession = Depends(get_db),
-    actor=Depends(require_roles(ROLE_ADMINISTRATOR)),
+    actor=Depends(require_roles(ROLE_ADMINISTRATOR, ROLE_EQUIPMENT_POOL_STAFF)),
 ):
     before = await load_standby_line_excluded(db)
     now = datetime.now(timezone.utc)
