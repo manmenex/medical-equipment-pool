@@ -114,6 +114,7 @@ export function TransactionCorrectionMenu({ transaction, onCorrected, open, onCl
         <CorrectionDialog
           mode={mode}
           transaction={transaction}
+          onEditInstead={() => setMode("change")}
           onClose={() => {
             setMode(null);
             if (controlled) onClose?.();
@@ -130,17 +131,22 @@ export function TransactionCorrectionMenu({ transaction, onCorrected, open, onCl
   );
 }
 
+export const N_SMART_VOID_WARNING =
+  "รายการนี้อาจถูกคีย์เข้า N Smart ไปแล้ว ถ้ายกเลิก ต้องไปแก้ใน N Smart เองด้วย ถ้าแค่ผิดเครื่องหรือผิด Ward ให้กด แก้ไขแทน";
+
 const TITLES: Record<Mode, string> = { void: "ยกเลิกรายการ", change: "เปลี่ยนเครื่อง", switch: "สลับงาน" };
 const DONE: Record<Mode, string> = { void: "ยกเลิกรายการแล้ว", change: "เปลี่ยนเครื่องแล้ว", switch: "สลับงานแล้ว" };
 
 function CorrectionDialog({
   mode,
   transaction,
+  onEditInstead,
   onClose,
   onDone,
 }: {
   mode: Mode;
   transaction: TransactionOut;
+  onEditInstead: () => void;
   onClose: () => void;
   onDone: (message: string, outcome?: CorrectionOut) => void;
 }) {
@@ -219,6 +225,20 @@ function CorrectionDialog({
         <p className="text-sm text-[var(--text-muted)]">
           {transaction.transaction_no} · {dispatch ? "เบิก" : "รับคืน"}
         </p>
+
+        {mode === "void" && (
+          <div role="note" className="flex flex-col items-start gap-2 rounded-lg border border-status-repair p-3 text-sm">
+            <p>{N_SMART_VOID_WARNING}</p>
+            <button
+              type="button"
+              onClick={onEditInstead}
+              disabled={busy}
+              className="min-h-11 rounded-lg border border-[var(--border)] px-4 font-medium disabled:opacity-60"
+            >
+              แก้ไขแทน
+            </button>
+          </div>
+        )}
 
         {mode === "change" && (
           <div className="flex flex-col gap-2">
