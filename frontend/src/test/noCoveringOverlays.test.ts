@@ -35,4 +35,20 @@ describe("UI rule: no overlay covers a button", () => {
     }
     expect(offenders).toEqual([]);
   });
+
+  it("keeps every modal backdrop above the bottom nav's z-index", () => {
+    const navZ = Number(/bottom-0 z-(\d+)/.exec(readFileSync(join(SRC, "layouts/AppShell.tsx"), "utf8"))?.[1]);
+    expect(navZ).toBeGreaterThan(0); // the nav declares an explicit z-index
+    const offenders: string[] = [];
+    for (const file of files(SRC)) {
+      const rel = relative(SRC, file).replace(/\\/g, "/");
+      readFileSync(file, "utf8").split("\n").forEach((line, i) => {
+        for (const m of line.matchAll(/["'`]([^"'`]*\bfixed inset-0\b[^"'`]*)["'`]/g)) {
+          const z = /\bz-(?:\[(\d+)\]|(\d+))/.exec(m[1]);
+          if (!z || Number(z[1] ?? z[2]) <= navZ) offenders.push(`${rel}:${i + 1}: ${m[1]}`);
+        }
+      });
+    }
+    expect(offenders).toEqual([]);
+  });
 });

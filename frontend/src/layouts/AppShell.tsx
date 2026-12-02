@@ -182,7 +182,7 @@ export function AppShell() {
           </PageTransition>
         </main>
 
-        <nav aria-label="เมนูหลัก" className="surface fixed inset-x-0 bottom-0 flex border-t md:hidden">
+        <nav aria-label="เมนูหลัก" className="surface fixed inset-x-0 bottom-0 z-30 flex border-t pb-[env(safe-area-inset-bottom)] md:hidden">
           {navItems.map((item) => (
             <NavLink
               key={item.to}
