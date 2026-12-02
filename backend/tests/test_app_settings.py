@@ -2,7 +2,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models.audit import AuditLog
-from app.models.user import ROLE_EQUIPMENT_POOL_STAFF
+from app.models.user import ROLE_EQUIPMENT_POOL_STAFF, ROLE_READ_ONLY
 from tests.conftest import auth_headers, create_ward
 
 pytestmark = pytest.mark.asyncio
@@ -79,15 +79,21 @@ async def test_line_wards_defaults_auth_and_roundtrip(client, seeded_users, db_s
     assert (await client.get(LINE_URL)).status_code in (401, 403)
     staff = await auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF)
     assert (await client.get(LINE_URL, headers=staff)).json() == {"excluded_ward_ids": []}
-    assert (await client.put(LINE_URL, headers=staff, json={"excluded_ward_ids": ["ward:W5A"]})).status_code == 403
+    ro = await auth_headers(client, ROLE_READ_ONLY)
+    assert (await client.put(LINE_URL, headers=ro, json={"excluded_ward_ids": ["ward:W5A"]})).status_code == 403
+    # Pool staff may write this key (audited); other settings keys stay admin-only.
+    assert (await client.put(LINE_URL, headers=staff, json={"excluded_ward_ids": ["ward:W5C"]})).status_code == 200
+    assert (await client.put(URL, headers=staff, json={"correction_reasons": ["x"]})).status_code == 403
+    assert len(await _logs(db_session)) == 1
+    await db_session.rollback()
     assert (await client.put(LINE_URL, json={"excluded_ward_ids": []})).status_code in (401, 403)
     admin = await auth_headers(client)
     r = await client.put(LINE_URL, headers=admin, json={"excluded_ward_ids": ["ward:W5A", "ward:W5B"]})
     assert r.status_code == 200, r.text
     assert (await client.get(LINE_URL, headers=staff)).json() == {"excluded_ward_ids": ["ward:W5A", "ward:W5B"]}
     logs = await _logs(db_session)
-    assert len(logs) == 1 and logs[0].action == "update"
-    assert logs[0].after_data == {"standby_line_excluded_ward_ids": ["ward:W5A", "ward:W5B"]}
+    assert len(logs) == 2 and logs[-1].action == "update"
+    assert any(l.after_data == {"standby_line_excluded_ward_ids": ["ward:W5A", "ward:W5B"]} for l in logs)
 
 
 @pytest.mark.parametrize(
