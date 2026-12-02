@@ -672,6 +672,8 @@ async def correct_ward(
         after={"ward_id": str(new_ward_id), "reason": reason},
         request=request,
     )
+    # D33: must stay the last write (takes the export counter lock).
+    await export_service.record_ward_change(db, tx=tx)
     # Atomic: the ward_id UPDATE above and the audit INSERT are both only
     # flushed, not committed, until this single commit -- either both
     # persist or (on any exception before this point) neither does, since
