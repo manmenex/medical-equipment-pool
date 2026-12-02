@@ -239,6 +239,52 @@ async def record_void(db: AsyncSession, *, tx: BorrowTransaction, voided_kind: s
     )
 
 
+async def record_ward_change(db: AsyncSession, *, tx: BorrowTransaction) -> None:
+    """D33: called from the ward-correction service after ``tx.ward_id`` changed,
+    in the caller's transaction, as the LAST write.
+
+    * latest live (non-withdrawn, non-compensated) dispatch event still inside
+      its hold-back window: emit NOTHING (the ward is read at serve time);
+    * already visible: emit ONE compensating correction (same shape as a D28
+      void of a dispatch: correction ``receipt``, ``corrects_event_id`` =
+      original, no HN) and ONE new non-correction ``dispatch`` event carrying
+      the original ``borrowed_at`` as event_time (subject to the normal
+      dispatch hold-back; HN is attached at serve time per D29, as for any
+      dispatch event).
+
+    No live dispatch event (voided transaction, demo/loan, legacy): nothing."""
+    corrected = select(ExportEvent.corrects_event_id).where(ExportEvent.corrects_event_id.is_not(None))
+    original = (
+        await db.execute(
+            select(ExportEvent)
+            .where(
+                ExportEvent.transaction_id == tx.id,
+                ExportEvent.event_type == EVENT_TYPE_DISPATCH,
+                ExportEvent.correction.is_(False),
+                ExportEvent.withdrawn.is_(False),
+                ExportEvent.event_id.not_in(corrected),
+            )
+            .order_by(ExportEvent.seq.desc())
+            .limit(1)
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if original is None:
+        return
+    now = await db_now(db)
+    if not _visible(original, now + VISIBILITY_MARGIN):
+        return
+    await record_event(
+        db,
+        transaction_id=tx.id,
+        event_type=EVENT_TYPE_RECEIPT,
+        event_at=now,
+        correction=True,
+        corrects_event_id=original.event_id,
+    )
+    await record_event(db, transaction_id=tx.id, event_type=EVENT_TYPE_DISPATCH, event_at=tx.borrowed_at)
+
+
 # ---------------------------------------------------------------------------
 # Reading
 # ---------------------------------------------------------------------------
