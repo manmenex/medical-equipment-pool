@@ -207,6 +207,18 @@ class UserUpdate(BaseModel):
     is_active: bool | None = None
     password: str | None = None
 
+    @field_validator("full_name")
+    @classmethod
+    def _validate_full_name(cls, v):
+        # None (explicit null) is rejected by the CRUD layer; a string must be
+        # trimmed, non-blank and at most 100 characters.
+        if v is None:
+            return v
+        v = v.strip()
+        if not 1 <= len(v) <= 100:
+            raise ValueError("full_name must be 1-100 characters and not blank")
+        return v
+
     @field_validator("email", mode="before")
     @classmethod
     def _normalize_email(cls, v):
