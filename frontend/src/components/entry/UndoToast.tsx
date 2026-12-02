@@ -71,7 +71,9 @@ export function UndoToast({ ids, labels, seconds, onClose, onUndone }: Props) {
     if (ok > 0) onUndone?.({ ok, failedIds });
   };
 
-  const box = "surface fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-md flex-col gap-1 rounded-xl border p-3 text-sm shadow-lg";
+  // Inline (in the page flow, below the form), not a fixed overlay: on a phone a
+  // fixed toast covered the confirm button (Owner, 2026-12-02).
+  const box = "surface mt-3 flex w-full flex-col gap-1 rounded-xl border p-3 text-sm";
 
   if (result) {
     return (
