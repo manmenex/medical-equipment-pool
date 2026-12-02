@@ -321,49 +321,7 @@ export function EquipmentDetailPage() {
       <div className="surface rounded-xl border p-4">
         <h2 className="mb-3 text-sm font-medium">ประวัติการเบิก-รับคืน</h2>
 
-        <div className="mb-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <div>
-            <label htmlFor="tx-filter-business-date-from" className="mb-1 block text-xs text-[var(--text-muted)]">
-              วันที่ทำการ ตั้งแต่
-            </label>
-            <input
-              id="tx-filter-business-date-from"
-              type="date"
-              value={draftBusinessDateFrom}
-              onChange={(e) => setDraftBusinessDateFrom(e.target.value)}
-              disabled={draftEvent === ""}
-              className="w-full rounded-lg border border-[var(--border)] bg-transparent px-2 py-1.5 text-sm disabled:opacity-50"
-            />
-          </div>
-          <div>
-            <label htmlFor="tx-filter-business-date-to" className="mb-1 block text-xs text-[var(--text-muted)]">
-              วันที่ทำการ ถึง
-            </label>
-            <input
-              id="tx-filter-business-date-to"
-              type="date"
-              value={draftBusinessDateTo}
-              onChange={(e) => setDraftBusinessDateTo(e.target.value)}
-              disabled={draftEvent === ""}
-              className="w-full rounded-lg border border-[var(--border)] bg-transparent px-2 py-1.5 text-sm disabled:opacity-50"
-            />
-          </div>
-          <div>
-            <label htmlFor="tx-filter-shift" className="mb-1 block text-xs text-[var(--text-muted)]">
-              กะ
-            </label>
-            <select
-              id="tx-filter-shift"
-              value={draftShift}
-              onChange={(e) => setDraftShift(e.target.value as Shift | "")}
-              disabled={draftEvent === ""}
-              className="w-full rounded-lg border border-[var(--border)] bg-transparent px-2 py-1.5 text-sm disabled:opacity-50"
-            >
-              <option value="">ทั้งหมด</option>
-              <option value="day">{SHIFT_LABELS.day}</option>
-              <option value="night">{SHIFT_LABELS.night}</option>
-            </select>
-          </div>
+        <div className="mb-2 grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:grid-cols-4 [&>div]:min-w-0">
           <div>
             <label htmlFor="tx-filter-event" className="mb-1 block text-xs text-[var(--text-muted)]">
               เหตุการณ์
@@ -382,16 +340,58 @@ export function EquipmentDetailPage() {
                   setBusinessDateRangeError(null);
                 }
               }}
-              className="w-full rounded-lg border border-[var(--border)] bg-transparent px-2 py-1.5 text-sm"
+              className="block h-10 w-full min-w-0 rounded-lg border border-[var(--border)] bg-transparent px-2 py-1.5 text-sm"
             >
               <option value="">ทั้งหมด</option>
               <option value="dispatch">{EVENT_BASIS_LABELS.dispatch}</option>
               <option value="receipt">{EVENT_BASIS_LABELS.receipt}</option>
             </select>
           </div>
+          <div>
+            <label htmlFor="tx-filter-business-date-from" className="mb-1 block text-xs text-[var(--text-muted)]">
+              วันที่ทำการ ตั้งแต่
+            </label>
+            <input
+              id="tx-filter-business-date-from"
+              type="date"
+              value={draftBusinessDateFrom}
+              onChange={(e) => setDraftBusinessDateFrom(e.target.value)}
+              disabled={draftEvent === ""}
+              className="block h-10 w-full min-w-0 max-w-full rounded-lg border border-[var(--border)] bg-transparent px-2 py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--border)]/20 disabled:opacity-60"
+            />
+          </div>
+          <div>
+            <label htmlFor="tx-filter-business-date-to" className="mb-1 block text-xs text-[var(--text-muted)]">
+              วันที่ทำการ ถึง
+            </label>
+            <input
+              id="tx-filter-business-date-to"
+              type="date"
+              value={draftBusinessDateTo}
+              onChange={(e) => setDraftBusinessDateTo(e.target.value)}
+              disabled={draftEvent === ""}
+              className="block h-10 w-full min-w-0 max-w-full rounded-lg border border-[var(--border)] bg-transparent px-2 py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--border)]/20 disabled:opacity-60"
+            />
+          </div>
+          <div>
+            <label htmlFor="tx-filter-shift" className="mb-1 block text-xs text-[var(--text-muted)]">
+              กะ
+            </label>
+            <select
+              id="tx-filter-shift"
+              value={draftShift}
+              onChange={(e) => setDraftShift(e.target.value as Shift | "")}
+              disabled={draftEvent === ""}
+              className="block h-10 w-full min-w-0 max-w-full rounded-lg border border-[var(--border)] bg-transparent px-2 py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--border)]/20 disabled:opacity-60"
+            >
+              <option value="">ทั้งหมด</option>
+              <option value="day">{SHIFT_LABELS.day}</option>
+              <option value="night">{SHIFT_LABELS.night}</option>
+            </select>
+          </div>
         </div>
         {draftEvent === "" && (
-          <p className="mb-2 text-xs text-[var(--text-muted)]">เลือก เบิก/รับคืน ก่อนกรองวันที่/กะ</p>
+          <p className="mb-2 text-xs text-[var(--text-muted)]" id="tx-filter-hint">เลือก เบิก/รับคืน ก่อนกรองวันที่/กะ</p>
         )}
         {businessDateRangeError && <p className="mb-2 text-xs text-status-repair">{businessDateRangeError}</p>}
         <div className="mb-3 flex gap-2">
