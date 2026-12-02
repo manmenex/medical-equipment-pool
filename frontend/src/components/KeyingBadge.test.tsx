@@ -14,6 +14,12 @@ describe("KeyingBadge (D34)", () => {
     expect(screen.getByText("คีย์ N Smart แล้ว (RSV-1)")).toBeInTheDocument();
   });
 
+  it("shows the cancelled warning next to a live badge when a superseded event was keyed", () => {
+    render(<KeyingBadge badge={{ status: "pending", superseded_keyed: true }} />);
+    expect(screen.getByText("รอคีย์")).toBeInTheDocument();
+    expect(screen.getByTestId("keying-badge-superseded")).toHaveTextContent("ถูกยกเลิก – ตรวจ N Smart");
+  });
+
   it("pending, failed/manual and cancelled labels", () => {
     render(
       <>

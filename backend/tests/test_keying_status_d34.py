@@ -13,7 +13,7 @@ from tests.conftest import create_ward as _create_ward
 
 pytestmark = pytest.mark.asyncio
 NOW = "2026-12-02T07:15:00Z"
-PENDING = {"status": "pending", "nsmart_ref": None, "message": None, "keyed_at": None}
+PENDING = {"status": "pending", "nsmart_ref": None, "message": None, "keyed_at": None, "superseded_keyed": False}
 
 
 @pytest.fixture
@@ -153,3 +153,37 @@ async def test_cancelled_when_keyed_event_is_compensated(client, ctx, db_session
     assert r.status_code == 200, r.text
     item = (await _lookup(client, ctx, tx["id"]))[tx["id"]]
     assert item["dispatch"]["status"] == "cancelled"
+
+
+async def test_offset_keyed_at_is_stored_as_the_same_utc_instant(client, ctx, db_session):
+    _, kk = await _key(client, ctx["admin"], scope_keying_report=True)
+    tx = await _tx(client, ctx)
+    ev = await _event_ids(db_session, tx["id"])
+    r = await client.post(
+        "/api/v1/export/keying-status",
+        headers=kk,
+        json={"reports": [_rep(ev["dispatch"], keyed_at="2026-12-02T14:15:00+07:00")]},
+    )
+    assert r.status_code == 200, r.text
+    row = (await db_session.execute(select(KeyedStatus))).scalars().one()
+    assert row.keyed_at == datetime(2026, 12, 2, 7, 15, tzinfo=timezone.utc)
+    item = (await _lookup(client, ctx, tx["id"]))[tx["id"]]
+    assert item["dispatch"]["keyed_at"].startswith("2026-12-02T07:15:00")
+
+
+async def test_keyed_event_superseded_by_ward_change_warns_beside_live_badge(client, ctx, db_session):
+    _, kk = await _key(client, ctx["admin"], scope_keying_report=True)
+    ward_b = await _create_ward(client, ctx["admin"], "W-D34B", "Ward D34B")
+    tx = await _tx(client, ctx)
+    ev = await _event_ids(db_session, tx["id"])
+    await client.post("/api/v1/export/keying-status", headers=kk, json={"reports": [_rep(ev["dispatch"])]})
+    await db_session.execute(update(ExportEvent).values(created_at=datetime.now(timezone.utc) - timedelta(hours=1)))
+    await db_session.commit()
+    r = await client.post(
+        f"/api/v1/transactions/{tx['id']}/correct-ward",
+        headers=ctx["admin"],
+        json={"ward_id": ward_b, "reason": "wrong ward"},
+    )
+    assert r.status_code == 200, r.text
+    d = (await _lookup(client, ctx, tx["id"]))[tx["id"]]["dispatch"]
+    assert d["status"] == "pending" and d["superseded_keyed"] is True

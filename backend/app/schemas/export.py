@@ -122,6 +122,8 @@ class KeyingBadge(BaseModel):
     nsmart_ref: str | None = None
     message: str | None = None
     keyed_at: datetime | None = None
+    # A compensated/withdrawn event of this type was keyed: check N Smart.
+    superseded_keyed: bool = False
 
 
 class TransactionKeying(BaseModel):

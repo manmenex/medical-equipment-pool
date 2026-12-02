@@ -7,6 +7,7 @@ export interface KeyingBadgeData {
   nsmart_ref?: string | null;
   message?: string | null;
   keyed_at?: string | null;
+  superseded_keyed?: boolean;
 }
 export interface TransactionKeying {
   dispatch: KeyingBadgeData | null;

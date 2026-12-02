@@ -589,7 +589,7 @@ async def record_keying_reports(db: AsyncSession, key: ExportApiKey, reports) ->
     } if latest else {}
     now = datetime.now(timezone.utc)
     for eid, r in latest.items():
-        keyed_at = r.keyed_at if r.keyed_at.tzinfo else r.keyed_at.replace(tzinfo=timezone.utc)
+        keyed_at = r.keyed_at.astimezone(timezone.utc) if r.keyed_at.tzinfo else r.keyed_at.replace(tzinfo=timezone.utc)
         row = existing.get(eid)
         if row is None:
             db.add(KeyedStatus(event_id=eid, status=r.status, nsmart_ref=r.nsmart_ref, keyed_at=keyed_at,
@@ -634,6 +634,11 @@ async def keying_for_transactions(db: AsyncSession, tx_ids: list[uuid.UUID]) -> 
     for (tx_id, etype), evs in groups.items():
         live = [e for e in evs if not e.withdrawn and e.event_id not in compensated]
         badge = None
+        superseded = any(
+            e.event_id in statuses and statuses[e.event_id].status == "keyed"
+            for e in evs
+            if e.withdrawn or e.event_id in compensated
+        )
         if live:
             e = live[-1]
             k = statuses.get(e.event_id)
@@ -642,6 +647,8 @@ async def keying_for_transactions(db: AsyncSession, tx_ids: list[uuid.UUID]) -> 
                 if k
                 else {"status": "pending"}
             )
+            if superseded:
+                badge["superseded_keyed"] = True
         else:
             keyed = [statuses[e.event_id] for e in evs if e.event_id in statuses and statuses[e.event_id].status == "keyed"]
             if keyed:

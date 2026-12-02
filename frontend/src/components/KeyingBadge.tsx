@@ -43,7 +43,9 @@ export function KeyingBadge({ badge, label }: { badge: KeyingBadgeData | null | 
       text = `ต้องคีย์เอง${badge.message ? `: ${badge.message}` : ""}`;
       tone = "bg-amber-500/15 text-amber-500";
   }
+  const warn = badge.superseded_keyed && badge.status !== "cancelled";
   return (
+    <>
     <span
       data-testid="keying-badge"
       data-status={badge.status}
@@ -52,5 +54,11 @@ export function KeyingBadge({ badge, label }: { badge: KeyingBadgeData | null | 
       {label ? `${label}: ` : ""}
       {text}
     </span>
+    {warn && (
+      <span data-testid="keying-badge-superseded" className="ml-2 inline-block rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-500">
+        {label ? `${label}: ` : ""}ถูกยกเลิก – ตรวจ N Smart
+      </span>
+    )}
+    </>
   );
 }
