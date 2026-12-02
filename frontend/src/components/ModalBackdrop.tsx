@@ -8,18 +8,26 @@ import { createPortal } from "react-dom";
 export const MODAL_PANEL_SCROLL_CLASS =
   "max-h-[calc(100dvh-2rem-env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain outline-none";
 
-/** Locks page scroll while open, scrolls the panel to its top and focuses it (not a control). */
+// Shared across nested modals: first open saves the original overflow, last close restores it.
+let lockCount = 0;
+let savedOverflow = "";
+
+/** Locks page scroll (ref-counted), scrolls the panel to its top, focuses it (not a control) and restores focus on close. */
 export function useModalPanel(panelRef: RefObject<HTMLElement | null>) {
   useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const opener = document.activeElement as HTMLElement | null;
+    if (lockCount++ === 0) {
+      savedOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+    }
     const panel = panelRef.current;
     if (panel) {
       panel.focus({ preventScroll: true });
       panel.scrollTop = 0;
     }
     return () => {
-      document.body.style.overflow = prev;
+      if (--lockCount === 0) document.body.style.overflow = savedOverflow;
+      if (opener && opener !== document.body && opener.isConnected) opener.focus({ preventScroll: true });
     };
   }, [panelRef]);
 }

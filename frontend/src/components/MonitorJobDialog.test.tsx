@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
+import { useRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { ModalBackdrop, useModalPanel } from "@/components/ModalBackdrop";
 import { MonitorJobDialog } from "@/components/MonitorJobDialog";
 import type { MonitorEvent } from "@/services/monitor";
 
@@ -40,5 +42,33 @@ describe("MonitorJobDialog on open", () => {
     expect(backdrop.className).toMatch(/z-\[60\]/);
     unmount();
     expect(document.body.style.overflow).not.toBe("hidden");
+  });
+
+  it("nested modals unmounted together restore the original body overflow and the opener focus", () => {
+    function M() {
+      const r = useRef<HTMLDivElement>(null);
+      useModalPanel(r);
+      return (
+        <ModalBackdrop>
+          <div ref={r} tabIndex={-1} />
+        </ModalBackdrop>
+      );
+    }
+    document.body.style.overflow = "auto";
+    const btn = document.createElement("button");
+    document.body.appendChild(btn);
+    btn.focus();
+    const { unmount } = render(
+      <>
+        <M />
+        <M />
+      </>,
+    );
+    expect(document.body.style.overflow).toBe("hidden");
+    unmount();
+    expect(document.body.style.overflow).toBe("auto");
+    expect(document.activeElement).toBe(btn);
+    btn.remove();
+    document.body.style.overflow = "";
   });
 });
