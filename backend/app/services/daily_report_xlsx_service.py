@@ -40,6 +40,7 @@ SHEET_SUMMARY = "รายงาน"
 SHEET_CATEGORY = "ชนิดเครื่อง"
 SHEET_OPERATOR = "ผู้คีย์"
 SHEET_EVENTS = "รายการ"
+SHEET_LINE = "ข้อความ LINE"
 
 OTHER_LABEL = "อื่น ๆ"
 
@@ -163,9 +164,12 @@ def _role_counts(report: DailyReport, role: str | None) -> dict[str, Counts]:
     return out
 
 
-def _summary_sheet(ws: Worksheet, report: DailyReport, standby: dict[str, int] | None = None) -> None:
+def _summary_sheet(
+    ws: Worksheet, report: DailyReport, standby: dict[str, int] | None = None, system: dict[str, int] | None = None
+) -> None:
     ws.title = SHEET_SUMMARY
     standby = standby or {}
+    system = system if system is not None else standby
     window, night_head, day_head, date_text = _windows(report)
     _title(ws, SUMMARY_TITLE.format(d=date_text, w=window))
     ws.row_dimensions[3].height = 36
@@ -176,6 +180,7 @@ def _summary_sheet(ws: Worksheet, report: DailyReport, standby: dict[str, int] |
     _head(ws, 3, 6, day_head, cols=2)
     _head(ws, 3, 8, "Stand By", rows=2, fill="FFFF00")
     _head(ws, 3, 9, "Total per DAY", cols=2)
+    _head(ws, 3, 11, "ค่าระบบ", rows=2)
     for col, text in zip((4, 5, 6, 7, 9, 10), ("ส่ง", "รับ", "ส่ง", "รับ", "ส่งเครื่อง", "รับคืน")):
         _put(ws, 4, col, text)
 
@@ -199,6 +204,7 @@ def _summary_sheet(ws: Worksheet, report: DailyReport, standby: dict[str, int] |
                 _put(ws, row, 8, standby.get(label) or None, fill="DDD9C4" if grey else "FFFF00")
                 _put(ws, row, 9, _blank0(c.total_dispatch), fill="DDD9C4" if grey else None)
                 _put(ws, row, 10, _blank0(c.total_receipt), fill="DDD9C4" if grey else None)
+                _put(ws, row, 11, system.get(label) or None, fill="DDD9C4" if grey else None)
                 row += 1
             for r in range(group_start, row):
                 _put(ws, r, 2, treatment if r == group_start else None, bold=r == group_start, fill=color if r == group_start else None)
@@ -218,6 +224,8 @@ def _summary_sheet(ws: Worksheet, report: DailyReport, standby: dict[str, int] |
     sum_cell.value = f"=SUM(H{first_data}:H{last_data})"
     _put(ws, row, 9, tot.total_dispatch, bold=True, fill="FFFF00")
     _put(ws, row, 10, tot.total_receipt, bold=True, fill="FFFF00")
+    sys_cell = _put(ws, row, 11, None, bold=True)
+    sys_cell.value = f"=SUM(K{first_data}:K{last_data})"
     row += 3
 
     # --- pool table: every equipment type
@@ -273,7 +281,7 @@ def _summary_sheet(ws: Worksheet, report: DailyReport, standby: dict[str, int] |
     notes = [
         f"ช่วงเปลี่ยนกะ ±{report.grace_minutes} นาที: นับให้กะที่คนนั้นทำเป็นหลัก | {moved}",
         "ตารางแผนกนับเฉพาะ Infusion Pump",
-        "Stand By: ค่าที่ระบบคำนวณ (ตัวเลขที่แก้ในหน้า Standby มีผลกับข้อความ LINE เท่านั้น)",
+        "Stand By: ตัวเลขเดียวกับข้อความ LINE (รวมค่าที่แก้ในหน้า Standby) | ค่าระบบ: ค่าที่ระบบคำนวณก่อนแก้",
     ]
     row += 1  # the Owner's file keeps one spare line above the notes
     for text in notes:
@@ -284,7 +292,7 @@ def _summary_sheet(ws: Worksheet, report: DailyReport, standby: dict[str, int] |
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     ws.page_setup.fitToHeight = 0
     ws.page_setup.fitToWidth = 1
-    _widths(ws, [15, 14, 24, 8, 8, 8, 8, 8, 11, 11])
+    _widths(ws, [15, 14, 24, 8, 8, 8, 8, 8, 11, 11, 10])
     ws["A1"].font = Font(bold=True, size=13)
 
 
@@ -431,18 +439,37 @@ def _events_sheet(ws: Worksheet, report: DailyReport) -> None:
     _widths(ws, [8, 12, 10, 6, 12, 16, 26, 18, 16, 14, 20])
 
 
-def build_daily_workbook_sync(report: DailyReport, standby: dict[str, int] | None = None) -> bytes:
+def _line_sheet(ws: Worksheet, line_text: str) -> None:
+    ws.title = SHEET_LINE
+    for i, line in enumerate(line_text.split("\n"), start=1):
+        _write_cell(ws, row=i, column=1, value=line if line != "" else None)
+    ws.column_dimensions["A"].width = 60
+
+
+def build_daily_workbook_sync(
+    report: DailyReport,
+    standby: dict[str, int] | None = None,
+    system: dict[str, int] | None = None,
+    line_text: str | None = None,
+) -> bytes:
     wb = Workbook()
-    _summary_sheet(wb.active, report, standby)
+    _summary_sheet(wb.active, report, standby, system)
     _category_sheet(wb.create_sheet(), report)
     _operator_sheet(wb.create_sheet(), report)
     _events_sheet(wb.create_sheet(), report)
+    if line_text is not None:
+        _line_sheet(wb.create_sheet(), line_text)
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
 
 
-async def build_daily_workbook_bounded(report: DailyReport, standby: dict[str, int] | None = None) -> bytes:
+async def build_daily_workbook_bounded(
+    report: DailyReport,
+    standby: dict[str, int] | None = None,
+    system: dict[str, int] | None = None,
+    line_text: str | None = None,
+) -> bytes:
     """PR18 admission control: same semaphore, total deadline and
     renderer-lifetime accounting as the PR18E Excel exports."""
-    return await report_xlsx_service.run_bounded(build_daily_workbook_sync, report, standby)
+    return await report_xlsx_service.run_bounded(build_daily_workbook_sync, report, standby, system, line_text)

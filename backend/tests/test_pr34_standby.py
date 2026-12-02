@@ -429,12 +429,13 @@ async def test_ward_rows_follow_report_layout_and_excel_column(client, seeded_us
     # Zero rows still show "-" in the LINE text.
     text = (await _get(client, staff, "day", "/text")).text
     assert "Ward 7 = 3 เครื่อง" in text
-    # D25: the edit is LINE-only; column H of the Excel keeps the system value.
+    # Owner 2026-12-02 (supersedes D25): column H follows the edited value, K keeps the system value.
     r = await client.get("/api/v1/reports/daily-summary.xlsx", headers=staff, params={"date": "2026-07-28"})
     ws = load_workbook(io.BytesIO(r.content))["รายงาน"]
     by_row = {ws.cell(i, 3).value: ws.cell(i, 8).value for i in range(5, 5 + len(layout))}
     assert [ws.cell(5 + i, 3).value for i in range(len(layout))] == [lbl for *_, lbl in layout]
-    assert not by_row["Ward 7"]  # system value is 0 -> blank, not the edited 3
+    assert by_row["Ward 7"] == 3
+    assert ws["K3"].value == "ค่าระบบ"
 
 
 async def test_line_text_lists_layout_label_ward_at_zero_in_admin_order(client, seeded_users, db_session):
@@ -452,37 +453,76 @@ async def test_line_text_lists_layout_label_ward_at_zero_in_admin_order(client, 
 # ------------------------------------------------------------------ Excel
 
 
-async def test_daily_excel_stand_by_column_uses_system_values_not_overrides(client, seeded_users, db_session):
+async def test_daily_excel_stand_by_column_follows_edits_with_system_column_and_line_sheet(
+    client, seeded_users, db_session
+):
     await _scenario(db_session)
     await db_session.commit()
     staff = await _auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF)
 
-    def standby_col(content):
-        ws = load_workbook(io.BytesIO(content))["รายงาน"]
-        assert ws["H3"].value == "Stand By"
-        out = {}
+    def cols(content):
+        wb = load_workbook(io.BytesIO(content))
+        ws = wb["รายงาน"]
+        assert ws["H3"].value == "Stand By" and ws["K3"].value == "ค่าระบบ"
+        eff, sys_ = {}, {}
         for r in range(5, ws.max_row + 1):
             if ws.cell(r, 3).value == "รวม":
                 break
-            out[ws.cell(r, 3).value] = ws.cell(r, 8).value
-        return out
+            eff[ws.cell(r, 3).value] = ws.cell(r, 8).value
+            sys_[ws.cell(r, 3).value] = ws.cell(r, 11).value
+        line = [row[0].value for row in wb["ข้อความ LINE"].iter_rows()]
+        return eff, sys_, line
 
-    r = await client.get("/api/v1/reports/daily-summary.xlsx", headers=staff, params={"date": "2026-07-28"})
-    assert r.status_code == 200, r.text
-    col = standby_col(r.content)
-    assert col["Ward 5"] == 1 and col["W5B"] == 1  # day (20:00) cut-off system values
+    async def xlsx(cutoff=None):
+        params = {"date": "2026-07-28", **({"cutoff": cutoff} if cutoff else {})}
+        r = await client.get("/api/v1/reports/daily-summary.xlsx", headers=staff, params=params)
+        assert r.status_code == 200, r.text
+        return r.content
 
-    # D25: overrides (any cutoff) never reach the Excel; they stay in the LINE text.
+    eff, sys_, line = cols(await xlsx())  # default = day cut-off
+    assert eff["Ward 5"] == 1 and eff["W5B"] == 1 and sys_["Ward 5"] == 1
+
     for cutoff, key, value in (("night", "ward:Ward 5", 9), ("day", "ward:Ward 5", 5), ("day", "ward:W5B", 0)):
         await client.put(
             "/api/v1/standby-summary/overrides",
             headers=staff,
             json={"date": "2026-07-28", "cutoff": cutoff, "field_key": key, "value": value},
         )
-    col = standby_col((await client.get("/api/v1/reports/daily-summary.xlsx", headers=staff, params={"date": "2026-07-28"})).content)
-    assert col["Ward 5"] == 1 and col["W5B"] == 1
+    eff, sys_, line = cols(await xlsx("day"))
+    assert eff["Ward 5"] == 5 and not eff["W5B"]  # edited values
+    assert sys_["Ward 5"] == 1 and sys_["W5B"] == 1  # computed values kept in "ค่าระบบ"
     text = (await _get(client, staff, "day", "/text")).text
-    assert "W5A = 5 เครื่อง" in text
+    assert line == text.split("\n")  # the sheet is exactly the LINE text, one line per row
+    assert "W5A = 5 เครื่อง" in line
+    eff_n, _, line_n = cols(await xlsx("night"))
+    assert eff_n["Ward 5"] == 9
+    assert line_n == (await _get(client, staff, "night", "/text")).text.split("\n")
+
+
+async def test_line_text_skeleton_is_identical_for_night_and_day(client, seeded_users, db_session):
+    """Only values/date may differ between the cut-offs: a ward unmapped by admin that has
+    standby at one cut-off only still has its line (as "-") at the other."""
+    w = await _scenario(db_session)
+    ward7 = Ward(code="W7", name="Ward 7", department_id=(await db_session.get(Ward, w.w5a.id)).department_id)
+    db_session.add(ward7)
+    await db_session.flush()
+    e = await _eq(db_session, w, w.infusion, EquipmentStatus.ISSUED_TO_WARD)
+    await _tx(db_session, w, e, ward7, at(28, 9))  # standby after the night cut-off only
+    await db_session.commit()
+    staff = await _auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF)
+
+    def skeleton(text):
+        out = []
+        for ln in text.split("\n")[1:]:
+            out.append(ln.split("=")[0].split(":")[0].strip() if "=" in ln or ":" in ln else ln)
+        return out
+
+    night = (await _get(client, staff, "night", "/text")).text
+    day = (await _get(client, staff, "day", "/text")).text
+    assert night.split("\n")[0] == day.split("\n")[0] == "Infusion pump standby"
+    assert len(night.split("\n")) == len(day.split("\n"))
+    assert skeleton(night) == skeleton(day)
+    assert "Ward 7 = -" in night and "Ward 7 = 1 เครื่อง" in day
 
 
 # ------------------------------------------------------------------ roles

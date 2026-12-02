@@ -237,7 +237,7 @@ async def test_workbook_sheets_headers_and_counts(client, seeded_users, db_sessi
     assert resp.status_code == 200, resp.text
     assert resp.headers["content-type"].startswith("application/vnd.openxmlformats")
     wb = load_workbook(io.BytesIO(resp.content))
-    assert wb.sheetnames == ["รายงาน", "ชนิดเครื่อง", "ผู้คีย์", "รายการ"]
+    assert wb.sheetnames == ["รายงาน", "ชนิดเครื่อง", "ผู้คีย์", "รายการ", "ข้อความ LINE"]
 
     # Sheet 1 layout (Owner's file): title, 2-row header, merged groups, panes, widths.
     ws = wb["รายงาน"]
@@ -398,7 +398,7 @@ async def test_formula_injection_is_neutralised(client, seeded_users, db_session
     for ws in wb.worksheets:
         for row in ws.iter_rows():
             for cell in row:
-                if isinstance(cell.value, str) and not re.fullmatch(r"=SUM\(H5:H\d+\)", cell.value):  # the one generated formula
+                if isinstance(cell.value, str) and not re.fullmatch(r"=SUM\([HK]5:[HK]\d+\)", cell.value):  # the one generated formula
                     assert not cell.value.startswith(("=", "@", "+")), (ws.title, cell.coordinate, cell.value)
     assert any(c.value == "'@SUM(1)" for row in wb["รายการ"].iter_rows() for c in row)
 

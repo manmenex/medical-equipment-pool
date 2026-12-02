@@ -374,21 +374,33 @@ async def build_summary(db: AsyncSession, summary_date: date, cutoff: str) -> St
     # D18: one row per ward (never merged), grouped/ordered by the Owner's report
     # layout; wards outside the layout are listed only when admin-mapped, on
     # standby, or carrying a stored edit.
-    standby_by_ward: dict[uuid.UUID | None, int] = {}
-    for t in open_txs:
-        if _no_hn_at(t, cutoff_at):
-            key = t.ward_id if t.ward_id in mappings else None
-            standby_by_ward[key] = standby_by_ward.get(key, 0) + 1
-    extra = [daily_report_service.UNSPECIFIED_LABEL] if None in standby_by_ward else []
+    def _standby_counts(txs: list[_Tx], at: datetime) -> dict[uuid.UUID | None, int]:
+        out: dict[uuid.UUID | None, int] = {}
+        for t in txs:
+            if _no_hn_at(t, at):
+                key = t.ward_id if t.ward_id in mappings else None
+                out[key] = out.get(key, 0) + 1
+        return out
+
+    standby_by_ward = _standby_counts(open_txs, cutoff_at)
+    # The LINE skeleton must not depend on the cut-off: a ward with standby (or a
+    # stored edit) at EITHER cut-off of the date has its line at both (zero shows "-").
+    other = "day" if cutoff == "night" else "night"
+    other_at = cutoff_instant(summary_date, other)
+    other_standby = _standby_counts(await _open_at_cutoff(db, {e.id for e in equipment}, other_at), other_at)
+    other_overrides = await _overrides(db, summary_date, other)
+    seen_standby = set(standby_by_ward) | set(other_standby)
+    overrides_any = {**other_overrides, **overrides}
+    extra = [daily_report_service.UNSPECIFIED_LABEL] if None in seen_standby else []
     # Older stored edits are keyed by the per-ward label (admin label / ward name);
     # those wards have rows, so such keys are not ward-less extra rows.
     old_labels = {_n(x) for x in daily_report_service.ward_row_labels(mappings).values()}
     extra += sorted(
         k[len(WARD_KEY_PREFIX):]
-        for k in overrides
+        for k in overrides_any
         if k.startswith(WARD_KEY_PREFIX) and k[len(WARD_KEY_PREFIX):] and _n(k[len(WARD_KEY_PREFIX):]) not in old_labels
     )
-    ward_rows = daily_report_service.build_ward_rows(mappings, {w for w in standby_by_ward if w}, extra)
+    ward_rows = daily_report_service.build_ward_rows(mappings, {w for w in seen_standby if w}, extra)
     wards = []
     for r in ward_rows:
         override = overrides.get(ward_key(r.label))
@@ -397,6 +409,12 @@ async def build_summary(db: AsyncSession, summary_date: date, cutoff: str) -> St
             override = overrides.get(ward_key(r.text_label))
         system = sum(standby_by_ward.get(w, 0) for w in r.ward_ids) if r.ward_ids else (
             standby_by_ward.get(None, 0) if r.label == daily_report_service.UNSPECIFIED_LABEL else 0
+        )
+        other_seen = (
+            bool(r.ward_ids) and any(other_standby.get(w) for w in r.ward_ids)
+        ) or (r.label == daily_report_service.UNSPECIFIED_LABEL and bool(other_standby.get(None))) or (
+            ward_key(r.label) in other_overrides
+            or (len(r.ward_ids) == 1 and bool(r.text_label) and ward_key(r.text_label) in other_overrides)
         )
         wards.append(
             FieldValue(
@@ -409,7 +427,7 @@ async def build_summary(db: AsyncSession, summary_date: date, cutoff: str) -> St
                 # LINE text: every admin-mapped ward (even at zero), plus any with standby or an edit.
                 text_order=r.sort_order,
                 text_label=r.text_label,
-                in_text=(r.ward_id is not None and r.listed) or bool(system) or override is not None,
+                in_text=(r.ward_id is not None and r.listed) or bool(system) or override is not None or other_seen,
             )
         )
 
@@ -482,12 +500,18 @@ async def build_summary(db: AsyncSession, summary_date: date, cutoff: str) -> St
     )
 
 
-async def standby_by_label(db: AsyncSession, report_date: date) -> dict[str, int]:
-    """PR30 Excel "Stand By" column: SYSTEM-computed per-row values of the DAY
-    cut-off (20:00) of the report date. D25: Standby page edits (overrides)
-    affect only the LINE copy text, never the Excel."""
-    summary = await build_summary(db, report_date, "day")
-    return {w.label: w.system_value for w in summary.wards if w.system_value}
+def standby_columns(summary: StandbySummary) -> tuple[dict[str, int], dict[str, int]]:
+    """Excel "Stand By" columns: (effective values incl. staff edits = what the LINE
+    text shows, system-computed values), keyed by row label, zeros omitted."""
+    effective = {w.label: w.effective_value for w in summary.wards if w.effective_value}
+    system = {w.label: w.system_value for w in summary.wards if w.system_value}
+    return effective, system
+
+
+async def standby_by_label(
+    db: AsyncSession, report_date: date, cutoff: str = "day"
+) -> tuple[dict[str, int], dict[str, int]]:
+    return standby_columns(await build_summary(db, report_date, cutoff))
 
 
 # --------------------------------------------------------------------------

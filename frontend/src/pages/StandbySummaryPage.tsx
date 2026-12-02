@@ -290,7 +290,7 @@ export function StandbySummaryPage() {
     setBusy(true);
     setDownloadError(null);
     try {
-      await downloadDailySummary(date, DEFAULT_GRACE_MINUTES);
+      await downloadDailySummary(date, DEFAULT_GRACE_MINUTES, cutoff);
     } catch {
       setDownloadError("ดาวน์โหลดไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
     } finally {
@@ -590,7 +590,7 @@ export function StandbySummaryPage() {
             </span>
           )}
         </div>
-        <p className="mt-2 text-xs">ตัวเลขที่แก้มีผลกับข้อความ LINE เท่านั้น (Excel ใช้ค่าที่ระบบคำนวณ)</p>
+        <p className="mt-2 text-xs">ตัวเลขที่แก้มีผลทั้งข้อความ LINE และ Excel (Excel มีชีต “ข้อความ LINE” และคอลัมน์ “ค่าระบบ” เก็บค่าที่ระบบคำนวณ)</p>
         {downloadError && (
           <p role="alert" className="mt-2 text-xs text-red-600">
             {downloadError}

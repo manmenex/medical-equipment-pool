@@ -18,9 +18,15 @@ function save(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-export async function downloadDailySummary(date: string, graceMinutes: number): Promise<void> {
+// `cutoff` (Standby page only): which Standby summary the Stand By column and the
+// "ข้อความ LINE" sheet follow; omitted = day (20:00).
+export async function downloadDailySummary(
+  date: string,
+  graceMinutes: number,
+  cutoff?: "night" | "day",
+): Promise<void> {
   const resp = await api.get("/reports/daily-summary.xlsx", {
-    params: { date, grace_minutes: graceMinutes },
+    params: { date, grace_minutes: graceMinutes, ...(cutoff ? { cutoff } : {}) },
     responseType: "blob",
   });
   save(resp.data as Blob, `รายงานรับ-ส่งเครื่อง-${date}.xlsx`);
