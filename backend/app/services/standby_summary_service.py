@@ -37,7 +37,7 @@ Reconstruction as of the cut-off (past dates work from stored timestamps):
 """
 import re
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -56,6 +56,7 @@ from app.core.audit import (
 )
 from app.core.exceptions import InvalidInputError, ResourceNotFoundError
 from app.models.equipment import Equipment, EquipmentStatus
+from app.models.export import NsmartTypeCount
 from app.models.master_data import EquipmentCategory
 from app.models.standby_summary import (
     CUTOFFS,
@@ -65,7 +66,7 @@ from app.models.standby_summary import (
     StandbySummaryConfig,
     StandbySummaryOverride,
 )
-from app.services.daily_report_service import category_role
+from app.services.daily_report_service import ROLE_BED, category_role
 from app.models.transaction import BorrowTransaction, TransactionStatus
 from app.schemas.checklist import report_columns
 from app.services import daily_report_service
@@ -81,6 +82,14 @@ KEY_CLAMPS = "clamps"
 KEY_READY = "ready"
 KEY_PNEUMATIC_IN_USE = "pneumatic_in_use"
 KEY_PNEUMATIC_RETURNED = "pneumatic_returned"
+# D35: N Smart's "ถูกยืม" is the in-use number for these types while its snapshot is fresh.
+NSMART_PNEUMATIC_TYPE = "PNEUMATIC PUMP"
+# ONE N Smart type (a single row on its page), shown as "Bed Alarms" (the app's wording).
+NSMART_BED_TYPE = "ALARMS, OCCUPANCY, BED"
+BED_LABEL = "Bed Alarms"
+NSMART_FRESH_FOR = timedelta(hours=1)
+# A snapshot is not applied to a cut-off that ended more than this long before it was read.
+NSMART_CUTOFF_WINDOW = timedelta(hours=12)
 INFUSION_FIXED_KEYS = (KEY_BME_DEVICES, KEY_CHARGERS, KEY_CLAMPS, KEY_READY)
 PNEUMATIC_KEYS = (KEY_PNEUMATIC_IN_USE, KEY_PNEUMATIC_RETURNED)
 WARD_KEY_PREFIX = "ward:"
@@ -164,6 +173,15 @@ class Baseline:
 
 
 @dataclass
+class LoanLine:
+    """D35: one in-use ("ถูกยืม") number for a type outside the infusion block."""
+
+    type: str
+    value: int | None
+    from_nsmart: bool
+
+
+@dataclass
 class StandbySummary:
     summary_date: date
     cutoff: str
@@ -179,6 +197,10 @@ class StandbySummary:
     baseline: Baseline
     pneumatic_in_use: FieldValue
     pneumatic_returned: FieldValue
+    # D35: ALARMS / OCCUPANCY / BED loan lines, and the N Smart snapshot state.
+    loans: list[LoanLine] = field(default_factory=list)
+    nsmart_reported_at: datetime | None = None  # set only when the snapshot is in use
+    nsmart_stale_at: datetime | None = None  # a snapshot exists but is too old / not for this cut-off
 
 
 # --------------------------------------------------------------------------
@@ -232,8 +254,16 @@ class _Tx:
 
 async def _open_at_cutoff(db: AsyncSession, equipment_ids: set[uuid.UUID], cutoff_at: datetime) -> list[_Tx]:
     """Transactions of the given equipment that were open at the cut-off."""
+    return (await _open_at_cutoffs(db, equipment_ids, [cutoff_at]))[cutoff_at]
+
+
+async def _open_at_cutoffs(
+    db: AsyncSession, equipment_ids: set[uuid.UUID], cutoffs: list[datetime]
+) -> dict[datetime, list[_Tx]]:
+    """Open transactions at each of several cut-offs from ONE query (the rows up to
+    the latest cut-off are filtered per cut-off in memory)."""
     if not equipment_ids:
-        return []
+        return {c: [] for c in cutoffs}
     tx = BorrowTransaction
     rows = (
         await db.execute(
@@ -249,29 +279,36 @@ async def _open_at_cutoff(db: AsyncSession, equipment_ids: set[uuid.UUID], cutof
                 tx.hn_added_at,
             )
             .where(
-                tx.equipment_id.in_(equipment_ids), tx.borrowed_at <= cutoff_at, tx.status != TransactionStatus.VOIDED
+                tx.equipment_id.in_(equipment_ids),
+                tx.borrowed_at <= max(cutoffs),
+                tx.status != TransactionStatus.VOIDED,
             )
             .order_by(tx.equipment_id, tx.borrowed_at, tx.id)
         )
     ).all()
-    by_equipment: dict[uuid.UUID, list[_Tx]] = {}
-    for r in rows:
-        by_equipment.setdefault(r.equipment_id, []).append(_Tx(*r))
-    open_txs: list[_Tx] = []
-    for txs in by_equipment.values():
-        for i, t in enumerate(txs):
-            if t.returned_at is not None:
-                is_open = t.returned_at > cutoff_at
-            elif t.status == TransactionStatus.OPEN:
-                is_open = True
-            else:
-                # Closed without a receipt (re-dispatch): ended when the next
-                # dispatch of the same equipment began; if that dispatch is
-                # after the cut-off it was still open at the cut-off.
-                is_open = i == len(txs) - 1 and t.close_reason is not None
-            if is_open:
-                open_txs.append(t)
-    return open_txs
+    all_txs = [_Tx(*r) for r in rows]
+    out: dict[datetime, list[_Tx]] = {}
+    for cutoff_at in cutoffs:
+        by_equipment: dict[uuid.UUID, list[_Tx]] = {}
+        for t in all_txs:
+            if t.borrowed_at <= cutoff_at:
+                by_equipment.setdefault(t.equipment_id, []).append(t)
+        open_txs: list[_Tx] = []
+        for txs in by_equipment.values():
+            for i, t in enumerate(txs):
+                if t.returned_at is not None:
+                    is_open = t.returned_at > cutoff_at
+                elif t.status == TransactionStatus.OPEN:
+                    is_open = True
+                else:
+                    # Closed without a receipt (re-dispatch): ended when the next
+                    # dispatch of the same equipment began; if that dispatch is
+                    # after the cut-off it was still open at the cut-off.
+                    is_open = i == len(txs) - 1 and t.close_reason is not None
+                if is_open:
+                    open_txs.append(t)
+        out[cutoff_at] = open_txs
+    return out
 
 
 def _no_hn_at(t: _Tx, cutoff_at: datetime) -> bool:
@@ -345,29 +382,66 @@ async def _stock_delta(
 # --------------------------------------------------------------------------
 
 
-async def _overrides(db: AsyncSession, summary_date: date, cutoff: str) -> dict[str, int]:
+async def _overrides_both(db: AsyncSession, summary_date: date) -> dict[str, dict[str, int]]:
+    """Stored edits of both cut-offs of the date (one query): {cutoff: {field_key: value}}."""
     rows = (
-        await db.execute(
-            select(StandbySummaryOverride).where(
-                StandbySummaryOverride.summary_date == summary_date, StandbySummaryOverride.cutoff == cutoff
-            )
-        )
+        await db.execute(select(StandbySummaryOverride).where(StandbySummaryOverride.summary_date == summary_date))
     ).scalars().all()
-    return {r.field_key: r.value for r in rows}
+    out: dict[str, dict[str, int]] = {c: {} for c in CUTOFFS}
+    for r in rows:
+        out.setdefault(r.cutoff, {})[r.field_key] = r.value
+    return out
 
 
-async def build_summary(db: AsyncSession, summary_date: date, cutoff: str) -> StandbySummary:
+async def _nsmart_snapshot(
+    db: AsyncSession, cutoff_at: datetime, now: datetime
+) -> tuple[dict[str, int], datetime | None, datetime | None]:
+    """(lent by normalised type, reported_at when usable, reported_at when stale).
+    Usable = reported within the last hour AND the cut-off is not more than
+    12 hours older than the reading (a past date is never overwritten by today's counts)."""
+    rows = (await db.execute(select(NsmartTypeCount))).scalars().all()
+    if not rows:
+        return {}, None, None
+    reported_at = max(r.reported_at for r in rows)
+    if now - reported_at <= NSMART_FRESH_FOR and cutoff_at >= reported_at - NSMART_CUTOFF_WINDOW:
+        return {_n(r.equipment_type): r.lent for r in rows}, reported_at, None
+    return {}, None, reported_at
+
+
+async def _own_in_use_bed(db: AsyncSession, cutoff_at: datetime) -> int | None:
+    """Own in-use count of the categories matching the bed-alarm type (name equals the
+    N Smart type case/space-insensitively, or the usual bed-alarm category names);
+    None when no such category exists."""
+    cats = [
+        c
+        for c in (await db.execute(select(EquipmentCategory))).scalars().all()
+        if _n(c.name) == _n(NSMART_BED_TYPE) or category_role(c.name) == ROLE_BED
+    ]
+    if not cats:
+        return None
+    eq = await _category_equipment(db, cats)
+    return len(await _open_at_cutoff(db, {e.id for e in eq}, cutoff_at))
+
+
+async def build_summary(
+    db: AsyncSession, summary_date: date, cutoff: str, now: datetime | None = None
+) -> StandbySummary:
     validate_cutoff(cutoff)
+    now = now or datetime.now(timezone.utc)
     cutoff_at = cutoff_instant(summary_date, cutoff)
     day_start = business_day_start(summary_date)
-    overrides = await _overrides(db, summary_date, cutoff)
+    both_overrides = await _overrides_both(db, summary_date)
+    overrides = both_overrides.get(cutoff, {})
 
     infusion_cats = await resolve_categories(db, ROLE_INFUSION)
     pneumatic_cats = await resolve_categories(db, ROLE_PNEUMATIC)
 
     # ---- infusion pump
     equipment = await _category_equipment(db, infusion_cats)
-    open_txs = await _open_at_cutoff(db, {e.id for e in equipment}, cutoff_at)
+    other = "day" if cutoff == "night" else "night"
+    other_at = cutoff_instant(summary_date, other)
+    open_by_cutoff = await _open_at_cutoffs(db, {e.id for e in equipment}, [cutoff_at, other_at])
+    open_txs = open_by_cutoff[cutoff_at]
     open_equipment_ids = {t.equipment_id for t in open_txs}
     mappings = await daily_report_service.load_ward_mappings(db)
 
@@ -385,10 +459,8 @@ async def build_summary(db: AsyncSession, summary_date: date, cutoff: str) -> St
     standby_by_ward = _standby_counts(open_txs, cutoff_at)
     # The LINE skeleton must not depend on the cut-off: a ward with standby (or a
     # stored edit) at EITHER cut-off of the date has its line at both (zero shows "-").
-    other = "day" if cutoff == "night" else "night"
-    other_at = cutoff_instant(summary_date, other)
-    other_standby = _standby_counts(await _open_at_cutoff(db, {e.id for e in equipment}, other_at), other_at)
-    other_overrides = await _overrides(db, summary_date, other)
+    other_standby = _standby_counts(open_by_cutoff[other_at], other_at)
+    other_overrides = both_overrides.get(other, {})
     seen_standby = set(standby_by_ward) | set(other_standby)
     overrides_any = {**other_overrides, **overrides}
     extra = [daily_report_service.UNSPECIFIED_LABEL] if None in seen_standby else []
@@ -478,6 +550,16 @@ async def build_summary(db: AsyncSession, summary_date: date, cutoff: str) -> St
             )
         ).scalar_one()
 
+    lent, nsmart_at, stale_at = await _nsmart_snapshot(db, cutoff_at, now)
+    pneu_own = len(p_open)
+    pneu_nsmart = lent.get(_n(NSMART_PNEUMATIC_TYPE))
+    pneu_system = pneu_nsmart if pneu_nsmart is not None else pneu_own
+    bed_nsmart = lent.get(_n(NSMART_BED_TYPE))
+    if bed_nsmart is not None:
+        loans = [LoanLine(BED_LABEL, bed_nsmart, True)]
+    else:
+        loans = [LoanLine(BED_LABEL, await _own_in_use_bed(db, cutoff_at), False)]
+
     return StandbySummary(
         summary_date=summary_date,
         cutoff=cutoff,
@@ -492,11 +574,14 @@ async def build_summary(db: AsyncSession, summary_date: date, cutoff: str) -> St
         ready=ready_f,
         baseline=baseline,
         pneumatic_in_use=FieldValue(
-            KEY_PNEUMATIC_IN_USE, "เครื่องที่ใช้งานอยู่", len(p_open), overrides.get(KEY_PNEUMATIC_IN_USE)
+            KEY_PNEUMATIC_IN_USE, "เครื่องที่ใช้งานอยู่", pneu_system, overrides.get(KEY_PNEUMATIC_IN_USE)
         ),
         pneumatic_returned=FieldValue(
             KEY_PNEUMATIC_RETURNED, "รับคืนเครื่องวันนี้", returned, overrides.get(KEY_PNEUMATIC_RETURNED)
         ),
+        loans=loans,
+        nsmart_reported_at=nsmart_at,
+        nsmart_stale_at=stale_at,
     )
 
 
@@ -544,7 +629,20 @@ def render_text(summary: StandbySummary, excluded_keys: frozenset[str] | set[str
         f"เครื่องที่ใช้งานอยู่ ⏩ : {_num(summary.pneumatic_in_use.effective_value)}",
         f"รับคืนเครื่องวันนี้ ⏩ : {_num(summary.pneumatic_returned.effective_value)}",
     ]
+    # D35: same lines at both cut-offs; the source line says where the in-use numbers came from.
+    lines += [f"{ln.type} ⏩ : {_num(ln.value)}" for ln in summary.loans]
+    lines.append(nsmart_source_text(summary))
     return "\n".join(lines)
+
+
+def nsmart_time_text(at: datetime) -> str:
+    return at.astimezone(_BKK).strftime("%H:%M")
+
+
+def nsmart_source_text(summary: StandbySummary) -> str:
+    if summary.nsmart_reported_at is not None:
+        return f"ตัวเลขจาก N Smart เวลา {nsmart_time_text(summary.nsmart_reported_at)}"
+    return "ตัวเลขจากระบบเอง (ไม่มีข้อมูล N Smart ที่ใหม่กว่า 1 ชม.)"
 
 
 # --------------------------------------------------------------------------

@@ -385,7 +385,9 @@ async def test_copy_text_exact_format_uses_effective_values(client, seeded_users
         "สายชาร์จ = 8  Clamp = 4\n"
         "🟡 Pneumatic PUMP🟡\n"
         "เครื่องที่ใช้งานอยู่ ⏩ : 1\n"
-        "รับคืนเครื่องวันนี้ ⏩ : 1"
+        "รับคืนเครื่องวันนี้ ⏩ : 1\n"
+        "Bed Alarms ⏩ : -\n"
+        "ตัวเลขจากระบบเอง (ไม่มีข้อมูล N Smart ที่ใหม่กว่า 1 ชม.)"
     )
     await client.put(
         "/api/v1/standby-summary/overrides",
@@ -690,7 +692,8 @@ async def test_copy_text_shows_dash_for_every_zero_or_blank(client, seeded_users
     assert text == (
         "Infusion pump standby\n28/07/2026\nW5A = -\nW5B = -\n"
         "BME = เครื่องใหม่ - เครื่อง\n🟢พร้อมใช้งาน - เครื่อง\nสายชาร์จ = -  Clamp = -\n"
-        "🟡 Pneumatic PUMP🟡\nเครื่องที่ใช้งานอยู่ ⏩ : -\nรับคืนเครื่องวันนี้ ⏩ : -"
+        "🟡 Pneumatic PUMP🟡\nเครื่องที่ใช้งานอยู่ ⏩ : -\nรับคืนเครื่องวันนี้ ⏩ : -\n"
+        "Bed Alarms ⏩ : -\nตัวเลขจากระบบเอง (ไม่มีข้อมูล N Smart ที่ใหม่กว่า 1 ชม.)"
     )
 
 

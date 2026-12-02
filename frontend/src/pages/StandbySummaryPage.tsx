@@ -540,6 +540,24 @@ export function StandbySummaryPage() {
                 <EditableNumber field={data.pneumatic.returned} disabled={disabled} onSave={onSave} />
               </label>
             </div>
+            {data.nsmart && (
+              <p className="mt-2 text-xs text-[var(--text-muted)]" data-testid="nsmart-source">
+                {data.nsmart.used && data.nsmart.reported_at
+                  ? `ตัวเลขจาก N Smart เวลา ${new Date(data.nsmart.reported_at).toLocaleTimeString("th-TH", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      hour12: false,
+                      timeZone: "Asia/Bangkok",
+                    })}`
+                  : "ตัวเลขจากระบบเอง (ไม่มีข้อมูล N Smart ที่ใหม่กว่า 1 ชม.)"}
+                {data.loans && data.loans.length > 0 && (
+                  <>
+                    {" · "}
+                    {data.loans.map((l) => `${l.type} ${l.value ?? "-"}`).join(" · ")}
+                  </>
+                )}
+              </p>
+            )}
           </section>
 
           <ul className="list-disc break-words pl-5 text-xs text-[var(--text-muted)]">

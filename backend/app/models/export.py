@@ -114,6 +114,23 @@ class ExportApiKey(UUIDPKMixin, Base):
     )
 
 
+class NsmartTypeCount(Base):
+    """D35: latest per-equipment-type loan counts read by the external tool from N
+    Smart's loan page. One row per type; each report replaces the whole snapshot.
+    Informational only (Standby summary); holds no patient data."""
+
+    __tablename__ = "nsmart_type_counts"
+
+    equipment_type: Mapped[str] = mapped_column(String(100), primary_key=True)
+    total: Mapped[int] = mapped_column(Integer, nullable=False)
+    available: Mapped[int] = mapped_column(Integer, nullable=False)
+    lent: Mapped[int] = mapped_column(Integer, nullable=False)
+    reported_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    reported_by_key_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("export_api_keys.id", ondelete="RESTRICT"), nullable=True
+    )
+
+
 KEYING_STATUSES = ("keyed", "failed", "manual", "skipped")
 
 

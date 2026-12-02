@@ -165,7 +165,12 @@ def _role_counts(report: DailyReport, role: str | None) -> dict[str, Counts]:
 
 
 def _summary_sheet(
-    ws: Worksheet, report: DailyReport, standby: dict[str, int] | None = None, system: dict[str, int] | None = None
+    ws: Worksheet,
+    report: DailyReport,
+    standby: dict[str, int] | None = None,
+    system: dict[str, int] | None = None,
+    loans: list[tuple[str, int | None]] | None = None,
+    loans_source: str = "",
 ) -> None:
     ws.title = SHEET_SUMMARY
     standby = standby or {}
@@ -287,6 +292,16 @@ def _summary_sheet(
     for text in notes:
         _write_cell(ws, row=row, column=1, value=text)
         row += 1
+    if loans:
+        # D35: in-use ("ถูกยืม") numbers as in the LINE message; N Smart's when fresh.
+        row += 1
+        _write_cell(ws, row=row, column=1, value="ถูกยืม (ใช้งานอยู่)", font=Font(bold=True))
+        row += 1
+        for name, value in loans:
+            _put(ws, row, 1, name, align=_LEFT)
+            _put(ws, row, 2, value if value else None)
+            row += 1
+        _write_cell(ws, row=row, column=1, value=loans_source)
     _merge(ws, 1, 1, 1, 10)  # the legacy title spans A1:J1
     ws.freeze_panes = "D5"
     ws.sheet_properties.pageSetUpPr.fitToPage = True
@@ -451,9 +466,11 @@ def build_daily_workbook_sync(
     standby: dict[str, int] | None = None,
     system: dict[str, int] | None = None,
     line_text: str | None = None,
+    loans: list[tuple[str, int | None]] | None = None,
+    loans_source: str = "",
 ) -> bytes:
     wb = Workbook()
-    _summary_sheet(wb.active, report, standby, system)
+    _summary_sheet(wb.active, report, standby, system, loans, loans_source)
     _category_sheet(wb.create_sheet(), report)
     _operator_sheet(wb.create_sheet(), report)
     _events_sheet(wb.create_sheet(), report)
@@ -469,7 +486,11 @@ async def build_daily_workbook_bounded(
     standby: dict[str, int] | None = None,
     system: dict[str, int] | None = None,
     line_text: str | None = None,
+    loans: list[tuple[str, int | None]] | None = None,
+    loans_source: str = "",
 ) -> bytes:
     """PR18 admission control: same semaphore, total deadline and
     renderer-lifetime accounting as the PR18E Excel exports."""
-    return await report_xlsx_service.run_bounded(build_daily_workbook_sync, report, standby, system, line_text)
+    return await report_xlsx_service.run_bounded(
+        build_daily_workbook_sync, report, standby, system, line_text, loans, loans_source
+    )
