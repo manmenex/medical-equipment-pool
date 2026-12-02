@@ -84,6 +84,8 @@ const correctTransactionWard = vi.fn();
 const getTransaction = vi.fn();
 const revealHn = vi.fn();
 
+const getKeyingStatus = vi.fn();
+vi.mock("@/services/keyingStatus", () => ({ getKeyingStatus: (...a: unknown[]) => getKeyingStatus(...a) }));
 vi.mock("@/services/equipment", () => ({
   getEquipment: (...args: unknown[]) => getEquipment(...args),
   getEquipmentHistory: (...args: unknown[]) => getEquipmentHistory(...args),
@@ -122,6 +124,7 @@ beforeEach(() => {
   getEquipmentHistory.mockResolvedValue(emptyHistory);
   listTransactions.mockResolvedValue(page([openTransaction, closedTransaction]));
   listWards.mockResolvedValue(wards);
+  getKeyingStatus.mockResolvedValue({});
 });
 
 afterEach(() => {
@@ -171,6 +174,16 @@ describe("EquipmentDetailPage transaction history (Roadmap PR9B review round 2, 
 
     expect(screen.getByText(/อยู่ระหว่างเบิก/)).toBeInTheDocument();
     expect(screen.getByText(/รับคืนแล้ว/)).toBeInTheDocument();
+  });
+
+  it("D34: shows the keying badge for the dispatch and receipt of a transaction", async () => {
+    getKeyingStatus.mockResolvedValue({
+      "tx-open-1": { dispatch: { status: "keyed", nsmart_ref: "RSV-7" }, receipt: { status: "pending" } },
+    });
+    renderPage();
+    await waitForHistoryLoaded();
+    expect(await screen.findByText("เบิก: คีย์ N Smart แล้ว (RSV-7)")).toBeInTheDocument();
+    expect(screen.getByText("รับคืน: รอคีย์")).toBeInTheDocument();
   });
 
   it("never infers a transaction ID from the equipment ID -- the history query uses equipment_id, corrections use the real transaction id", async () => {

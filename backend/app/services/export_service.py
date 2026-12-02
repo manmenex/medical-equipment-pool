@@ -522,12 +522,14 @@ def hash_key(key: str) -> str:
 
 
 async def create_key(
-    db: AsyncSession, *, name: str, created_by: uuid.UUID, scope_hn: bool = False
+    db: AsyncSession, *, name: str, created_by: uuid.UUID, scope_hn: bool = False,
+    scope_keying_report: bool = False,
 ) -> tuple[ExportApiKey, str]:
     """Returns (row, plaintext key). The plaintext is shown once and never
     stored."""
     key = KEY_PREFIX + secrets.token_urlsafe(32)
-    row = ExportApiKey(name=name, key_hash=hash_key(key), key_prefix=key[:12], created_by_user_id=created_by, scope_hn=scope_hn)
+    row = ExportApiKey(name=name, key_hash=hash_key(key), key_prefix=key[:12], created_by_user_id=created_by, scope_hn=scope_hn,
+                    scope_keying_report=scope_keying_report)
     db.add(row)
     await db.flush()
     return row, key
@@ -551,3 +553,99 @@ async def authenticate_key(db: AsyncSession, presented: str) -> ExportApiKey | N
         row.last_used_at = now
         await db.commit()
     return row
+
+
+# --- D34 keying status report-back -------------------------------------------
+
+
+async def record_keying_reports(db: AsyncSession, key: ExportApiKey, reports) -> tuple[int, list[dict]]:
+    """Upsert the latest keying status per event_id. Unknown ids (never
+    exported, withdrawn, or ``hn_update``) are returned as rejected. Within a
+    batch the last report for an event_id wins. Does not commit."""
+    from app.models.export import KeyedStatus
+
+    ids = {r.event_id for r in reports}
+    known = set(
+        (
+            await db.execute(
+                select(ExportEvent.event_id).where(
+                    ExportEvent.event_id.in_(ids),
+                    ExportEvent.withdrawn.is_(False),
+                    ExportEvent.event_type != EVENT_TYPE_HN_UPDATE,
+                )
+            )
+        ).scalars()
+    )
+    latest = {}
+    rejected: list[dict] = []
+    for r in reports:
+        if r.event_id in known:
+            latest[r.event_id] = r
+        else:
+            rejected.append({"event_id": str(r.event_id), "reason": "unknown_event"})
+    existing = {
+        row.event_id: row
+        for row in (await db.execute(select(KeyedStatus).where(KeyedStatus.event_id.in_(list(latest))))).scalars()
+    } if latest else {}
+    now = datetime.now(timezone.utc)
+    for eid, r in latest.items():
+        keyed_at = r.keyed_at if r.keyed_at.tzinfo else r.keyed_at.replace(tzinfo=timezone.utc)
+        row = existing.get(eid)
+        if row is None:
+            db.add(KeyedStatus(event_id=eid, status=r.status, nsmart_ref=r.nsmart_ref, keyed_at=keyed_at,
+                               message=r.message, reported_by_key_id=key.id, updated_at=now))
+        else:
+            row.status, row.nsmart_ref, row.keyed_at = r.status, r.nsmart_ref, keyed_at
+            row.message, row.reported_by_key_id, row.updated_at = r.message, key.id, now
+    await db.flush()
+    return len(latest), rejected
+
+
+async def keying_for_transactions(db: AsyncSession, tx_ids: list[uuid.UUID]) -> dict[str, dict]:
+    """Per transaction, a badge for the dispatch side and the receipt side.
+
+    Live event = latest non-correction, non-withdrawn event of that type that
+    has not been compensated. No event at all (e.g. demo/loan, legacy) -> no
+    badge. Only compensated/withdrawn events: ``cancelled`` if any of them was
+    keyed, otherwise no badge."""
+    from app.models.export import KeyedStatus
+
+    out: dict[str, dict] = {str(t): {"dispatch": None, "receipt": None} for t in tx_ids}
+    if not tx_ids:
+        return out
+    events = (
+        await db.execute(
+            select(ExportEvent)
+            .where(ExportEvent.transaction_id.in_(tx_ids), ExportEvent.event_type.in_([EVENT_TYPE_DISPATCH, EVENT_TYPE_RECEIPT]))
+            .order_by(ExportEvent.seq)
+        )
+    ).scalars().all()
+    compensated = {e.corrects_event_id for e in events if e.correction and e.corrects_event_id}
+    statuses = {
+        k.event_id: k
+        for k in (
+            await db.execute(select(KeyedStatus).where(KeyedStatus.event_id.in_([e.event_id for e in events])))
+        ).scalars()
+    } if events else {}
+    groups: dict[tuple, list] = {}
+    for e in events:
+        if not e.correction:
+            groups.setdefault((e.transaction_id, e.event_type), []).append(e)
+    for (tx_id, etype), evs in groups.items():
+        live = [e for e in evs if not e.withdrawn and e.event_id not in compensated]
+        badge = None
+        if live:
+            e = live[-1]
+            k = statuses.get(e.event_id)
+            badge = (
+                {"status": k.status, "nsmart_ref": k.nsmart_ref, "message": k.message, "keyed_at": k.keyed_at}
+                if k
+                else {"status": "pending"}
+            )
+        else:
+            keyed = [statuses[e.event_id] for e in evs if e.event_id in statuses and statuses[e.event_id].status == "keyed"]
+            if keyed:
+                k = keyed[-1]
+                badge = {"status": "cancelled", "nsmart_ref": k.nsmart_ref, "keyed_at": k.keyed_at}
+        out[str(tx_id)][etype] = badge
+    return out

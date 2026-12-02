@@ -108,3 +108,33 @@ class ExportApiKey(UUIDPKMixin, Base):
     # D29: only an administrator may create/revoke an hn-scoped key. HN is
     # returned only to such a key AND only on the dedicated HN listener.
     scope_hn: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    # D34: may POST keying status for export events (never reads HN).
+    scope_keying_report: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+
+
+KEYING_STATUSES = ("keyed", "failed", "manual", "skipped")
+
+
+class KeyedStatus(Base):
+    """D34: latest keying status reported by the external keying tool for one
+    export event. Informational only; never read by any lifecycle, report or
+    export path. Holds no HN or patient data."""
+
+    __tablename__ = "keyed_status"
+    __table_args__ = (
+        CheckConstraint("status IN ('keyed', 'failed', 'manual', 'skipped')", name="ck_keyed_status_status"),
+    )
+
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("export_events.event_id", ondelete="RESTRICT"), primary_key=True
+    )
+    status: Mapped[str] = mapped_column(String(10), nullable=False)
+    nsmart_ref: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    keyed_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    message: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    reported_by_key_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("export_api_keys.id", ondelete="RESTRICT"), nullable=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, server_default=func.now(), nullable=False)

@@ -1,6 +1,8 @@
+import uuid
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ExportEquipment(BaseModel):
@@ -59,6 +61,7 @@ class ExportCursorOut(BaseModel):
 class ExportKeyCreate(BaseModel):
     name: str
     scope_hn: bool = False
+    scope_keying_report: bool = False
 
     model_config = ConfigDict(str_strip_whitespace=True, str_min_length=1, str_max_length=100)
 
@@ -68,6 +71,7 @@ class ExportKeyOut(BaseModel):
     name: str
     key_prefix: str
     scope_hn: bool = False
+    scope_keying_report: bool = False
     created_at: datetime
     revoked_at: datetime | None
     last_used_at: datetime | None
@@ -76,3 +80,54 @@ class ExportKeyOut(BaseModel):
 class ExportKeyCreated(ExportKeyOut):
     # Shown exactly once, at creation.
     key: str
+
+
+# --- D34 keying status report-back -------------------------------------------
+
+KeyingStatusValue = Literal["keyed", "failed", "manual", "skipped"]
+
+
+class KeyingReport(BaseModel):
+    """One keying report. ``extra="forbid"``: HN (or any other field) is
+    rejected with 422, never ignored."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    event_id: uuid.UUID
+    status: KeyingStatusValue
+    nsmart_ref: str | None = Field(default=None, max_length=64)
+    keyed_at: datetime
+    message: str | None = Field(default=None, max_length=200)
+
+
+class KeyingStatusBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reports: list[KeyingReport] = Field(min_length=1, max_length=500)
+
+
+class KeyingRejected(BaseModel):
+    event_id: str
+    reason: str
+
+
+class KeyingStatusResult(BaseModel):
+    accepted: int
+    rejected: list[KeyingRejected]
+
+
+class KeyingBadge(BaseModel):
+    # pending | keyed | failed | manual | skipped | cancelled
+    status: str
+    nsmart_ref: str | None = None
+    message: str | None = None
+    keyed_at: datetime | None = None
+
+
+class TransactionKeying(BaseModel):
+    dispatch: KeyingBadge | None = None
+    receipt: KeyingBadge | None = None
+
+
+class KeyingLookup(BaseModel):
+    items: dict[str, TransactionKeying]

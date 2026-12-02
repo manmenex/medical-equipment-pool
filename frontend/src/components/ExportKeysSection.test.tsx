@@ -75,11 +75,21 @@ describe("ExportKeysSection", () => {
     await user.type(screen.getByLabelText("ชื่อคีย์"), "new-tool");
     await user.click(screen.getByRole("button", { name: "สร้างคีย์" }));
     expect(await screen.findByTestId("new-export-key")).toHaveTextContent(FAKE_KEY);
-    expect(createExportKey).toHaveBeenCalledWith("new-tool", false);
+    expect(createExportKey).toHaveBeenCalledWith("new-tool", false, false);
     expect(Object.keys(window.localStorage)).toEqual(["settings.openSections"]); // only the UI open-state, never the key
     await user.click(screen.getByRole("button", { name: "ปิด" }));
     expect(screen.queryByText(FAKE_KEY)).not.toBeInTheDocument();
     expect(document.body.textContent).not.toContain(FAKE_KEY);
+  });
+
+  it("creates a key with the keying_report scope", async () => {
+    mockUser = makeUser("administrator");
+    const user = userEvent.setup();
+    renderIt();
+    await user.type(screen.getByLabelText("ชื่อคีย์"), "keyer");
+    await user.click(screen.getByLabelText(/keying_report/));
+    await user.click(screen.getByRole("button", { name: "สร้างคีย์" }));
+    await waitFor(() => expect(createExportKey).toHaveBeenCalledWith("keyer", false, true));
   });
 
   it("revokes after confirm", async () => {
