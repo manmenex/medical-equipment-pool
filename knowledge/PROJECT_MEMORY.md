@@ -12,7 +12,7 @@ The consolidated, current rule list is the "Current rules at a glance (as of
 identifiers (D14/D27), HN (D1/D15/D29), dispatch/receipt (D8, D28 corrections
 and the `voided` transaction status), Standby (D16/D25), daily reports and
 forms, legacy sheet sync (D19-D22) and the export API. Per-decision history is
-`docs/DECISION_LOG.md` (D1-D34 merged; D34 the external keying tool may report keying status back (export-key scope `keying_report`, `POST /export/keying-status`), shown read-only per dispatch/receipt in Monitor and history, this system never calls N Smart; D30 long-outstanding read-only report,
+`docs/DECISION_LOG.md` (D1-D35 merged; D35 the same tool may report N Smart per-type loan counts (`POST /export/type-counts`, `keying_report` scope; latest snapshot kept; Standby uses N Smart "ถูกยืม" for PNEUMATIC PUMP and the single type "ALARMS, OCCUPANCY, BED" ("Bed Alarms") in LINE + Excel, falls back to own count when older than 1 h) and amends D25 (Excel Stand By follows edits, system values in "ค่าระบบ", LINE text in sheet "ข้อความ LINE"); D34 the external keying tool may report keying status back (export-key scope `keying_report`, `POST /export/keying-status`), shown read-only per dispatch/receipt in Monitor and history, this system never calls N Smart; D30 long-outstanding read-only report,
 D31 HN retention and monthly backups; D33 ward correction emits export events (compensating correction + new dispatch) once the dispatch is visible; D32 Item No QR also accepts the one hospital N Smart asset-page URL form, strict parse, URL never stored/logged/fetched). The sections below that predate
 those decisions are history; where they conflict, the summary controls.
 

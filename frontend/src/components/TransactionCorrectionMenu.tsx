@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
+import { ModalBackdrop, MODAL_PANEL_SCROLL_CLASS, useModalPanel } from "@/components/ModalBackdrop";
 import { resolveBcmText } from "@/components/entry/lookup";
 import { ScanBar } from "@/components/entry/ScanBar";
 import { CorrectionReasonsEditor, PlusEditorButton } from "@/components/QuickPresetEditors";
@@ -77,9 +79,9 @@ export function TransactionCorrectionMenu({ transaction, onCorrected, open, onCl
           แก้ไขรายการ
         </button>
       )}
-      {showMenu && (
+      {showMenu && ((node) => (controlled ? createPortal(node, document.body) : node))(
         <div
-          className={controlled ? "fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center" : undefined}
+          className={controlled ? `fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:items-center` : undefined}
           onClick={controlled ? () => onClose?.() : undefined}
         >
         <ul
@@ -150,6 +152,8 @@ function CorrectionDialog({
   onClose: () => void;
   onDone: (message: string, outcome?: CorrectionOut) => void;
 }) {
+  const panelRef = useRef<HTMLFormElement>(null);
+  useModalPanel(panelRef);
   const dispatch = isDispatchEvent(transaction);
   const { reasons } = useQuickPresets();
   const [preset, setPreset] = useState<string | null>(null);
@@ -212,14 +216,16 @@ function CorrectionDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center" onClick={() => !busy && onClose()}>
+    <ModalBackdrop onClick={() => !busy && onClose()}>
       <form
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={TITLES[mode]}
         onClick={(e) => e.stopPropagation()}
         onSubmit={submit}
-        className="surface flex w-full max-w-sm flex-col gap-3 rounded-xl border p-4"
+        className={`surface flex w-full max-w-sm flex-col gap-3 rounded-xl border p-4 ${MODAL_PANEL_SCROLL_CLASS}`}
       >
         <h2 className="text-base font-semibold">{TITLES[mode]}</h2>
         <p className="text-sm text-[var(--text-muted)]">
@@ -339,6 +345,6 @@ function CorrectionDialog({
           </button>
         </div>
       </form>
-    </div>
+    </ModalBackdrop>
   );
 }

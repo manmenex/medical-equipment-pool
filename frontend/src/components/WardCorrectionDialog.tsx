@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
+import { ModalBackdrop, MODAL_PANEL_SCROLL_CLASS, useModalPanel } from "@/components/ModalBackdrop";
+
 import { apiErrorCode, apiErrorMessage } from "@/services/api";
 import { WARD_CORRECTION_REASON_MAX_LENGTH, correctTransactionWard, getTransaction } from "@/services/borrow";
 import type { TransactionOut, Ward, WardCorrectionErrorCode } from "@/types";
@@ -44,6 +46,7 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
 
 export function WardCorrectionDialog({ transaction, wards, onClose, onUpdated, triggerRef }: WardCorrectionDialogProps) {
   const panelRef = useRef<HTMLDivElement>(null);
+  useModalPanel(panelRef); // scroll lock + top; the focus effect below then picks the first control
   const [wardId, setWardId] = useState("");
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -164,10 +167,7 @@ export function WardCorrectionDialog({ transaction, wards, onClose, onUpdated, t
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
-      onClick={() => !submitting && onClose()}
-    >
+    <ModalBackdrop onClick={() => !submitting && onClose()}>
       <div
         ref={panelRef}
         role="dialog"
@@ -176,7 +176,7 @@ export function WardCorrectionDialog({ transaction, wards, onClose, onUpdated, t
         aria-describedby="ward-correction-warning"
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="surface flex w-full max-w-sm flex-col gap-3 rounded-xl border p-4 outline-none"
+        className={`surface flex w-full max-w-sm flex-col gap-3 rounded-xl border p-4 ${MODAL_PANEL_SCROLL_CLASS}`}
       >
         <h2 id="ward-correction-title" className="text-base font-semibold">
           ยืนยันการแก้ไขแผนกรับเครื่อง
@@ -275,6 +275,6 @@ export function WardCorrectionDialog({ transaction, wards, onClose, onUpdated, t
           </div>
         </form>
       </div>
-    </div>
+    </ModalBackdrop>
   );
 }

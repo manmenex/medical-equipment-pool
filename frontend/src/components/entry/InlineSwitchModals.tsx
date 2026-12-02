@@ -1,16 +1,14 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 import { ChecksEditor } from "@/components/entry/ChecksEditor";
-import { WardSection } from "@/components/entry/WardSection";
 import { apiErrorMessage } from "@/services/api";
-import { dispatchBatch, listActiveBorrows, receiptBatch } from "@/services/borrow";
+import { listActiveBorrows, receiptBatch } from "@/services/borrow";
 import { batchErrorText, defaultChecks } from "@/services/checks";
-import { getDispatchCheck } from "@/services/equipment";
-import type { Checks, ChecklistKind, Cuffs, Department, ReceiptOutcome, Ward } from "@/types";
+import type { Checks, ChecklistKind, Cuffs, ReceiptOutcome } from "@/types";
 
-// Owner feedback: the "รับคืนแทน" / "จ่ายแทน" switch opens a small modal on the
+// Owner feedback: the "รับคืนแทน" switch opens a small modal on the
 // SAME page and records the single device through the existing batch services
-// (receipt-batch / dispatch-batch), so the host page keeps all its state.
+// (receipt-batch), so the host page keeps all its state.
 // Nothing here bypasses the dispatch/receipt services.
 
 function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
@@ -159,112 +157,6 @@ export function QuickReceiptModal({
         </button>
         <button type="button" disabled={busy || !cuffsReady} onClick={() => void submit()} className="min-h-11 rounded-lg bg-status-available px-3 text-sm font-semibold text-white disabled:opacity-50">
           {busy ? "กำลังบันทึก..." : "ยืนยันการรับคืน"}
-        </button>
-      </div>
-    </Modal>
-  );
-}
-
-export function QuickDispatchModal({
-  equipmentId,
-  bcm,
-  name,
-  wards,
-  departments,
-  onClose,
-  onDone,
-}: {
-  equipmentId: string;
-  bcm: string;
-  name: string;
-  wards: Ward[];
-  departments: Department[];
-  onClose: () => void;
-  onDone: (wardName: string) => void;
-}) {
-  const [wardId, setWardId] = useState("");
-  const [contact, setContact] = useState("");
-  const [phone, setPhone] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [checks, setChecks] = useState<Checks | null>(null);
-
-  // Know the checklist kind up front so a Cryo-Cuff can have its cuffs entered before dispatch.
-  useEffect(() => {
-    let live = true;
-    void getDispatchCheck(equipmentId)
-      .then((c) => live && setChecks(defaultChecks(c.checklist_kind)))
-      .catch((err) => live && setError(apiErrorMessage(err, "โหลดรายการตรวจของเครื่องไม่สำเร็จ")));
-    return () => {
-      live = false;
-    };
-  }, [equipmentId]);
-
-  const submit = async () => {
-    if (busy || !wardId || !checks) return;
-    setBusy(true);
-    setError(null);
-    try {
-      // Fresh check: the kind of accessory checklist, and a guard that it is still at the pool.
-      const check = await getDispatchCheck(equipmentId);
-      if (check.warning || !check.dispatchable) {
-        setError("เครื่องนี้ไม่พร้อมจ่าย สถานะเปลี่ยนไป กรุณาตรวจสอบอีกครั้ง");
-        return;
-      }
-      if (checks.kind !== check.checklist_kind) {
-        // Never fall back to default checks: reload so the operator re-enters the right form.
-        setChecks(defaultChecks(check.checklist_kind));
-        setError("ชนิดรายการตรวจของเครื่องเปลี่ยนไป กรุณาตรวจสอบรายการแล้วยืนยันอีกครั้ง");
-        return;
-      }
-      const resp = await dispatchBatch({
-        ward_id: wardId,
-        ward_contact_name: contact.trim() || null,
-        phone: phone.trim() || null,
-        items: [{ equipment_id: equipmentId, checks }],
-      });
-      const r = resp.results.find((x) => x.index === 0);
-      if (!r?.ok) {
-        setError(batchErrorText(r?.error?.code, r?.error?.message));
-        return;
-      }
-      onDone(wards.find((w) => w.id === wardId)?.name ?? "");
-    } catch (err) {
-      setError(apiErrorMessage(err, "จ่ายเครื่องมือไม่สำเร็จ"));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Modal title="จ่ายเครื่อง" onClose={onClose}>
-      <p className="text-sm">
-        <strong>{bcm}</strong> <span className="text-[var(--text-muted)]">{name}</span>
-      </p>
-      <WardSection
-        title="หอผู้ป่วยที่รับ"
-        contactLabel="ชื่อผู้รับ"
-        wards={wards}
-        departments={departments}
-        wardId={wardId}
-        onWardChange={setWardId}
-        contact={contact}
-        onContact={setContact}
-        phone={phone}
-        onPhone={setPhone}
-      />
-      {checks?.kind === "cryo_cuff" && <ChecksEditor checks={checks} onChange={setChecks} />}
-      {error && (
-        <p role="alert" className="text-sm text-status-repair">
-          {error}
-        </p>
-      )}
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={onClose} className="min-h-11 rounded-lg border border-[var(--border)] px-3 text-sm">
-          ยกเลิก
-        </button>
-        <button type="button" disabled={busy || !wardId || !checks} onClick={() => void submit()} className="min-h-11 rounded-lg bg-status-borrowed px-3 text-sm font-semibold text-white disabled:opacity-50">
-          {busy ? "กำลังบันทึก..." : "ยืนยันการจ่าย"}
         </button>
       </div>
     </Modal>

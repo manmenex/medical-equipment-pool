@@ -321,7 +321,7 @@ describe("review fixes", () => {
 });
 
 describe("D28 prevention and undo (receipt)", () => {
-  it("offers a one-tap switch to dispatch when the device is at the pool", async () => {
+  it("flags an at-pool device with a warning and no switch-to-dispatch suggestion", async () => {
     getEquipment.mockImplementation(async (id: string) => {
       const e = Object.values(EQ).find((x) => x.id === id)!;
       return id === "f1" ? { ...e, status: "available_at_pool" } : e;
@@ -329,7 +329,9 @@ describe("D28 prevention and undo (receipt)", () => {
     const user = userEvent.setup();
     renderPage();
     await addBcm(user, "FREE1");
-    expect(await screen.findByText("เครื่องนี้อยู่ในคลัง — จ่ายแทน?")).toBeInTheDocument();
+    expect(await screen.findByText("⚠ อยู่ในคลัง")).toBeInTheDocument();
+    expect(screen.queryByText(/จ่ายแทน/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "จ่ายแทน" })).not.toBeInTheDocument();
     // Shown as a warning row (BCM + name) with a cancel, not as a receipt row.
     expect(screen.getByText("FREE1")).toBeInTheDocument();
     expect(screen.getByText("Free Pump")).toBeInTheDocument();
@@ -341,41 +343,8 @@ describe("D28 prevention and undo (receipt)", () => {
     expect(within(row).getByRole("button", { name: "ยกเลิก FREE1" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "สแกนเครื่อง (0 เครื่อง)" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "แก้ไข FREE1" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "จ่ายแทน" }));
     expect(screen.getByTestId("loc")).toHaveTextContent("/return");
-    expect(screen.getByRole("dialog", { name: "จ่ายเครื่อง" })).toBeInTheDocument();
-  });
-
-  it("dispatches inline via dispatch-batch without losing the page state", async () => {
-    getEquipment.mockImplementation(async (id: string) => {
-      const e = Object.values(EQ).find((x) => x.id === id)!;
-      return id === "f1" ? { ...e, status: "available_at_pool" } : e;
-    });
-    getDispatchCheck.mockResolvedValue({ checklist_kind: "standard", warning: null, dispatchable: true });
-    dispatchBatch.mockResolvedValue({ total: 1, succeeded: 1, failed: 0, results: [{ index: 0, ok: true, equipment_id: "f1", transaction_id: "d1", transaction_no: "TX-D1", cuffs_outstanding: null, error: null }] });
-    const user = userEvent.setup();
-    renderPage();
-    await pickWard(user, "Ward A");
-    await addBcm(user, "BCM001");
-    await screen.findByRole("button", { name: "แก้ไข BCM001" });
-    await addBcm(user, "FREE1");
-    await user.click(await screen.findByRole("button", { name: "จ่ายแทน" }));
-    const dlg = screen.getByRole("dialog", { name: "จ่ายเครื่อง" });
-    expect(within(dlg).getByRole("button", { name: "ยืนยันการจ่าย" })).toBeDisabled();
-    await user.type(within(dlg).getByLabelText("ค้นหาหอผู้ป่วย"), "Ward B");
-    await user.click(within(within(dlg).getByRole("listbox")).getByRole("button"));
-    await user.type(within(dlg).getByLabelText("ชื่อผู้รับ"), "Rec R");
-    await user.click(within(dlg).getByRole("button", { name: "ยืนยันการจ่าย" }));
-    await waitFor(() => expect(dispatchBatch).toHaveBeenCalledTimes(1));
-    expect(dispatchBatch.mock.calls[0][0]).toMatchObject({ ward_id: "ward-2", ward_contact_name: "Rec R" });
-    expect(dispatchBatch.mock.calls[0][0].items).toHaveLength(1);
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(screen.getByRole("status")).toHaveTextContent("จ่าย FREE1 ไป Ward B แล้ว");
-    // Return page state untouched.
-    expect(screen.getByRole("heading", { name: "สแกนเครื่อง (1 เครื่อง)" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "แก้ไข BCM001" })).toBeInTheDocument();
-    expect(screen.getByLabelText("ค้นหาหอผู้ป่วย")).toHaveValue("Ward A");
-    expect(screen.queryByText("⚠ อยู่ในคลัง")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("cancels a pool row and never submits it as a receipt", async () => {
@@ -452,73 +421,5 @@ describe("D28 partial undo (receipt)", () => {
     await addBcm(user, "FREE1"); // fixture status issued_to_ward, no open tx
     expect(await screen.findByRole("alert")).toHaveTextContent("⛔ FREE1 ไม่ได้ถูกจ่ายออกไป ไม่ถูกเพิ่ม");
     expect(screen.queryByRole("button", { name: "จ่ายแทน" })).not.toBeInTheDocument();
-  });
-});
-
-describe("inline dispatch of a Cryo-Cuff", () => {
-  it("sends the cuffs entered in the modal, not zero", async () => {
-    getEquipment.mockImplementation(async (id: string) => {
-      const e = Object.values(EQ).find((x) => x.id === id)!;
-      return id === "f1" ? { ...e, status: "available_at_pool" } : e;
-    });
-    getDispatchCheck.mockResolvedValue({ checklist_kind: "cryo_cuff", warning: null, dispatchable: true });
-    dispatchBatch.mockResolvedValue({ total: 1, succeeded: 1, failed: 0, results: [{ index: 0, ok: true, equipment_id: "f1", transaction_id: "d1", transaction_no: "TX-D1", cuffs_outstanding: null, error: null }] });
-    const user = userEvent.setup();
-    renderPage();
-    await addBcm(user, "FREE1");
-    await user.click(await screen.findByRole("button", { name: "จ่ายแทน" }));
-    const dlg = screen.getByRole("dialog", { name: "จ่ายเครื่อง" });
-    const knee = await within(dlg).findByLabelText("จำนวน Knee");
-    await user.clear(knee);
-    await user.type(knee, "2");
-    await user.type(within(dlg).getByLabelText("ค้นหาหอผู้ป่วย"), "Ward B");
-    await user.click(within(within(dlg).getByRole("listbox")).getByRole("button"));
-    await user.click(within(dlg).getByRole("button", { name: "ยืนยันการจ่าย" }));
-    await waitFor(() => expect(dispatchBatch).toHaveBeenCalledTimes(1));
-    const checks = dispatchBatch.mock.calls[0][0].items[0].checks;
-    expect(checks.kind).toBe("cryo_cuff");
-    expect(checks.cuffs).toEqual({ back_hip_rib: 0, knee: 2, shoulder: 0, ankle: 0 });
-  });
-});
-
-describe("inline dispatch checks loading", () => {
-  const poolStatus = async (id: string) => {
-    const e = Object.values(EQ).find((x) => x.id === id)!;
-    return id === "f1" ? { ...e, status: "available_at_pool" } : e;
-  };
-  async function openModal(user: ReturnType<typeof userEvent.setup>) {
-    await addBcm(user, "FREE1");
-    await user.click(await screen.findByRole("button", { name: "จ่ายแทน" }));
-    const dlg = screen.getByRole("dialog", { name: "จ่ายเครื่อง" });
-    await user.type(within(dlg).getByLabelText("ค้นหาหอผู้ป่วย"), "Ward B");
-    await user.click(within(within(dlg).getByRole("listbox")).getByRole("button"));
-    return dlg;
-  }
-
-  it("keeps confirm disabled and shows an error when the initial check fails", async () => {
-    getEquipment.mockImplementation(poolStatus);
-    getDispatchCheck.mockRejectedValue(new Error("boom"));
-    const user = userEvent.setup();
-    renderPage();
-    const dlg = await openModal(user);
-    expect(await within(dlg).findByRole("alert")).toBeInTheDocument();
-    expect(within(dlg).getByRole("button", { name: "ยืนยันการจ่าย" })).toBeDisabled();
-    expect(dispatchBatch).not.toHaveBeenCalled();
-  });
-
-  it("refuses to dispatch when the fresh kind differs from the loaded checks", async () => {
-    getEquipment.mockImplementation(poolStatus);
-    getDispatchCheck
-      .mockResolvedValueOnce({ checklist_kind: "standard", warning: null, dispatchable: true })
-      .mockResolvedValue({ checklist_kind: "cryo_cuff", warning: null, dispatchable: true });
-    const user = userEvent.setup();
-    renderPage();
-    const dlg = await openModal(user);
-    const btn = within(dlg).getByRole("button", { name: "ยืนยันการจ่าย" });
-    await waitFor(() => expect(btn).toBeEnabled());
-    await user.click(btn);
-    expect(await within(dlg).findByRole("alert")).toHaveTextContent("ชนิดรายการตรวจ");
-    expect(dispatchBatch).not.toHaveBeenCalled();
-    expect(await within(dlg).findByLabelText("จำนวน Knee")).toBeInTheDocument();
   });
 });
