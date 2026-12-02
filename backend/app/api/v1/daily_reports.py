@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import Response
 
 from app.api.v1.deps import ADMINISTRATOR_ONLY_ROLES, EQUIPMENT_POOL_OPERATION_ROLES, require_roles
+from app.api.v1.app_settings import load_standby_line_excluded
 from app.core.audit import AUDIT_ACTION_CREATE, AUDIT_ACTION_DELETE, AUDIT_ACTION_UPDATE, AUDIT_ENTITY_REPORT_WARD_ROW, record_audit_event
 from app.core.exceptions import ExportTooLargeError, PdfRenderTimeoutError, ResourceNotFoundError, XlsxRenderTimeoutError
 from app.core.reporting_time import business_date_and_shift
@@ -54,6 +55,7 @@ async def _build(db: AsyncSession, report_date: date | None, grace_minutes: int)
 async def get_daily_summary_xlsx(
     report_date: date | None = Query(default=None, alias="date"),
     grace_minutes: int = Query(default=daily_report_service.DEFAULT_GRACE_MINUTES),
+    cutoff: Literal["night", "day"] = "day",
     db: AsyncSession = Depends(get_db),
     actor=Depends(require_roles(*EQUIPMENT_POOL_OPERATION_ROLES)),
 ):
@@ -62,8 +64,13 @@ async def get_daily_summary_xlsx(
     outcome = "error"
     try:
         report = await _build(db, report_date, grace_minutes)
-        standby = await standby_summary_service.standby_by_label(db, report.report_date)
-        content = await daily_report_xlsx_service.build_daily_workbook_bounded(report, standby)
+        # Stand By column + "ข้อความ LINE" sheet = what the Standby page shows for this cut-off
+        # (edited values, admin-excluded wards left out of the text only).
+        summary = await standby_summary_service.build_summary(db, report.report_date, cutoff)
+        standby, system = standby_summary_service.standby_columns(summary)
+        excluded = set(await load_standby_line_excluded(db))
+        line_text = standby_summary_service.render_text(summary, excluded)
+        content = await daily_report_xlsx_service.build_daily_workbook_bounded(report, standby, system, line_text)
     except ExportTooLargeError:
         outcome = "row_limit_exceeded"
         raise

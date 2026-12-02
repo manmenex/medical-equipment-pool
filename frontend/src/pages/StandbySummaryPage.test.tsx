@@ -217,7 +217,17 @@ describe("StandbySummaryPage", () => {
     setup();
     await findTableInput("Stand By W5A");
     await user.click(screen.getByRole("button", { name: "ดาวน์โหลด Excel" }));
-    expect(downloadDailySummary).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), 60);
+    expect(downloadDailySummary).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), 60, "night");
+    await user.click(screen.getByRole("button", { name: "สรุปกะ Day (20:00)" }));
+    await user.click(screen.getByRole("button", { name: "ดาวน์โหลด Excel" }));
+    expect(downloadDailySummary).toHaveBeenLastCalledWith(expect.any(String), 60, "day");
+  });
+
+  it("hint says edits reach both the LINE text and the Excel", async () => {
+    setup();
+    await findTableInput("Stand By W5A");
+    expect(screen.getByText(/มีผลทั้งข้อความ LINE และ Excel/)).toBeInTheDocument();
+    expect(screen.getByText(/ค่าระบบ/, { selector: "p" })).toBeInTheDocument();
   });
 
   it("is not available to a read-only user and makes no request", () => {
