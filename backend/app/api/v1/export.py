@@ -11,7 +11,7 @@ from app.core.audit import AUDIT_ACTION_EXPORT_HN_READ, record_audit_event
 from app.core.export_hn import HN_STATE_KEY
 from app.core.exceptions import ExportCursorAheadError
 from app.db.session import get_db
-from app.schemas.export import ExportCursorOut, ExportEventsPage, KeyingStatusBatch, KeyingStatusResult
+from app.schemas.export import ExportCursorOut, ExportEventsPage, KeyingStatusBatch, KeyingStatusResult, TypeCountsBatch, TypeCountsResult
 from app.services import export_service
 
 router = APIRouter(prefix="/export", tags=["export"])
@@ -98,3 +98,18 @@ async def post_keying_status(
     accepted, rejected = await export_service.record_keying_reports(db, key, payload.reports)
     await db.commit()
     return KeyingStatusResult(accepted=accepted, rejected=rejected)
+
+
+@router.post("/type-counts", response_model=TypeCountsResult)
+async def post_type_counts(
+    payload: TypeCountsBatch,
+    db: AsyncSession = Depends(get_db),
+    key=Depends(require_export_key),
+):
+    """D35: the external tool reports N Smart's per-type loan counts; replaces the
+    stored snapshot. Needs the ``keying_report`` key scope. Never calls N Smart."""
+    if not key.scope_keying_report:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
+    accepted = await export_service.replace_type_counts(db, key, payload.counts, payload.reported_at)
+    await db.commit()
+    return TypeCountsResult(accepted=accepted)

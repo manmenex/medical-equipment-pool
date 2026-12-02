@@ -56,6 +56,20 @@ class PneumaticOut(BaseModel):
     returned: FieldOut
 
 
+class LoanOut(BaseModel):
+    type: str
+    value: int | None
+    from_nsmart: bool
+
+
+class NsmartOut(BaseModel):
+    # D35: snapshot time when N Smart's counts are in use, else None (own counts).
+    used: bool
+    reported_at: datetime | None
+    stale_reported_at: datetime | None
+    source_text: str
+
+
 class SummaryOut(BaseModel):
     date: date
     cutoff: Cutoff
@@ -63,6 +77,8 @@ class SummaryOut(BaseModel):
     business_day_start: datetime
     infusion: InfusionOut
     pneumatic: PneumaticOut
+    loans: list[LoanOut]
+    nsmart: NsmartOut
     approximations: list[str]
 
 
@@ -97,6 +113,13 @@ def _out(s: svc.StandbySummary) -> SummaryOut:
             categories=s.pneumatic_categories,
             in_use=_field(s.pneumatic_in_use),
             returned=_field(s.pneumatic_returned),
+        ),
+        loans=[LoanOut(type=ln.type, value=ln.value, from_nsmart=ln.from_nsmart) for ln in s.loans],
+        nsmart=NsmartOut(
+            used=s.nsmart_reported_at is not None,
+            reported_at=s.nsmart_reported_at,
+            stale_reported_at=s.nsmart_stale_at,
+            source_text=svc.nsmart_source_text(s),
         ),
         approximations=svc.APPROXIMATIONS,
     )

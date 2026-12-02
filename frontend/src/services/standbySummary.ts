@@ -36,6 +36,9 @@ export interface StandbySummary {
     baseline: StandbyBaseline;
   };
   pneumatic: { categories: string[]; in_use: StandbyField; returned: StandbyField };
+  // D35: N Smart loan counts (optional so older payloads still type-check).
+  loans?: { type: string; value: number | null; from_nsmart: boolean }[];
+  nsmart?: { used: boolean; reported_at: string | null; stale_reported_at: string | null; source_text: string };
   approximations: string[];
 }
 

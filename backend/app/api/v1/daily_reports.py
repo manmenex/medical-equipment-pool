@@ -70,7 +70,11 @@ async def get_daily_summary_xlsx(
         standby, system = standby_summary_service.standby_columns(summary)
         excluded = set(await load_standby_line_excluded(db))
         line_text = standby_summary_service.render_text(summary, excluded)
-        content = await daily_report_xlsx_service.build_daily_workbook_bounded(report, standby, system, line_text)
+        content = await daily_report_xlsx_service.build_daily_workbook_bounded(
+            report, standby, system, line_text,
+            [("PNEUMATIC PUMP", summary.pneumatic_in_use.effective_value)] + [(ln.type, ln.value) for ln in summary.loans],
+            standby_summary_service.nsmart_source_text(summary),
+        )
     except ExportTooLargeError:
         outcome = "row_limit_exceeded"
         raise

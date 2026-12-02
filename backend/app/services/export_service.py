@@ -46,7 +46,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, insert, or_, select, update
+from sqlalchemy import delete, func, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -656,3 +656,24 @@ async def keying_for_transactions(db: AsyncSession, tx_ids: list[uuid.UUID]) -> 
                 badge = {"status": "cancelled", "nsmart_ref": k.nsmart_ref, "keyed_at": k.keyed_at}
         out[str(tx_id)][etype] = badge
     return out
+
+
+# --- D35 N Smart per-type loan counts -------------------------------------------
+
+
+async def replace_type_counts(db: AsyncSession, key: ExportApiKey, counts, reported_at: datetime) -> int:
+    """Replace the whole snapshot. ``reported_at`` is normalised to UTC (the
+    UTCDateTime column rejects other offsets; naive = UTC). Types that differ
+    only by case/spacing collapse to one row (the last wins). Does not commit."""
+    from app.models.export import NsmartTypeCount
+
+    at = reported_at.astimezone(timezone.utc) if reported_at.tzinfo else reported_at.replace(tzinfo=timezone.utc)
+    latest: dict[str, object] = {}
+    for c in counts:
+        latest[" ".join(c.type.split()).casefold()] = c
+    await db.execute(delete(NsmartTypeCount))
+    for c in latest.values():
+        db.add(NsmartTypeCount(equipment_type=" ".join(c.type.split()), total=c.total, available=c.available,
+                               lent=c.lent, reported_at=at, reported_by_key_id=key.id))
+    await db.flush()
+    return len(latest)

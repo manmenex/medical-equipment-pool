@@ -133,3 +133,26 @@ class TransactionKeying(BaseModel):
 
 class KeyingLookup(BaseModel):
     items: dict[str, TransactionKeying]
+
+
+# --- D35 N Smart per-type loan counts ------------------------------------------
+
+
+class TypeCountIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    type: str = Field(min_length=1, max_length=100)
+    total: int = Field(ge=0, le=1_000_000)
+    available: int = Field(ge=0, le=1_000_000)
+    lent: int = Field(ge=0, le=1_000_000)
+
+
+class TypeCountsBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    counts: list[TypeCountIn] = Field(max_length=100)
+    reported_at: datetime
+
+
+class TypeCountsResult(BaseModel):
+    accepted: int

@@ -44,6 +44,13 @@ const field = (key: string, label: string, system: number | null, override: numb
   effective_value: override ?? system,
 });
 
+let nsmartState: { used: boolean; reported_at: string | null; stale_reported_at: string | null; source_text: string } = {
+  used: true,
+  reported_at: "2026-07-28T13:10:00Z",
+  stale_reported_at: null,
+  source_text: "",
+};
+
 function summary(cutoff: StandbyCutoff, over: Partial<Record<string, number | null>> = {}): StandbySummary {
   const w5a = cutoff === "night" ? 2 : 1;
   return {
@@ -65,6 +72,8 @@ function summary(cutoff: StandbyCutoff, over: Partial<Record<string, number | nu
       in_use: field("pneumatic_in_use", "เครื่องที่ใช้งานอยู่", 1),
       returned: field("pneumatic_returned", "รับคืนเครื่องวันนี้", 1),
     },
+    loans: [{ type: "ALARMS", value: 6, from_nsmart: true }],
+    nsmart: nsmartState,
     approximations: ["ค่าประมาณ"],
   };
 }
@@ -79,6 +88,7 @@ function setup() {
 }
 
 beforeEach(() => {
+  nsmartState = { used: true, reported_at: "2026-07-28T13:10:00Z", stale_reported_at: null, source_text: "" };
   mockRole = "equipment_pool_staff";
   lineExcluded = [];
   fetchStandbyLineWards.mockImplementation(async () => lineExcluded);
@@ -228,6 +238,20 @@ describe("StandbySummaryPage", () => {
     await findTableInput("Stand By W5A");
     expect(screen.getByText(/มีผลทั้งข้อความ LINE และ Excel/)).toBeInTheDocument();
     expect(screen.getByText(/ค่าระบบ/, { selector: "p" })).toBeInTheDocument();
+  });
+
+  it("shows the N Smart snapshot time, or says own counts are used when stale", async () => {
+    setup();
+    await findTableInput("Stand By W5A");
+    expect(screen.getByTestId("nsmart-source")).toHaveTextContent("ตัวเลขจาก N Smart เวลา 20:10");
+    expect(screen.getByTestId("nsmart-source")).toHaveTextContent("ALARMS 6");
+  });
+
+  it("falls back to the own-count hint when there is no fresh N Smart snapshot", async () => {
+    nsmartState = { used: false, reported_at: null, stale_reported_at: null, source_text: "" };
+    setup();
+    await findTableInput("Stand By W5A");
+    expect(screen.getByTestId("nsmart-source")).toHaveTextContent("ตัวเลขจากระบบเอง");
   });
 
   it("is not available to a read-only user and makes no request", () => {
