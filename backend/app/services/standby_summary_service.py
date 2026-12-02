@@ -66,7 +66,7 @@ from app.models.standby_summary import (
     StandbySummaryConfig,
     StandbySummaryOverride,
 )
-from app.services.daily_report_service import category_role
+from app.services.daily_report_service import ROLE_BED, category_role
 from app.models.transaction import BorrowTransaction, TransactionStatus
 from app.schemas.checklist import report_columns
 from app.services import daily_report_service
@@ -84,7 +84,9 @@ KEY_PNEUMATIC_IN_USE = "pneumatic_in_use"
 KEY_PNEUMATIC_RETURNED = "pneumatic_returned"
 # D35: N Smart's "ถูกยืม" is the in-use number for these types while its snapshot is fresh.
 NSMART_PNEUMATIC_TYPE = "PNEUMATIC PUMP"
-NSMART_EXTRA_TYPES = ("ALARMS", "OCCUPANCY", "BED")
+# ONE N Smart type (a single row on its page), shown as "Bed Alarms" (the app's wording).
+NSMART_BED_TYPE = "ALARMS, OCCUPANCY, BED"
+BED_LABEL = "Bed Alarms"
 NSMART_FRESH_FOR = timedelta(hours=1)
 # A snapshot is not applied to a cut-off that ended more than this long before it was read.
 NSMART_CUTOFF_WINDOW = timedelta(hours=12)
@@ -406,16 +408,19 @@ async def _nsmart_snapshot(
     return {}, None, reported_at
 
 
-async def _own_in_use_by_type(db: AsyncSession, names: tuple[str, ...], cutoff_at: datetime) -> dict[str, int]:
-    """Own in-use count per type for the categories whose name matches (case/space-insensitive);
-    types without a category are absent. One category query; the rest only for matches."""
-    wanted = {_n(x): x for x in names}
-    cats = [c for c in (await db.execute(select(EquipmentCategory))).scalars().all() if _n(c.name) in wanted]
-    out: dict[str, int] = {}
-    for c in cats:
-        eq = await _category_equipment(db, [c])
-        out[wanted[_n(c.name)]] = len(await _open_at_cutoff(db, {e.id for e in eq}, cutoff_at))
-    return out
+async def _own_in_use_bed(db: AsyncSession, cutoff_at: datetime) -> int | None:
+    """Own in-use count of the categories matching the bed-alarm type (name equals the
+    N Smart type case/space-insensitively, or the usual bed-alarm category names);
+    None when no such category exists."""
+    cats = [
+        c
+        for c in (await db.execute(select(EquipmentCategory))).scalars().all()
+        if _n(c.name) == _n(NSMART_BED_TYPE) or category_role(c.name) == ROLE_BED
+    ]
+    if not cats:
+        return None
+    eq = await _category_equipment(db, cats)
+    return len(await _open_at_cutoff(db, {e.id for e in eq}, cutoff_at))
 
 
 async def build_summary(
@@ -549,12 +554,11 @@ async def build_summary(
     pneu_own = len(p_open)
     pneu_nsmart = lent.get(_n(NSMART_PNEUMATIC_TYPE))
     pneu_system = pneu_nsmart if pneu_nsmart is not None else pneu_own
-    missing = tuple(t for t in NSMART_EXTRA_TYPES if _n(t) not in lent)
-    own = await _own_in_use_by_type(db, missing, cutoff_at) if missing else {}
-    loans = [
-        LoanLine(t, lent[_n(t)], True) if _n(t) in lent else LoanLine(t, own.get(t), False)
-        for t in NSMART_EXTRA_TYPES
-    ]
+    bed_nsmart = lent.get(_n(NSMART_BED_TYPE))
+    if bed_nsmart is not None:
+        loans = [LoanLine(BED_LABEL, bed_nsmart, True)]
+    else:
+        loans = [LoanLine(BED_LABEL, await _own_in_use_bed(db, cutoff_at), False)]
 
     return StandbySummary(
         summary_date=summary_date,

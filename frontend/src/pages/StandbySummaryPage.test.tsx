@@ -72,7 +72,7 @@ function summary(cutoff: StandbyCutoff, over: Partial<Record<string, number | nu
       in_use: field("pneumatic_in_use", "เครื่องที่ใช้งานอยู่", 1),
       returned: field("pneumatic_returned", "รับคืนเครื่องวันนี้", 1),
     },
-    loans: [{ type: "ALARMS", value: 6, from_nsmart: true }],
+    loans: [{ type: "Bed Alarms", value: 33, from_nsmart: true }],
     nsmart: nsmartState,
     approximations: ["ค่าประมาณ"],
   };
@@ -244,7 +244,7 @@ describe("StandbySummaryPage", () => {
     setup();
     await findTableInput("Stand By W5A");
     expect(screen.getByTestId("nsmart-source")).toHaveTextContent("ตัวเลขจาก N Smart เวลา 20:10");
-    expect(screen.getByTestId("nsmart-source")).toHaveTextContent("ALARMS 6");
+    expect(screen.getByTestId("nsmart-source")).toHaveTextContent("Bed Alarms 33");
   });
 
   it("falls back to the own-count hint when there is no fresh N Smart snapshot", async () => {

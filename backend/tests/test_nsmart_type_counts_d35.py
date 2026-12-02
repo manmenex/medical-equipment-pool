@@ -18,9 +18,7 @@ pytestmark = pytest.mark.asyncio
 URL = "/api/v1/export/type-counts"
 COUNTS = [
     {"type": "PNEUMATIC PUMP", "total": 35, "available": 3, "lent": 32},
-    {"type": "Alarms", "total": 10, "available": 4, "lent": 6},
-    {"type": " OCCUPANCY ", "total": 20, "available": 5, "lent": 15},
-    {"type": "bed", "total": 50, "available": 10, "lent": 40},
+    {"type": " alarms,  occupancy, BED ", "total": 53, "available": 20, "lent": 33},
 ]
 
 
@@ -60,7 +58,7 @@ async def test_scope_validation_and_replace(client, ctx, db_session):
     for b in bad:
         assert (await client.post(URL, headers=ctx["key"], json=b)).status_code == 422
     r = await client.post(URL, headers=ctx["key"], json=body)
-    assert r.status_code == 200 and r.json() == {"accepted": 4}
+    assert r.status_code == 200 and r.json() == {"accepted": 2}
     r = await client.post(URL, headers=ctx["key"], json={"counts": COUNTS[:1], "reported_at": body["reported_at"]})
     assert r.json() == {"accepted": 1}
     rows = (await db_session.execute(select(NsmartTypeCount))).scalars().all()
@@ -86,13 +84,9 @@ async def test_summary_and_text_use_fresh_snapshot_and_fall_back_when_stale(clie
     assert r.status_code == 200
     fresh = await svc.build_summary(db_session, d, "day", now=at + timedelta(minutes=30))
     assert fresh.pneumatic_in_use.system_value == 32
-    assert {ln.type: (ln.value, ln.from_nsmart) for ln in fresh.loans} == {
-        "ALARMS": (6, True),
-        "OCCUPANCY": (15, True),
-        "BED": (40, True),
-    }
+    assert [(ln.type, ln.value, ln.from_nsmart) for ln in fresh.loans] == [("Bed Alarms", 33, True)]
     text = svc.render_text(fresh)
-    assert text.split("\n")[-4:] == ["ALARMS ⏩ : 6", "OCCUPANCY ⏩ : 15", "BED ⏩ : 40", "ตัวเลขจาก N Smart เวลา 20:10"]
+    assert text.split("\n")[-2:] == ["Bed Alarms ⏩ : 33", "ตัวเลขจาก N Smart เวลา 20:10"]
     assert "เครื่องที่ใช้งานอยู่ ⏩ : 32" in text
     # Stale (> 1 h): own count, and the text says so.
     stale = await svc.build_summary(db_session, d, "day", now=at + timedelta(hours=1, minutes=1))
@@ -100,7 +94,7 @@ async def test_summary_and_text_use_fresh_snapshot_and_fall_back_when_stale(clie
     assert stale.nsmart_stale_at is not None
     assert all(not ln.from_nsmart for ln in stale.loans)
     t2 = svc.render_text(stale)
-    assert t2.endswith("ตัวเลขจากระบบเอง (ไม่มีข้อมูล N Smart ที่ใหม่กว่า 1 ชม.)") and "ALARMS ⏩ : -" in t2
+    assert t2.endswith("ตัวเลขจากระบบเอง (ไม่มีข้อมูล N Smart ที่ใหม่กว่า 1 ชม.)") and "Bed Alarms ⏩ : -" in t2
     # Same line skeleton either way.
     assert [x.split("⏩")[0] for x in text.split("\n")[:-1]] == [x.split("⏩")[0] for x in t2.split("\n")[:-1]]
     # A far past date is never filled from today's counts.
@@ -116,13 +110,13 @@ async def test_api_page_data_excel_and_edit_wins(client, ctx, db_session):
     j = (await client.get("/api/v1/standby-summary", headers=ctx["staff"], params=params)).json()
     assert j["nsmart"]["used"] is True and j["nsmart"]["source_text"].startswith("ตัวเลขจาก N Smart เวลา ")
     assert j["pneumatic"]["in_use"]["system_value"] == 32
-    assert {x["type"]: x["value"] for x in j["loans"]} == {"ALARMS": 6, "OCCUPANCY": 15, "BED": 40}
+    assert [(x["type"], x["value"]) for x in j["loans"]] == [("Bed Alarms", 33)]
     text = (await client.get("/api/v1/standby-summary/text", headers=ctx["staff"], params=params)).text
-    assert "BED ⏩ : 40" in text and "ตัวเลขจาก N Smart เวลา" in text
+    assert "Bed Alarms ⏩ : 33" in text and "ตัวเลขจาก N Smart เวลา" in text
     r = await client.get("/api/v1/reports/daily-summary.xlsx", headers=ctx["staff"], params=params)
     wb = load_workbook(io.BytesIO(r.content))
     cells = [c.value for row in wb["รายงาน"].iter_rows() for c in row if c.value is not None]
-    assert "BED" in cells and 40 in cells and 32 in cells
+    assert "Bed Alarms" in cells and 33 in cells and 32 in cells
     assert any(str(c).startswith("ตัวเลขจาก N Smart เวลา") for c in cells)
     assert [row[0].value for row in wb["ข้อความ LINE"].iter_rows()] == text.split("\n")
     await client.put(
@@ -132,3 +126,27 @@ async def test_api_page_data_excel_and_edit_wins(client, ctx, db_session):
     )
     j = (await client.get("/api/v1/standby-summary", headers=ctx["staff"], params=params)).json()
     assert j["pneumatic"]["in_use"]["effective_value"] == 30 and j["pneumatic"]["in_use"]["system_value"] == 32
+
+
+async def test_bed_alarms_own_count_fallback_from_matching_category(client, ctx, db_session):
+    from app.models.equipment import Equipment, EquipmentStatus
+    from app.models.master_data import EquipmentCategory
+    from app.models.transaction import BorrowTransaction, TransactionStatus
+
+    cat = EquipmentCategory(name="Alarms, Occupancy, Bed")
+    db_session.add(cat)
+    await db_session.flush()
+    eq = Equipment(equipment_name="B1", bcm_code="BCM-D35-1", asset_number="AD35-1", category_id=cat.id,
+                   status=EquipmentStatus.ISSUED_TO_WARD, created_at=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    db_session.add(eq)
+    await db_session.flush()
+    db_session.add(BorrowTransaction(transaction_no="TD35-1", equipment_id=eq.id, ward_id=None,
+                                     borrowed_at=datetime(2026, 12, 1, 5, tzinfo=timezone.utc),
+                                     status=TransactionStatus.OPEN, has_hn=False))
+    await db_session.commit()
+    s = await svc.build_summary(db_session, date(2026, 12, 2), "night")
+    assert [(ln.type, ln.value, ln.from_nsmart) for ln in s.loans] == [("Bed Alarms", 1, False)]
+    night = svc.render_text(s)
+    day = svc.render_text(await svc.build_summary(db_session, date(2026, 12, 2), "day"))
+    assert [x.split("⏩")[0] for x in night.split("\n")] and "Bed Alarms ⏩ : 1" in night
+    assert len(night.split("\n")) == len(day.split("\n"))
