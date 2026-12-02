@@ -19,6 +19,7 @@ import { startOfflineServices } from "@/offline/lifecycle";
 import { fetchSyncConflicts } from "@/services/syncReview";
 import { logout as apiLogout } from "@/services/auth";
 import { useAuthStore } from "@/store/authStore";
+import { useServerFont } from "@/hooks/useServerFont";
 import { useSaveUserTheme, useUserTheme } from "@/hooks/useUserTheme";
 import { applyPreferences, readCachedPreferences } from "@/lib/theme";
 import { useUiStore } from "@/store/uiStore";
@@ -54,6 +55,7 @@ export function AppShell() {
   const setTheme = useUiStore((s) => s.setTheme);
   const logoutStore = useAuthStore((s) => s.logout);
   const { prefs, isLoading: prefsLoading } = useUserTheme();
+  useServerFont();
   const saveTheme = useSaveUserTheme();
 
   // PR25E S4: sync worker + snapshot refresh run for the whole signed-in shell.

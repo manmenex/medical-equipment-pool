@@ -23,6 +23,7 @@ const savePreferences = vi.fn();
 vi.mock("@/services/preferences", () => ({
   fetchPreferences: (...a: unknown[]) => fetchPreferences(...a),
   savePreferences: (...a: unknown[]) => savePreferences(...a),
+  fetchFontPreference: () => Promise.resolve(null),
 }));
 
 const CUSTOM = { mode: "custom", bg: "#F5EFE0", surface: "#FBF7EE", text: "#2B2B2B", accent: "#8A5A2B", font_size: 18 };
