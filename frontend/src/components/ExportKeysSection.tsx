@@ -11,6 +11,7 @@ function ExportKeysInner() {
   const qc = useQueryClient();
   const [name, setName] = useState("");
   const [scopeHn, setScopeHn] = useState(false);
+  const [scopeKeying, setScopeKeying] = useState(false);
   const [newKey, setNewKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -20,13 +21,14 @@ function ExportKeysInner() {
   const create = useMutation({
     mutationFn: async () => {
       // Only the key string escapes the mutation; it is not left in mutation data.
-      const created = await createExportKey(name.trim(), scopeHn);
+      const created = await createExportKey(name.trim(), scopeHn, scopeKeying);
       setNewKey(created.key);
     },
     gcTime: 0,
     onSuccess: () => {
       setName("");
       setScopeHn(false);
+      setScopeKeying(false);
       setError(null);
       void qc.invalidateQueries({ queryKey: ["export-keys"] });
     },
@@ -81,6 +83,10 @@ function ExportKeysInner() {
             คำเตือน: คีย์นี้เข้าถึง HN ของผู้ป่วยได้ ใช้กับเครื่องที่ได้รับอนุญาตเท่านั้น และห้ามเผยแพร่
           </p>
         )}
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" checked={scopeKeying} onChange={(e) => setScopeKeying(e.target.checked)} />
+          <span>อนุญาตรายงานสถานะการคีย์ N Smart กลับมา (keying_report)</span>
+        </label>
         <button
           type="submit"
           disabled={!name.trim() || create.isPending}
@@ -103,6 +109,9 @@ function ExportKeysInner() {
               <span className="font-medium">{k.name}</span>
               {k.scope_hn && (
                 <span className="ml-2 rounded-full bg-status-repair px-2 py-0.5 text-xs text-white">HN</span>
+              )}
+              {k.scope_keying_report && (
+                <span className="ml-2 rounded-full bg-emerald-600 px-2 py-0.5 text-xs text-white">keying</span>
               )}
               <div className="text-xs text-[var(--text-muted)]">
                 {k.key_prefix}… · สร้างเมื่อ {new Date(k.created_at).toLocaleDateString("th-TH")}

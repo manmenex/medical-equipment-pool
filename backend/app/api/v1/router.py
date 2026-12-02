@@ -15,6 +15,7 @@ from app.api.v1 import (
     health,
     import_sessions,
     inventory_import,
+    keying_status,
     legacy_history_import,
     legacy_migration_authorities,
     legacy_reconciliation,
@@ -40,6 +41,7 @@ api_router.include_router(transactions.router)
 api_router.include_router(cuffs.router)
 api_router.include_router(dashboard.router)
 api_router.include_router(monitor.router)
+api_router.include_router(keying_status.router)
 api_router.include_router(daily_reports.router)
 api_router.include_router(standby_summary.router)
 api_router.include_router(reports.router)

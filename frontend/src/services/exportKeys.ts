@@ -5,6 +5,7 @@ export interface ExportKey {
   name: string;
   key_prefix: string;
   scope_hn: boolean;
+  scope_keying_report?: boolean;
   created_at: string;
   revoked_at: string | null;
   last_used_at: string | null;
@@ -16,8 +17,12 @@ export interface ExportKeyCreated extends ExportKey {
 export async function listExportKeys(): Promise<ExportKey[]> {
   return (await api.get<ExportKey[]>("/export-keys")).data;
 }
-export async function createExportKey(name: string, scope_hn: boolean): Promise<ExportKeyCreated> {
-  return (await api.post<ExportKeyCreated>("/export-keys", { name, scope_hn })).data;
+export async function createExportKey(
+  name: string,
+  scope_hn: boolean,
+  scope_keying_report = false,
+): Promise<ExportKeyCreated> {
+  return (await api.post<ExportKeyCreated>("/export-keys", { name, scope_hn, scope_keying_report })).data;
 }
 export async function revokeExportKey(id: string): Promise<ExportKey> {
   return (await api.post<ExportKey>(`/export-keys/${id}/revoke`)).data;

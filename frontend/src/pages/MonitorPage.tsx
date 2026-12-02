@@ -11,6 +11,7 @@ import { AddHnAction } from "@/components/entry/AddHnAction";
 import { HnReveal } from "@/components/entry/HnField";
 import { SourceBadge } from "@/components/SourceBadge";
 import { MonitorJobDialog } from "@/components/MonitorJobDialog";
+import { KeyingBadge, useKeyingStatus } from "@/components/KeyingBadge";
 import { TransactionCorrectionMenu, type CorrectionMode } from "@/components/TransactionCorrectionMenu";
 import { invalidateOperationalData } from "@/lib/invalidateOperationalData";
 import { getTransaction } from "@/services/borrow";
@@ -328,6 +329,7 @@ export function MonitorPage() {
     [allItems, category],
   );
   const groups = useMemo(() => groupEvents(loadedItems), [loadedItems]);
+  const keying = useKeyingStatus(loadedItems.map((e) => e.id));
   const partial = !!active.hasNextPage;
 
   // After a correction: expand + scroll to + highlight the resulting transaction
@@ -562,6 +564,7 @@ export function MonitorPage() {
                             )}
                             </span>
                             <CorrectionNotes e={e} />
+                            <KeyingBadge badge={keying?.[e.id]?.[e.kind]} />
                             {!e.voided && e.has_hn && (
                               <span className="ml-2">
                                 <HnReveal transactionId={e.id} compact />
