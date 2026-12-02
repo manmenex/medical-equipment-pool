@@ -86,7 +86,7 @@ async def test_summary_and_text_use_fresh_snapshot_and_fall_back_when_stale(clie
     assert fresh.pneumatic_in_use.system_value == 32
     assert [(ln.type, ln.value, ln.from_nsmart) for ln in fresh.loans] == [("Bed Alarms", 33, True)]
     text = svc.render_text(fresh)
-    assert text.split("\n")[-2:] == ["Bed Alarms ⏩ : 33", "ตัวเลขจาก N Smart เวลา 20:10"]
+    assert "Bed Alarms" not in text and "N Smart" not in text  # D36: not in the LINE text
     assert "เครื่องที่ใช้งานอยู่ ⏩ : 32" in text
     # Stale (> 1 h): own count, and the text says so.
     stale = await svc.build_summary(db_session, d, "day", now=at + timedelta(hours=1, minutes=1))
@@ -94,9 +94,8 @@ async def test_summary_and_text_use_fresh_snapshot_and_fall_back_when_stale(clie
     assert stale.nsmart_stale_at is not None
     assert all(not ln.from_nsmart for ln in stale.loans)
     t2 = svc.render_text(stale)
-    assert t2.endswith("ตัวเลขจากระบบเอง (ไม่มีข้อมูล N Smart ที่ใหม่กว่า 1 ชม.)") and "Bed Alarms ⏩ : -" in t2
-    # Same line skeleton either way.
-    assert [x.split("⏩")[0] for x in text.split("\n")[:-1]] == [x.split("⏩")[0] for x in t2.split("\n")[:-1]]
+    assert "เครื่องที่ใช้งานอยู่ ⏩ : 0" in t2 and "Bed Alarms" not in t2 and "N Smart" not in t2
+    assert svc.nsmart_source_text(stale).startswith("ตัวเลขจากระบบเอง")  # still available to the Excel
     # A far past date is never filled from today's counts.
     old = await svc.build_summary(db_session, date(2026, 7, 28), "day", now=at)
     assert old.nsmart_reported_at is None
@@ -112,13 +111,13 @@ async def test_api_page_data_excel_and_edit_wins(client, ctx, db_session):
     assert j["pneumatic"]["in_use"]["system_value"] == 32
     assert [(x["type"], x["value"]) for x in j["loans"]] == [("Bed Alarms", 33)]
     text = (await client.get("/api/v1/standby-summary/text", headers=ctx["staff"], params=params)).text
-    assert "Bed Alarms ⏩ : 33" in text and "ตัวเลขจาก N Smart เวลา" in text
+    assert "Bed Alarms" not in text and "N Smart" not in text and "เครื่องที่ใช้งานอยู่ ⏩ : 32" in text
     r = await client.get("/api/v1/reports/daily-summary.xlsx", headers=ctx["staff"], params=params)
     wb = load_workbook(io.BytesIO(r.content))
     cells = [c.value for row in wb["รายงาน"].iter_rows() for c in row if c.value is not None]
     assert "Bed Alarms" in cells and 33 in cells and 32 in cells
     assert any(str(c).startswith("ตัวเลขจาก N Smart เวลา") for c in cells)
-    assert [row[0].value for row in wb["ข้อความ LINE"].iter_rows()] == text.split("\n")
+    assert [row[0].value or "" for row in wb["ข้อความ LINE"].iter_rows()] == text.split("\n")
     await client.put(
         "/api/v1/standby-summary/overrides",
         headers=ctx["staff"],
@@ -147,6 +146,4 @@ async def test_bed_alarms_own_count_fallback_from_matching_category(client, ctx,
     s = await svc.build_summary(db_session, date(2026, 12, 2), "night")
     assert [(ln.type, ln.value, ln.from_nsmart) for ln in s.loans] == [("Bed Alarms", 1, False)]
     night = svc.render_text(s)
-    day = svc.render_text(await svc.build_summary(db_session, date(2026, 12, 2), "day"))
-    assert [x.split("⏩")[0] for x in night.split("\n")] and "Bed Alarms ⏩ : 1" in night
-    assert len(night.split("\n")) == len(day.split("\n"))
+    assert "Bed Alarms" not in night  # the own count is kept on the page/Excel only

@@ -31,6 +31,32 @@ D = date(2026, 7, 28)
 BKK = ZoneInfo("Asia/Bangkok")
 HN = "HN-3402/66"  # greppable marker, valid under the HN format rule
 
+# D36: the Owner's two LINE templates, written out literally (independent of the service's table).
+DAY_LABELS = ["W5A", "W6A", "W7A", "W8A", "W9A", "W10A", "W11A", "W4B", "W5B", "W6B", "ICU3", "RR", "ER"]
+NIGHT_LABELS = [
+    "W11", "W10", "W9", "W8", "W7", "W6", "W5", "RR", "ICU 3", "GI", "HEMO", "MED", "ONCO", "PED", "ER",
+    "W6 B", "W5 B", "W4 B",
+]
+
+
+def expected_line_text(cutoff, date_text, wards=None, bme="-", ready="-", chargers="-", clamps="-", pin="-", pret="-"):
+    """Exact Owner template for a cut-off; ``wards`` maps printed label -> number (default "-")."""
+    wards = wards or {}
+    labels = DAY_LABELS if cutoff == "day" else NIGHT_LABELS
+    lines = ["Infusion pump standby", "", date_text, ""]
+    lines += [f"{lb} = {wards.get(lb, '-')} เครื่อง" for lb in labels]
+    if cutoff == "night":
+        lines.append("")
+    lines += [
+        f"BME = เครื่องใหม่ {bme} เครื่อง",
+        f"🟢พร้อมใช้งาน {ready} เครื่อง",
+        f"สายชาร์จ = {chargers}  Clamp = {clamps}",
+        "🟡 Pneumatic PUMP🟡",
+        f"เครื่องที่ใช้งานอยู่ ⏩ : {pin}",
+        f"รับคืนเครื่องวันนี้ ⏩ : {pret}",
+    ]
+    return "\n".join(lines)
+
 
 def at(day: int, hh: int, mm: int = 0) -> datetime:
     return datetime(2026, 7, day, hh, mm, tzinfo=BKK).astimezone(timezone.utc)
@@ -375,20 +401,10 @@ async def test_copy_text_exact_format_uses_effective_values(client, seeded_users
     staff = await _auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF)
     r = await _get(client, staff, "night", "/text")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/plain")
-    assert r.text == (
-        "Infusion pump standby\n"
-        "28/07/2026\n"
-        "W5A = 2 เครื่อง\n"
-        "W5B = -\n"
-        "BME = เครื่องใหม่ 3 เครื่อง\n"
-        "🟢พร้อมใช้งาน 3 เครื่อง\n"
-        "สายชาร์จ = 8  Clamp = 4\n"
-        "🟡 Pneumatic PUMP🟡\n"
-        "เครื่องที่ใช้งานอยู่ ⏩ : 1\n"
-        "รับคืนเครื่องวันนี้ ⏩ : 1\n"
-        "Bed Alarms ⏩ : -\n"
-        "ตัวเลขจากระบบเอง (ไม่มีข้อมูล N Smart ที่ใหม่กว่า 1 ชม.)"
+    assert r.text == expected_line_text(
+        "night", "28/7/2026", {"W5": 2}, bme=3, ready=3, chargers=8, clamps=4, pin=1, pret=1
     )
+    assert "Bed Alarms" not in r.text and "N Smart" not in r.text  # D36: never in the LINE text
     await client.put(
         "/api/v1/standby-summary/overrides",
         headers=staff,
@@ -400,7 +416,7 @@ async def test_copy_text_exact_format_uses_effective_values(client, seeded_users
         json={"date": "2026-07-28", "cutoff": "night", "field_key": "ward:Ward 5", "value": 0},
     )
     text = (await _get(client, staff, "night", "/text")).text
-    assert "W5A = -\nW5B = 4 เครื่อง\n" in text
+    assert "W5 = - เครื่อง\n" in text and "W5 B = 4 เครื่อง\n" in text
 
 
 # ------------------------------------------------------------------ layout
@@ -430,7 +446,7 @@ async def test_ward_rows_follow_report_layout_and_excel_column(client, seeded_us
     assert wards[0]["mode"] == "Standby support" and wards[0]["treatment"] == "IPD ตึก A" and wards[0]["label"] == "Ward 5"
     # Zero rows still show "-" in the LINE text.
     text = (await _get(client, staff, "day", "/text")).text
-    assert "Ward 7 = 3 เครื่อง" in text
+    assert "W7A = 3 เครื่อง" in text
     # Owner 2026-12-02 (supersedes D25): column H follows the edited value, K keeps the system value.
     r = await client.get("/api/v1/reports/daily-summary.xlsx", headers=staff, params={"date": "2026-07-28"})
     ws = load_workbook(io.BytesIO(r.content))["รายงาน"]
@@ -448,8 +464,9 @@ async def test_line_text_lists_layout_label_ward_at_zero_in_admin_order(client, 
     staff = await _auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF)
     text = (await _get(client, staff, "night", "/text")).text
     lines = text.split("\n")
-    assert lines[2:4] == ["W5A = 2 เครื่อง", "W5B = -"]  # W5B is a layout-slot ward with zero standby
-    assert "Ward 5 =" not in text  # an unmatched empty layout slot is not a ward
+    # Fixed Night template order: W5 is the 7th ward line, W5 B follows W6 B.
+    assert lines[4 + 6] == "W5 = 2 เครื่อง" and lines[4 + len(NIGHT_LABELS) - 2] == "W5 B = - เครื่อง"
+    assert [ln.split(" = ")[0] for ln in lines[4:4 + len(NIGHT_LABELS)]] == NIGHT_LABELS
 
 
 # ------------------------------------------------------------------ Excel
@@ -472,7 +489,7 @@ async def test_daily_excel_stand_by_column_follows_edits_with_system_column_and_
                 break
             eff[ws.cell(r, 3).value] = ws.cell(r, 8).value
             sys_[ws.cell(r, 3).value] = ws.cell(r, 11).value
-        line = [row[0].value for row in wb["ข้อความ LINE"].iter_rows()]
+        line = [row[0].value or "" for row in wb["ข้อความ LINE"].iter_rows()]  # blank lines are empty cells
         return eff, sys_, line
 
     async def xlsx(cutoff=None):
@@ -495,15 +512,15 @@ async def test_daily_excel_stand_by_column_follows_edits_with_system_column_and_
     assert sys_["Ward 5"] == 1 and sys_["W5B"] == 1  # computed values kept in "ค่าระบบ"
     text = (await _get(client, staff, "day", "/text")).text
     assert line == text.split("\n")  # the sheet is exactly the LINE text, one line per row
-    assert "W5A = 5 เครื่อง" in line
+    assert "W5A = 5 เครื่อง" in line and "W5B = - เครื่อง" in line
     eff_n, _, line_n = cols(await xlsx("night"))
     assert eff_n["Ward 5"] == 9
     assert line_n == (await _get(client, staff, "night", "/text")).text.split("\n")
 
 
-async def test_line_text_skeleton_is_identical_for_night_and_day(client, seeded_users, db_session):
-    """Only values/date may differ between the cut-offs: a ward unmapped by admin that has
-    standby at one cut-off only still has its line (as "-") at the other."""
+async def test_line_text_has_different_lines_for_night_and_day(client, seeded_users, db_session):
+    """D36: the cut-offs have their own templates; a ward with standby at one cut-off only shows its
+    number there and "-" where it is listed; wards missing from a template are not shown in it."""
     w = await _scenario(db_session)
     ward7 = Ward(code="W7", name="Ward 7", department_id=(await db_session.get(Ward, w.w5a.id)).department_id)
     db_session.add(ward7)
@@ -512,19 +529,31 @@ async def test_line_text_skeleton_is_identical_for_night_and_day(client, seeded_
     await _tx(db_session, w, e, ward7, at(28, 9))  # standby after the night cut-off only
     await db_session.commit()
     staff = await _auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF)
-
-    def skeleton(text):
-        out = []
-        for ln in text.split("\n")[1:]:
-            out.append(ln.split("=")[0].split(":")[0].strip() if "=" in ln or ":" in ln else ln)
-        return out
-
     night = (await _get(client, staff, "night", "/text")).text
     day = (await _get(client, staff, "day", "/text")).text
-    assert night.split("\n")[0] == day.split("\n")[0] == "Infusion pump standby"
-    assert len(night.split("\n")) == len(day.split("\n"))
-    assert skeleton(night) == skeleton(day)
-    assert "Ward 7 = -" in night and "Ward 7 = 1 เครื่อง" in day
+    assert night.split("\n")[:4] == ["Infusion pump standby", "", "28/7/2026", ""]
+    assert day.split("\n")[:4] == ["Infusion pump standby", "", "28/07/2026", ""]
+    assert "W7 = - เครื่อง" in night and "W7A = 1 เครื่อง" in day
+    assert "GI = " in night and "GI = " not in day and "ER = " in day
+    assert night != day and len(night.split("\n")) != len(day.split("\n"))
+    assert "Bed Alarms" not in night + day and "N Smart" not in night + day
+
+
+async def test_night_and_day_texts_match_the_owner_templates_exactly(client, seeded_users, db_session):
+    await _scenario(db_session)
+    await _baseline(db_session)
+    staff = await _auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF)
+    night = (await _get(client, staff, "night", "/text")).text
+    day = (await _get(client, staff, "day", "/text")).text
+    # Structure: day has no blank line after the ward list; night has one before BME.
+    assert day.split("\n")[4 + len(DAY_LABELS)].startswith("BME = เครื่องใหม่")
+    assert night.split("\n")[4 + len(NIGHT_LABELS)] == ""
+    assert [ln.split(" = ")[0] for ln in day.split("\n")[4:4 + len(DAY_LABELS)]] == DAY_LABELS
+    for t in (night, day):
+        tail = t.split("\n")[-6:]
+        assert tail[0].startswith("BME = เครื่องใหม่ ") and tail[1].startswith("🟢พร้อมใช้งาน ")
+        assert tail[2].startswith("สายชาร์จ = ") and tail[3] == "🟡 Pneumatic PUMP🟡"
+        assert tail[4].startswith("เครื่องที่ใช้งานอยู่ ⏩ : ") and tail[5].startswith("รับคืนเครื่องวันนี้ ⏩ : ")
 
 
 # ------------------------------------------------------------------ roles
@@ -689,12 +718,7 @@ async def test_copy_text_shows_dash_for_every_zero_or_blank(client, seeded_users
         )
         assert r.status_code == 200, r.text
     text = (await _get(client, staff, "night", "/text")).text
-    assert text == (
-        "Infusion pump standby\n28/07/2026\nW5A = -\nW5B = -\n"
-        "BME = เครื่องใหม่ - เครื่อง\n🟢พร้อมใช้งาน - เครื่อง\nสายชาร์จ = -  Clamp = -\n"
-        "🟡 Pneumatic PUMP🟡\nเครื่องที่ใช้งานอยู่ ⏩ : -\nรับคืนเครื่องวันนี้ ⏩ : -\n"
-        "Bed Alarms ⏩ : -\nตัวเลขจากระบบเอง (ไม่มีข้อมูล N Smart ที่ใหม่กว่า 1 ชม.)"
-    )
+    assert text == expected_line_text("night", "28/7/2026", bme=0, ready=0, chargers=0, clamps=0, pin=0, pret=0)  # literal 0s outside ward lines
 
 
 async def test_redispatch_closed_transaction_open_state_at_cutoff(client, seeded_users, db_session):
@@ -792,7 +816,7 @@ async def test_same_place_wards_sum_into_one_row_and_one_text_line(client, seede
     assert len(rows) == 1 and rows[0]["system_value"] == 2 and rows[0]["treatment"] != "อื่น ๆ"
     assert not [x for x in body["infusion"]["wards"] if x["label"] == "Gastroenterology"]
     text = (await _get(client, staff, "night", "/text")).text
-    assert text.count("Gastroenterology Clinic = 2 เครื่อง") == 1 and "Gastroenterology =" not in text
+    assert text.count("GI = 2 เครื่อง") == 1 and "Gastroenterology" not in text
 
 
 async def test_old_per_ward_override_key_still_read_for_single_ward_row(client, seeded_users, db_session):
@@ -816,10 +840,55 @@ async def test_copy_text_honours_admin_excluded_wards_but_not_summary_or_excel(c
     staff = await _auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF)
     admin = await _auth_headers(client)
     before = (await _get(client, staff, "night", "/text")).text
-    assert "W5A = 2 เครื่อง" in before
+    assert "W5 = 2 เครื่อง" in before
     r = await client.put("/api/v1/settings/standby-line-wards", headers=admin, json={"excluded_ward_ids": ["ward:Ward 5"]})
     assert r.status_code == 200, r.text
     after = (await _get(client, staff, "night", "/text")).text
-    assert "W5A" not in after and "W5B = -" in after
+    assert "W5 =" not in after and "W5 B = - เครื่อง" in after
     # The summary JSON (and so the Excel source values) still carry the excluded ward.
     assert "Ward 5" in _wards((await _get(client, staff, "night")).json())
+
+
+def _synthetic_summary(cutoff):
+    """Synthetic ward rows named like the layout slots (no hospital data)."""
+
+    def f(key, label, v):
+        return svc.FieldValue(key=key, label=label, system_value=v)
+
+    slots = ["Ward 5", "Ward 6", "Ward 7", "Ward 8", "Ward 9", "Ward 10", "Ward 11", "W4B", "W5B", "W6B", "ICU3", "RR",
+             "ER", "Gastroenterology Clinic", "Hemodialysis Clinic", "Internal Medicine Clinic", "Oncology Clinic",
+             "Pediatrics Clinic", "Not In Any Template"]
+    wards = [f(f"ward:{n}", n, i) for i, n in enumerate(slots)]  # Ward 5 = 0 (zero shows "-")
+    now = datetime.now(timezone.utc)
+    return svc.StandbySummary(
+        summary_date=date(2026, 12, 1), cutoff=cutoff, cutoff_at=now, business_day_start=now,
+        infusion_categories=[], pneumatic_categories=[], wards=wards,
+        bme_devices=f("bme_devices", "BME", 7), chargers=f("chargers", "c", 0), clamps=f("clamps", "k", 5),
+        ready=f("ready", "r", 0), baseline=svc.Baseline(None, None, None),
+        pneumatic_in_use=f("pneumatic_in_use", "p", 31), pneumatic_returned=f("pneumatic_returned", "q", 6),
+    )
+
+
+def test_render_text_day_template_exact():
+    assert svc.render_text(_synthetic_summary("day")) == expected_line_text(
+        "day", "01/12/2026",
+        {"W6A": 1, "W7A": 2, "W8A": 3, "W9A": 4, "W10A": 5, "W11A": 6, "W4B": 7, "W5B": 8, "W6B": 9, "ICU3": 10,
+         "RR": 11, "ER": 12},
+        bme=7, ready=0, chargers=0, clamps=5, pin=31, pret=6,
+    )
+
+
+def test_render_text_night_template_exact():
+    assert svc.render_text(_synthetic_summary("night")) == expected_line_text(
+        "night", "1/12/2026",
+        {"W6": 1, "W7": 2, "W8": 3, "W9": 4, "W10": 5, "W11": 6, "W4 B": 7, "W5 B": 8, "W6 B": 9, "ICU 3": 10,
+         "RR": 11, "ER": 12, "GI": 13, "HEMO": 14, "MED": 15, "ONCO": 16, "PED": 17},
+        bme=7, ready=0, chargers=0, clamps=5, pin=31, pret=6,
+    )
+
+
+def test_render_text_excluded_ward_is_left_out_and_missing_ward_shows_dash():
+    s = _synthetic_summary("day")
+    s.wards = [w for w in s.wards if w.label != "RR"]  # the system has no such row -> "-"
+    text = svc.render_text(s, {"ward:ICU3"})
+    assert "RR = - เครื่อง" in text and "ICU3" not in text and "Not In Any Template" not in text
