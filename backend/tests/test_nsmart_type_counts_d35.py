@@ -94,7 +94,7 @@ async def test_summary_and_text_use_fresh_snapshot_and_fall_back_when_stale(clie
     assert stale.nsmart_stale_at is not None
     assert all(not ln.from_nsmart for ln in stale.loans)
     t2 = svc.render_text(stale)
-    assert "เครื่องที่ใช้งานอยู่ ⏩ : -" in t2 and "Bed Alarms" not in t2 and "N Smart" not in t2
+    assert "เครื่องที่ใช้งานอยู่ ⏩ : 0" in t2 and "Bed Alarms" not in t2 and "N Smart" not in t2
     assert svc.nsmart_source_text(stale).startswith("ตัวเลขจากระบบเอง")  # still available to the Excel
     # A far past date is never filled from today's counts.
     old = await svc.build_summary(db_session, date(2026, 7, 28), "day", now=at)

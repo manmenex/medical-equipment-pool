@@ -718,7 +718,7 @@ async def test_copy_text_shows_dash_for_every_zero_or_blank(client, seeded_users
         )
         assert r.status_code == 200, r.text
     text = (await _get(client, staff, "night", "/text")).text
-    assert text == expected_line_text("night", "28/7/2026")
+    assert text == expected_line_text("night", "28/7/2026", bme=0, ready=0, chargers=0, clamps=0, pin=0, pret=0)  # literal 0s outside ward lines
 
 
 async def test_redispatch_closed_transaction_open_state_at_cutoff(client, seeded_users, db_session):
@@ -874,7 +874,7 @@ def test_render_text_day_template_exact():
         "day", "01/12/2026",
         {"W6A": 1, "W7A": 2, "W8A": 3, "W9A": 4, "W10A": 5, "W11A": 6, "W4B": 7, "W5B": 8, "W6B": 9, "ICU3": 10,
          "RR": 11, "ER": 12},
-        bme=7, ready="-", chargers="-", clamps=5, pin=31, pret=6,
+        bme=7, ready=0, chargers=0, clamps=5, pin=31, pret=6,
     )
 
 
@@ -883,7 +883,7 @@ def test_render_text_night_template_exact():
         "night", "1/12/2026",
         {"W6": 1, "W7": 2, "W8": 3, "W9": 4, "W10": 5, "W11": 6, "W4 B": 7, "W5 B": 8, "W6 B": 9, "ICU 3": 10,
          "RR": 11, "ER": 12, "GI": 13, "HEMO": 14, "MED": 15, "ONCO": 16, "PED": 17},
-        bme=7, ready="-", chargers="-", clamps=5, pin=31, pret=6,
+        bme=7, ready=0, chargers=0, clamps=5, pin=31, pret=6,
     )
 
 

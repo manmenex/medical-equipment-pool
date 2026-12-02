@@ -605,8 +605,14 @@ async def standby_by_label(
 
 
 def _num(v: int | None) -> str:
-    """Owner decision: every zero (and every blank) shows as "-" in the LINE text."""
+    """D36: ward lines show "-" for zero or missing."""
     return "-" if not v else str(v)
+
+
+def _lit(v: int | None) -> str:
+    """D36: BME / ready / chargers / clamps / pneumatic lines show the literal number, 0 included;
+    "-" only when the value is unknown (None, e.g. no charger/clamp baseline yet)."""
+    return "-" if v is None else str(v)
 
 
 # D36 (Owner 2026-12-02): the Night and Day LINE messages have DIFFERENT lines.
@@ -651,12 +657,12 @@ def render_text(summary: StandbySummary, excluded_keys: frozenset[str] | set[str
         lines.append("")  # Night only: a blank line before BME
     # Day and Night share this tail.
     lines += [
-        f"BME = เครื่องใหม่ {_num(summary.bme_devices.effective_value)} เครื่อง",
-        f"🟢พร้อมใช้งาน {_num(summary.ready.effective_value)} เครื่อง",
-        f"สายชาร์จ = {_num(summary.chargers.effective_value)}  Clamp = {_num(summary.clamps.effective_value)}",
+        f"BME = เครื่องใหม่ {_lit(summary.bme_devices.effective_value)} เครื่อง",
+        f"🟢พร้อมใช้งาน {_lit(summary.ready.effective_value)} เครื่อง",
+        f"สายชาร์จ = {_lit(summary.chargers.effective_value)}  Clamp = {_lit(summary.clamps.effective_value)}",
         "🟡 Pneumatic PUMP🟡",
-        f"เครื่องที่ใช้งานอยู่ ⏩ : {_num(summary.pneumatic_in_use.effective_value)}",
-        f"รับคืนเครื่องวันนี้ ⏩ : {_num(summary.pneumatic_returned.effective_value)}",
+        f"เครื่องที่ใช้งานอยู่ ⏩ : {_lit(summary.pneumatic_in_use.effective_value)}",
+        f"รับคืนเครื่องวันนี้ ⏩ : {_lit(summary.pneumatic_returned.effective_value)}",
     ]
     return "\n".join(lines)
 
