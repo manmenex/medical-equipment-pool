@@ -733,25 +733,26 @@ async def test_verify_checklist_pages_blank_checks_one_row_per_receipt(db_sessio
     bed = EquipmentCategory(name="ALARMS, OCCUPANCY, BED")
     db_session.add(bed)
     await db_session.flush()
-    for i in range(60):  # 60 Day receipts -> 58 rows/page -> 2 checklist pages
+    for i in range(60):  # 60 Day receipts -> 2 checklist pages
         await _tx(db_session, w, ward=w.w6, category=w.pump, dispatched=at(27, 9), received=at(28, 9, i % 50),
                   op_d=w.bme_a, op_r=w.bme_a, checks_r=STD_OK, notes="free text", bcm=f"SYN-{i:03d}")
     await _tx(db_session, w, ward=w.w6, category=bed, dispatched=at(27, 9), received=at(28, 12), op_r=w.bme_a, bcm="SYN-BED")
     await db_session.commit()
     report = await svc.build_daily_report(db_session, D, 60)
     html_doc = forms.render_forms_html(report, "both", "day")
-    assert forms.checklist_rows_per_page() == 58
+    n = forms.checklist_rows_per_page()
+    assert n == 57
     checks = html_doc.split("<section class='page check'>")[1:]
     assert len(checks) == 2
     first = checks[0]
     for text in ("Equipment Verify Checklist", "Performance Check", "Cleaner", "Function Test", "Run Test",
                  "Battery Check", "Pass", "Fail", "Remark", "FI-CES-BCM-PO-001/2 แก้ไขครั้งที่ 04", "28/Jul/2026"):
         assert text in first, text
-    assert first.count("SYN-") == 58 and checks[1].count("SYN-") == 3  # 61 receipts, one row each
+    assert first.count("SYN-") == n and checks[1].count("SYN-") == 61 - n  # 61 receipts, one row each
     assert "Bed Alarms" in checks[1] or "Bed Alarms" in first
     # D23: usable rows are pre-ticked (5 ticks: Cleaner..Battery + Pass), never a cross;
     # no free text / HN-like data is printed.
-    assert first.count("chk-ok") == 58 * 5 and "chk-bad" not in first and "free text" not in first
+    assert first.count("chk-ok") == n * 5 and "chk-bad" not in first and "free text" not in first
     # Dispatch-only output has no checklist; the receipt-bearing outputs do.
     assert "page check" not in forms.render_forms_html(report, "dispatch", "day")
     pages = len(weasyprint.HTML(string=html_doc).render().pages)
@@ -831,5 +832,28 @@ async def test_verify_checklist_long_pdf_header_never_overlaps_rows(db_session, 
             codes = sorted((x for x in words if x["text"].startswith("SYN-")), key=lambda x: x["top"])
             assert codes
             assert max(x["bottom"] for x in heads) <= codes[0]["top"] + 0.5
+            footer = [x for x in words if x["text"].startswith("FI-CES-BCM-PO-001/2")]
+            assert footer
+            grid_bottom = max([r["bottom"] for r in page.rects] + [l["bottom"] for l in page.lines])
+            assert footer[0]["top"] - grid_bottom >= 6, (grid_bottom, footer[0]["top"])
+            print("CLEARANCE", footer[0]["top"] - grid_bottom)
             tops = [x["top"] for x in codes]
             assert all(b - a > 5 for a, b in zip(tops, tops[1:]))  # no stacked/overlapping rows
+
+
+@pytest.mark.asyncio
+async def test_verify_checklist_short_pdf_stays_on_one_page(db_session, seeded_users):
+    import io
+
+    import pdfplumber
+
+    w = await _world(db_session, seeded_users)
+    for i in range(10):
+        await _tx(db_session, w, ward=w.w6, category=w.pump, dispatched=at(27, 9), received=at(28, 9, i),
+                  op_d=w.bme_a, op_r=w.bme_a, checks_r=STD_OK, bcm=f"SYN-{i:03d}")
+    await db_session.commit()
+    report = await svc.build_daily_report(db_session, D, 60)
+    pdf = forms.render_forms_pdf(report, "receipt", "day")
+    with pdfplumber.open(io.BytesIO(pdf)) as doc:
+        check_pages = [p for p in doc.pages if "Equipment Verify Checklist" in (p.extract_text() or "")]
+    assert len(check_pages) == 1

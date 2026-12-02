@@ -76,6 +76,8 @@ CHECK_HEAD = ("Date", "ME.Code", "Performance Check", "Status", "Remark")
 CHECK_SUB = ("Cleaner", "Function Test", "Run Test", "Battery Check", "Pass", "Fail")
 CHECK_FOOTER_LEFT = "FI-CES-BCM-PO-001/2 แก้ไขครั้งที่ 04"
 PAGE_W, PAGE_H, MARGIN_X, MARGIN_Y = 595.28, 841.89, 18.0, 54.0
+# Bottom space kept clear of the sheet for the footer (21.6pt offset + text height + gap).
+CHECK_FOOTER_RESERVE = 60.0
 
 # Measurements of the paper form (pt): column widths, header row heights.
 COLUMN_WIDTHS = {
@@ -243,10 +245,10 @@ def _s(pt: float) -> str:
 
 
 def checklist_rows_per_page() -> int:
-    """Rows that fit under the title + 3 logo rows + 3 header rows (58 on A4)."""
+    """Rows that fit under the title + 3 logo rows + 3 header rows, above the footer."""
     scale = _check_scale()
     head = (CHECK_TITLE_H + CHECK_ROW_H * 6) * scale
-    room = PAGE_H - 2 * MARGIN_Y - head
+    room = PAGE_H - MARGIN_Y - CHECK_FOOTER_RESERVE - head
     return max(1, int(room / (CHECK_ROW_H * scale)))
 
 
