@@ -9780,12 +9780,13 @@ opening-balance transactions are created.
     keys on the dedicated listener get the HN under the existing D29 rules, as
     for any dispatch event. A second ward change compensates the latest
     non-corrected dispatch event, so the chain stays correct.
-  - If the transaction is closed and its receipt event is also visible, (c) one
-    further new non-correction `receipt` event follows (`event_time` = the
-    original `returned_at`, same fields as a normal receipt, no HN), so the
-    consumer ends in the closed state. The old receipt is not compensated. If the
-    receipt is still inside its hold-back window nothing extra is emitted; it
-    becomes visible later with the ward read at serve time.
+  - If the transaction is closed, (c) one further new non-correction `receipt`
+    event is ALWAYS emitted after the new dispatch (`event_time` = the original
+    `returned_at`, same fields as a normal receipt, no HN), so the consumer ends
+    in the closed state. This holds even when the old receipt is still inside its
+    hold-back window: the reader serves strictly by `seq`, so the old receipt
+    would otherwise be served before the correction and the new dispatch. The old
+    receipt is not compensated.
   - The new dispatch (and receipt) event is subject to the normal hold-back, so
     for a short window the consumer sees the compensating correction before the
     replacement dispatch.
