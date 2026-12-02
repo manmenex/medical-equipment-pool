@@ -9910,9 +9910,13 @@ opening-balance transactions are created.
     Clinic; PED = Pediatrics Clinic.
   - The line lists are fixed per cut-off. A ward that exists in the system but
     is not in a cut-off's template is not shown in that cut-off's text (it
-    still appears in the page table and the Excel). A template row with no
-    system row, or a zero value, prints `-` (for example `W9A = - เครื่อง`,
-    `สายชาร์จ = -  Clamp = 5`). The existing admin LINE ward checkboxes still
+    still appears in the page table and the Excel). On ward lines a template
+    row with no system row, or a zero value, prints `-` (for example
+    `W9A = - เครื่อง`). The BME, 🟢พร้อมใช้งาน, สายชาร์จ/Clamp and Pneumatic
+    lines print the literal number, including 0 (for example
+    `🟢พร้อมใช้งาน 0 เครื่อง`, `สายชาร์จ = 0  Clamp = 7`), as in the Owner's
+    example; `-` appears there only when the value is unknown (no
+    charger/clamp baseline yet). The existing admin LINE ward checkboxes still
     apply (an excluded ward's line is left out). Values are the effective
     (edited) values, as before.
   - The pneumatic "เครื่องที่ใช้งานอยู่" is N Smart's "ถูกยืม" while the D35
