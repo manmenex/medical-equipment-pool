@@ -146,7 +146,7 @@ export async function forceUpdateApp(
   // Never strand the device without an app: the server must answer first.
   if (typeof navigator !== "undefined" && navigator.onLine === false) return "offline";
   try {
-    const res = await fetch("/index.html", { cache: "no-store" });
+    const res = await fetch("/api/v1/health", { cache: "no-store" });
     if (!res.ok) return "offline";
   } catch {
     return "offline";

@@ -206,7 +206,7 @@ describe("auto-apply and force update (Owner request 2026-12-02)", () => {
     const unregister = vi.fn().mockResolvedValue(true);
     const post = vi.fn();
     vi.stubGlobal("navigator", { serviceWorker: { getRegistrations: async () => [{ waiting: { postMessage: post }, unregister }] } });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true }));
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => ({ ok: u === "/api/v1/health" })));
     const idbDelete = vi.spyOn(globalThis.indexedDB, "deleteDatabase");
     const reload = vi.fn();
     expect(await forceUpdateApp(false, reload)).toBeNull();
@@ -232,7 +232,8 @@ describe("auto-apply and force update (Owner request 2026-12-02)", () => {
     vi.stubGlobal("caches", { keys: async () => ["workbox-precache-x"], delete: del });
     const unregister = vi.fn();
     vi.stubGlobal("navigator", { onLine: true, serviceWorker: { getRegistrations: async () => [{ unregister }] } });
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("down")));
+    // health fails even though the precached index.html would succeed
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => { if (u === "/api/v1/health") throw new Error("down"); return { ok: true }; }));
     const reload = vi.fn();
     expect(await forceUpdateApp(false, reload)).toBe("offline");
     vi.stubGlobal("navigator", { onLine: false, serviceWorker: { getRegistrations: async () => [{ unregister }] } });
