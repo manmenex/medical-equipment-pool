@@ -9878,3 +9878,57 @@ opening-balance transactions are created.
 - **Source:** Owner decision in chat, 2026-12-02. Docs-only Governance PR; the
   implementation PR follows.
 - **Status:** Approved; implementation follows.
+
+## 2026-12-02 (second set) — Night and Day LINE messages have different, fixed lines (D36)
+
+- **Facts:** PR #326 (D35, same day) made the Night and Day LINE texts carry
+  identical lines, and D35 added `Bed Alarms ⏩ : n` and an N Smart source line
+  to the LINE text. The Owner then showed the real messages the staff post: the
+  two cut-offs are different messages.
+- **Decision (Owner, in chat, 2026-12-02):** **D36**, the "Copy text" LINE
+  message (and, because the Excel sheet "ข้อความ LINE" is that text, that
+  sheet) is one of two fixed templates chosen by the cut-off. LINE text only:
+  the Excel, the page and every number are unchanged.
+  - **Day (สรุปกะ Day 20:00):** line 1 `Infusion pump standby`, a blank line, the
+    date as `dd/mm/yyyy` (zero-padded), a blank line, then `<label> = <n> เครื่อง`
+    for, in this order, W5A, W6A, W7A, W8A, W9A, W10A, W11A, W4B, W5B, W6B,
+    ICU3, RR, ER; then
+    `BME = เครื่องใหม่ <n> เครื่อง`, `🟢พร้อมใช้งาน <n> เครื่อง`,
+    `สายชาร์จ = <n>  Clamp = <n>`, `🟡 Pneumatic PUMP🟡`,
+    `เครื่องที่ใช้งานอยู่ ⏩ : <n>`, `รับคืนเครื่องวันนี้ ⏩ : <n>`.
+  - **Night (สรุปกะ Night 08:00):** the same first four lines but the date as
+    `d/m/yyyy` (not padded), then the ward lines in this order: W11, W10, W9,
+    W8, W7, W6, W5, RR, `ICU 3`, GI, HEMO, MED, ONCO, PED, ER, `W6 B`, `W5 B`,
+    `W4 B`; then a blank line; then the same BME / พร้อมใช้งาน / สายชาร์จ-Clamp /
+    Pneumatic block as Day (revised by the Owner the same day: Night also has
+    the พร้อมใช้งาน line and the Pneumatic block).
+  - Printed label to Standby row (the layout slot label used by the page table
+    and the daily Excel): W5A/W5 = Ward 5 (IPD ตึก A), likewise W6..W11 = Ward 6..11;
+    W4B/W4 B, W5B/W5 B, W6B/W6 B = W4B, W5B, W6B; ICU3/ICU 3 = ICU3; RR =
+    Recovery Room; ER = Emergency/Trauma Center; GI = Gastroenterology Clinic;
+    HEMO = Hemodialysis Clinic; MED = Internal Medicine Clinic; ONCO = Oncology
+    Clinic; PED = Pediatrics Clinic.
+  - The line lists are fixed per cut-off. A ward that exists in the system but
+    is not in a cut-off's template is not shown in that cut-off's text (it
+    still appears in the page table and the Excel). On ward lines a template
+    row with no system row, or a zero value, prints `-` (for example
+    `W9A = - เครื่อง`). The BME, 🟢พร้อมใช้งาน, สายชาร์จ/Clamp and Pneumatic
+    lines print the literal number, including 0 (for example
+    `🟢พร้อมใช้งาน 0 เครื่อง`, `สายชาร์จ = 0  Clamp = 7`), as in the Owner's
+    example; `-` appears there only when the value is unknown (no
+    charger/clamp baseline yet). The existing admin LINE ward checkboxes still
+    apply (an excluded ward's line is left out). Values are the effective
+    (edited) values, as before.
+  - The pneumatic "เครื่องที่ใช้งานอยู่" is N Smart's "ถูกยืม" while the D35
+    snapshot is fresh (unchanged).
+  - The `Bed Alarms ⏩ : n` line and the N Smart source line are **not** in the
+    LINE text. The Bed Alarms number and the source/time stay where D35 /
+    PR #328 put them (Excel and page); nothing is added there.
+- **Amends:** D35 (and PR #326): "Night and Day texts have the same lines" and
+  "the LINE text gains Bed Alarms and a source line" are replaced by the two
+  templates above; D35's Excel and page behaviour stands. D16/D25 LINE-text
+  wording (one message layout) is replaced by the per-cut-off templates.
+- **Source:** Owner decision in chat, 2026-12-02, with the real Day and Night
+  messages as examples. Docs-only Governance PR; the implementation PR follows
+  (stacked on #328).
+- **Status:** Approved; implementation follows.
