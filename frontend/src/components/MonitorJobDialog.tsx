@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState, type ReactNode } from "react";
 
+import { ModalBackdrop, MODAL_PANEL_SCROLL_CLASS, useModalPanel } from "@/components/ModalBackdrop";
 import { N_SMART_VOID_WARNING, composeReason } from "@/components/TransactionCorrectionMenu";
 import { useQuickPresets } from "@/hooks/useQuickPresets";
 import { apiErrorMessage } from "@/services/api";
@@ -35,6 +36,8 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
   const [wardId, setWardId] = useState("");
   const [busy, setBusy] = useState(false);
   const [editInstead, setEditInstead] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useModalPanel(panelRef);
   const running = useRef(false); // synchronous guard against a fast double tap
   const [lockedFor, setLockedFor] = useState<MonitorEvent[] | null>(null);
   const [progress, setProgress] = useState<Record<string, Progress>>({});
@@ -91,13 +94,15 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
   const finished = values.length > 0 && !busy;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 p-4 sm:items-center" onClick={() => !busy && onClose()}>
+    <ModalBackdrop onClick={() => !busy && onClose()}>
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="แก้ไขงานนี้"
         onClick={(e) => e.stopPropagation()}
-        className="surface flex max-h-[90vh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-xl border p-4"
+        className={`surface flex w-full max-w-md flex-col gap-3 rounded-xl border p-4 ${MODAL_PANEL_SCROLL_CLASS}`}
       >
         <h2 className="text-base font-semibold">แก้ไขงานนี้</h2>
         <p className="text-sm text-[var(--text-muted)]">
@@ -235,6 +240,6 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
           ปิด
         </button>
       </div>
-    </div>
+    </ModalBackdrop>
   );
 }
