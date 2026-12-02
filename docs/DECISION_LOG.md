@@ -9837,3 +9837,44 @@ opening-balance transactions are created.
 - **Source:** Owner decision in chat, 2026-12-02. Docs-only Governance PR; the
   implementation PR follows.
 - **Status:** Approved; implementation follows.
+
+## 2026-12-02 — N Smart per-type loan counts reported back and used by the Standby summary (D35)
+
+- **Facts:** the Standby summary's pneumatic "เครื่องที่ใช้งานอยู่" (and the
+  bed-alarm ("ALARMS, OCCUPANCY, BED", one N Smart type) loan count the Owner also reports in LINE) are counted
+  from this system's own dispatches, which differ from what N Smart shows. The
+  external keying tool (NsmartReserve) can read N Smart's "แสดงรายการข้อมูลเครื่องมือที่เปิดให้ยืม"
+  page (columns ชนิดเครื่องมือ, รวม, ว่าง, ถูกยืม).
+- **Decision (Owner, in chat, 2026-12-02):** **D35**, using the same `keying_report`
+  channel as D34:
+  - `POST /api/v1/export/type-counts` with a `keying_report`-scoped key accepts
+    `{"counts": [{"type", "total", "available", "lent"}, ...] (at most 100), "reported_at": ISO}`
+    and **replaces** the stored snapshot (one row per equipment type, with
+    `reported_at`). Unknown fields are rejected.
+  - The Standby summary uses N Smart's "ถูกยืม" as the in-use number for
+    PNEUMATIC PUMP and for ALARMS, OCCUPANCY, BED ("ยึดถือตามข้อมูลในหน้านี้"),
+    in both the LINE text and the Excel, and shows the snapshot time. Type names
+    match case- and space-insensitively. Staff edits still win over it.
+  - If there is no snapshot newer than 1 hour, the system's own count is used
+    and the page/text say so.
+  - The snapshot is used only if it is at most 1 hour old AND the cut-off is no
+    more than 12 hours before the snapshot time (a past date is never filled
+    from today's counts).
+  - LINE text: a ward with a Stand By count or a stored edit at either cut-off
+    of the date is listed at both cut-offs, with "-" for zero, so Night and Day
+    texts have the same lines. The text gains `Bed Alarms ⏩ : n` and a source
+    line, "ตัวเลขจาก N Smart เวลา HH:MM" or, in the fallback, "ตัวเลขจากระบบเอง
+    (ไม่มีข้อมูล N Smart ที่ใหม่กว่า 1 ชม.)".
+- **Safeguards:** this system never writes to, calls, or depends on N Smart; the
+  counts are informational data supplied by the tool. No patient data, no HN.
+  No effect on the lifecycle or equipment states.
+- **Amends:** "No MEMS integration" boundary text (AGENTS.md,
+  `docs/BUSINESS_RULES.md`, `docs/ARCHITECTURE_GUARDRAILS.md`),
+  `docs/api/export.md`, and **D25** (same day, Owner): the Excel "Stand By"
+  column now follows the edited values (LINE text and Excel agree), with the
+  computed value kept in a separate "ค่าระบบ" column and the LINE message in a
+  sheet "ข้อความ LINE". Not changed: no MEMS integration in the sense that this
+  system never calls N Smart; no patient tracking; HN rules (D29).
+- **Source:** Owner decision in chat, 2026-12-02. Docs-only Governance PR; the
+  implementation PR follows.
+- **Status:** Approved; implementation follows.

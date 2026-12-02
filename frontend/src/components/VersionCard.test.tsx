@@ -61,3 +61,17 @@ describe("VersionCard", () => {
     expect(screen.queryByText(HINT)).toBeNull();
   });
 });
+
+describe("VersionCard force button", () => {
+  it("shows the force button only on mismatch", async () => {
+    fetchServerVersion.mockResolvedValue({ version: SHA_B, build_time: "" });
+    renderCard({ appVersion: SHA_A, appBuildTime: "" });
+    expect(await screen.findByText("บังคับอัปเดตแอป")).toBeTruthy();
+  });
+  it("hides it when versions match", async () => {
+    fetchServerVersion.mockResolvedValue({ version: SHA_A, build_time: "" });
+    renderCard({ appVersion: SHA_A, appBuildTime: "" });
+    await waitFor(() => expect(screen.getAllByText("aaaaaaa")).toHaveLength(2));
+    expect(screen.queryByText("บังคับอัปเดตแอป")).toBeNull();
+  });
+});
