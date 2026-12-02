@@ -63,7 +63,7 @@ export function LoginPage() {
       await whenLogoutWipeDone();
       const { access_token } = await login(identifier, password);
       try {
-        if (remember) localStorage.setItem(REMEMBERED_USERNAME_KEY, identifier);
+        if (remember) localStorage.setItem(REMEMBERED_USERNAME_KEY, identifier.trim());
         else localStorage.removeItem(REMEMBERED_USERNAME_KEY);
       } catch {
         /* storage unavailable: remembering is a convenience only */
@@ -121,6 +121,7 @@ export function LoginPage() {
             id="login-password"
             name="password"
             autoComplete="current-password"
+            autoFocus={initialRemembered !== ""}
             type={showPassword ? "text" : "password"}
             value={password}
             onChange={(e) => setPassword(e.target.value)}

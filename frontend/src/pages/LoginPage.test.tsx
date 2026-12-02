@@ -189,4 +189,24 @@ describe("LoginPage remember username", () => {
     expect(u.closest("form")).toHaveAttribute("method", "post");
     expect(screen.getByRole("button", { name: /เข้าสู่ระบบ/ })).toHaveAttribute("type", "submit");
   });
+
+  it("focuses the password when a username is remembered, else the username", () => {
+    localStorage.setItem(KEY, "nurse1");
+    const first = renderPage();
+    expect(screen.getByLabelText("รหัสผ่าน")).toBe(document.activeElement);
+    first.unmount();
+    localStorage.clear();
+    renderPage();
+    expect(screen.getByLabelText("รหัสพนักงาน / อีเมล")).toBe(document.activeElement);
+  });
+
+  it("stores the trimmed username", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByLabelText("จดจำชื่อผู้ใช้"));
+    await user.type(screen.getByLabelText("รหัสพนักงาน / อีเมล"), "  bob  ");
+    await user.type(screen.getByLabelText("รหัสผ่าน"), "pw");
+    await user.click(screen.getByRole("button", { name: /เข้าสู่ระบบ/ }));
+    await waitFor(() => expect(localStorage.getItem(KEY)).toBe("bob"));
+  });
 });
