@@ -132,9 +132,9 @@ async def test_render_text_hides_excluded_rows_even_when_positive():
     s = svc.StandbySummary(
         summary_date=date(2026, 7, 28), cutoff="night", cutoff_at=datetime.now(timezone.utc),
         business_day_start=datetime.now(timezone.utc), infusion_categories=[], pneumatic_categories=[],
-        wards=[f("ward:W5A", "W5A", 3), f("ward:W5B", "W5B", 2)], bme_devices=z, chargers=z, clamps=z, ready=z,
+        wards=[f("ward:Ward 5", "Ward 5", 3), f("ward:W5B", "W5B", 2)], bme_devices=z, chargers=z, clamps=z, ready=z,
         baseline=svc.Baseline(None, None, None), pneumatic_in_use=z, pneumatic_returned=z,
     )
-    assert "W5A = 3 เครื่อง" in svc.render_text(s)
-    out = svc.render_text(s, {"ward:W5A"})
-    assert "W5A" not in out and "W5B = 2 เครื่อง" in out
+    assert "W5 = 3 เครื่อง" in svc.render_text(s)
+    out = svc.render_text(s, {"ward:Ward 5"})
+    assert "W5 =" not in out and "W5 B = 2 เครื่อง" in out

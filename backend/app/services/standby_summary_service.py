@@ -609,18 +609,47 @@ def _num(v: int | None) -> str:
     return "-" if not v else str(v)
 
 
+# D36 (Owner 2026-12-02): the Night and Day LINE messages have DIFFERENT lines.
+# Each template is the fixed ordered list of (printed label, Standby row label);
+# the row label is the layout slot label used by the page table / daily Excel
+# (see daily_report_service.WARD_LAYOUT). A row the system does not have prints
+# "-". Rows not listed for a cut-off are not shown in that cut-off's text.
+LINE_WARD_TEMPLATES: dict[str, tuple[tuple[str, str], ...]] = {
+    "day": (
+        ("W5A", "Ward 5"), ("W6A", "Ward 6"), ("W7A", "Ward 7"), ("W8A", "Ward 8"),
+        ("W9A", "Ward 9"), ("W10A", "Ward 10"), ("W11A", "Ward 11"),
+        ("W4B", "W4B"), ("W5B", "W5B"), ("W6B", "W6B"),
+        ("ICU3", "ICU3"), ("RR", "RR"), ("ER", "ER"),
+    ),
+    "night": (
+        ("W11", "Ward 11"), ("W10", "Ward 10"), ("W9", "Ward 9"), ("W8", "Ward 8"),
+        ("W7", "Ward 7"), ("W6", "Ward 6"), ("W5", "Ward 5"),
+        ("RR", "RR"), ("ICU 3", "ICU3"),
+        ("GI", "Gastroenterology Clinic"), ("HEMO", "Hemodialysis Clinic"),
+        ("MED", "Internal Medicine Clinic"), ("ONCO", "Oncology Clinic"), ("PED", "Pediatrics Clinic"),
+        ("ER", "ER"),
+        ("W6 B", "W6B"), ("W5 B", "W5B"), ("W4 B", "W4B"),
+    ),
+}
+
+
+def _line_date(d: date, cutoff: str) -> str:
+    # Day: dd/mm/yyyy zero-padded; Night: d/m/yyyy not padded (as the staff write them).
+    return f"{d.day:02d}/{d.month:02d}/{d.year}" if cutoff == "day" else f"{d.day}/{d.month}/{d.year}"
+
+
 def render_text(summary: StandbySummary, excluded_keys: frozenset[str] | set[str] = frozenset()) -> str:
-    d = summary.summary_date
-    lines = ["Infusion pump standby", f"{d.day:02d}/{d.month:02d}/{d.year}"]
-    # LINE text keeps the admin sort_order (stable: layout order breaks ties).
-    for w in sorted(summary.wards, key=lambda w: w.text_order):
-        v = w.effective_value
-        # Same rows as before D18: every admin-mapped ward (zero shows "-"), plus any
-        # row with standby or an edit; empty layout placeholder rows stay out.
-        if not w.in_text or w.key in excluded_keys:
+    """D36: the LINE text for ``summary.cutoff`` (Day and Night differ); effective (edited) values."""
+    rows = {_n(w.label): w for w in summary.wards}
+    lines = ["Infusion pump standby", "", _line_date(summary.summary_date, summary.cutoff), ""]
+    for printed, row_label in LINE_WARD_TEMPLATES[summary.cutoff]:
+        w = rows.get(_n(row_label))
+        if w is not None and w.key in excluded_keys:
             continue
-        name = w.text_label or w.label
-        lines.append(f"{name} = -" if not v else f"{name} = {v} เครื่อง")
+        lines.append(f"{printed} = {_num(w.effective_value if w else None)} เครื่อง")
+    if summary.cutoff == "night":
+        lines.append("")  # Night only: a blank line before BME
+    # Day and Night share this tail.
     lines += [
         f"BME = เครื่องใหม่ {_num(summary.bme_devices.effective_value)} เครื่อง",
         f"🟢พร้อมใช้งาน {_num(summary.ready.effective_value)} เครื่อง",
@@ -629,9 +658,6 @@ def render_text(summary: StandbySummary, excluded_keys: frozenset[str] | set[str
         f"เครื่องที่ใช้งานอยู่ ⏩ : {_num(summary.pneumatic_in_use.effective_value)}",
         f"รับคืนเครื่องวันนี้ ⏩ : {_num(summary.pneumatic_returned.effective_value)}",
     ]
-    # D35: same lines at both cut-offs; the source line says where the in-use numbers came from.
-    lines += [f"{ln.type} ⏩ : {_num(ln.value)}" for ln in summary.loans]
-    lines.append(nsmart_source_text(summary))
     return "\n".join(lines)
 
 
