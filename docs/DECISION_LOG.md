@@ -9760,3 +9760,47 @@ opening-balance transactions are created.
 - **Source:** Owner decision in chat, 2026-11-30. Docs-only Governance PR; the
   implementation PR follows.
 - **Status:** Approved; implementation follows.
+
+## 2026-12-02 — Ward correction is sent to the export API consumer (D33)
+
+- **Facts:** the read-only export API emits events when a dispatch/receipt is
+  recorded; `ward` is read when the page is served. Until now a later ward
+  correction (PR9A) emitted nothing, so a consumer that had already processed
+  the dispatch (the external N Smart keying tool) kept the old ward.
+- **Decision (Owner, in chat, 2026-12-02: "ทำให้แก้ Ward ส่งไป NsmartReserve
+  ด้วยครับ"):** **D33**, a ward correction on a dispatch is visible to the
+  export API consumer:
+  - If the transaction's latest live dispatch event is already visible to
+    consumers (past its D28 hold-back), the correction emits (a) one
+    compensating correction event for that dispatch (same shape as a D28 void
+    compensation: `correction = true`, `corrects_event_id` = the original, no
+    HN) and (b) one new non-correction `dispatch` event for the same
+    transaction with the corrected ward and the original `borrowed_at` as
+    `event_time`. The new event carries no HN in the base payload; `hn`-scoped
+    keys on the dedicated listener get the HN under the existing D29 rules, as
+    for any dispatch event. A second ward change compensates the latest
+    non-corrected dispatch event, so the chain stays correct.
+  - If the transaction is closed, (c) one further new non-correction `receipt`
+    event is ALWAYS emitted after the new dispatch (`event_time` = the original
+    `returned_at`, same fields as a normal receipt, no HN), so the consumer ends
+    in the closed state. This holds even when the old receipt is still inside its
+    hold-back window: the reader serves strictly by `seq`, so the old receipt
+    would otherwise be served before the correction and the new dispatch. The old
+    receipt is not compensated.
+  - The new dispatch (and receipt) event is subject to the normal hold-back, so
+    for a short window the consumer sees the compensating correction before the
+    replacement dispatch.
+  - If the original dispatch event is still inside its hold-back window, nothing
+    is emitted (the ward is read at serve time).
+  - Unchanged: corrections of a receipt-only field; a ward correction after the
+    transaction is voided (D28); demo/loan exclusion (D14); legacy-sheet labels.
+- **Safeguards:** no HN in logs, audit, compensation events or any other
+  surface; the audit entry for the ward correction is unchanged.
+- **Amends:** D28 ("Ward: the existing audited ward correction is unchanged")
+  and `docs/api/export.md` ("A later ward correction does not emit a new
+  event"). Not changed: ward correction stays audited, is not a transfer, and
+  records only the corrected first ward; no patient tracking; this system still
+  never calls N Smart.
+- **Source:** Owner decision in chat, 2026-12-02. Docs-only Governance PR; the
+  implementation PR follows.
+- **Status:** Approved; implementation follows.
