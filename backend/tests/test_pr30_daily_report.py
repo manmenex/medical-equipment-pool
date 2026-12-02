@@ -801,3 +801,35 @@ async def test_receipt_form_never_prints_system_note_labels(db_session, seeded_u
     assert "legacy sheet" not in html_doc and "Somchai" in html_doc and "WardPerson" in html_doc
     by["BCM-GOOD"].operator_name = junk  # print-time guard even if an upstream layer leaks
     assert "legacy sheet" not in forms.render_forms_html(report, "receipt", "day")
+
+
+@pytest.mark.asyncio
+async def test_verify_checklist_long_pdf_header_never_overlaps_rows(db_session, seeded_users):
+    """Every page of a multi-page checklist shows the header once, above the first data row."""
+    import io
+    import os
+
+    import pdfplumber
+
+    w = await _world(db_session, seeded_users)
+    for i in range(80):  # synthetic BCM codes only
+        await _tx(db_session, w, ward=w.w6, category=w.pump, dispatched=at(27, 9), received=at(28, 9, i % 50),
+                  op_d=w.bme_a, op_r=w.bme_a, checks_r=STD_OK, bcm=f"SYN-{i:03d}")
+    await db_session.commit()
+    report = await svc.build_daily_report(db_session, D, 60)
+    pdf = forms.render_forms_pdf(report, "receipt", "day")
+    if os.environ.get("CHECKLIST_SAMPLE_PDF"):
+        with open(os.environ["CHECKLIST_SAMPLE_PDF"], "wb") as fh:
+            fh.write(pdf)
+    with pdfplumber.open(io.BytesIO(pdf)) as doc:
+        check_pages = [p for p in doc.pages if "Equipment Verify Checklist" in (p.extract_text() or "")]
+        assert len(check_pages) >= 2
+        for page in check_pages:
+            words = page.extract_words()
+            assert [x["text"] for x in words].count("Performance") == 1  # header drawn once per page
+            heads = [x for x in words if x["text"] in ("Equipment", "Performance", "Cleaner", "ME.Code")]
+            codes = sorted((x for x in words if x["text"].startswith("SYN-")), key=lambda x: x["top"])
+            assert codes
+            assert max(x["bottom"] for x in heads) <= codes[0]["top"] + 0.5
+            tops = [x["top"] for x in codes]
+            assert all(b - a > 5 for a, b in zip(tops, tops[1:]))  # no stacked/overlapping rows

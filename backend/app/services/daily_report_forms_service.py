@@ -31,6 +31,7 @@ from it. Only the date, the BCM Code and the equipment type are printed.
 
 import base64
 import html
+import re
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -210,7 +211,7 @@ def _page_html(events: list[DailyEvent], kind: str, form_date: date) -> str:
         f"<th rowspan='2'>{hc(bme_head, 6, FS_HEAD)}</th>"
         f"<th rowspan='3'>{hc(COL_TIME, 7, FS_HEAD)}</th><th rowspan='3'>{hc(COL_NOTES, 8, FS_HEAD)}</th></tr>"
         f"<tr style='height:{h2}pt'>{''.join(f'<th class=sub>{hc(a, i, FS_HEAD)}</th>' for i, (a, _) in enumerate(COL_CHECKS, 1))}</tr>"
-        f"<tr style='height:{h3}pt'>{''.join(f'<th class=small>{hc(b, i, FS_HEAD_SMALL)}</th>' for i, (_, b) in enumerate(COL_CHECKS, 1))}"
+        f"<tr style='height:{h3}'>{''.join(f'<th class=small>{hc(b, i, FS_HEAD_SMALL)}</th>' for i, (_, b) in enumerate(COL_CHECKS, 1))}"
         f"<th class=small>{hc('( User )', 4, FS_HEAD_SMALL)}</th><th class=small>{hc('( BME )', 6, FS_HEAD_SMALL)}</th></tr></thead>"
     )
     body = "".join(_row_html(e, kind) for e in padded)
@@ -231,6 +232,16 @@ def _check_scale() -> float:
     return (PAGE_W - 2 * MARGIN_X) / sum(CHECK_COLUMNS)
 
 
+def _s(pt: float) -> str:
+    """A paper-form measurement scaled to the printable width, as a CSS length.
+
+    The sheet is laid out at its final size rather than shrunk with a CSS
+    transform: a transform scales only the painted result, so the unscaled
+    layout (taller than the page) was fragmented by WeasyPrint onto the next
+    page, over that page's header and rows."""
+    return f"{pt * _check_scale():.3f}pt"
+
+
 def checklist_rows_per_page() -> int:
     """Rows that fit under the title + 3 logo rows + 3 header rows (58 on A4)."""
     scale = _check_scale()
@@ -245,11 +256,18 @@ def _check_remark(e: DailyEvent) -> str:
     return FORM_NOTE_LABELS.get(role or "") or ROLE_SHORT_NAMES.get(role or "") or e.category_name
 
 
+def _fit_scaled(remark: str) -> str:
+    fit = _fit(remark, CHECK_COLUMNS[8], 10)
+    if not fit:
+        return ""
+    size = float(re.search(r"font-size:([\d.]+)pt", fit).group(1))  # type: ignore[union-attr]
+    return f" style='font-size:{size * _check_scale():.2f}pt'"
+
+
 def _check_page_html(rows: list[DailyEvent], form_date: date) -> str:
     cells = lambda n: "<td><div class='c'></div></td>" * n  # noqa: E731
-    scale = _check_scale()
     per_page = checklist_rows_per_page()
-    cols = "".join(f"<col style='width:{w}pt'>" for w in CHECK_COLUMNS)
+    cols = "".join(f"<col style='width:{_s(w)}'>" for w in CHECK_COLUMNS)
     body = []
     for e in rows:
         code, remark = with_badge(e.bcm_code, e.source), _check_remark(e)
@@ -260,25 +278,25 @@ def _check_page_html(rows: list[DailyEvent], form_date: date) -> str:
         body.append(
             f"<tr><td><div class='c'>{_e(format_date(form_date))}</div></td>"
             f"<td><div class='c'>{_e(code)}</div></td>{marks}"
-            f"<td><div class='c'><span{_fit(remark, CHECK_COLUMNS[8], 10)}>{_e(remark)}</span></div></td>{cells(1)}</tr>"
+            f"<td><div class='c'><span{_fit_scaled(remark)}>{_e(remark)}</span></div></td>{cells(1)}</tr>"
         )
     body.extend(f"<tr>{cells(10)}</tr>" for _ in range(per_page - len(rows)))
-    h3 = CHECK_ROW_H * 3 - 0.75
+    h3 = _s(CHECK_ROW_H * 3 - 0.75)
     head = (
         f"<tr><td colspan='9'><div class='c t'>{CHECK_TITLE}</div></td><td><div class='c t'></div></td></tr>"
         + f"<tr>{cells(10)}</tr>" * 3
-        + f"<tr><td rowspan='3'><div class='c' style='height:{h3}pt'>{CHECK_HEAD[0]}</div></td>"
-        f"<td rowspan='3'><div class='c' style='height:{h3}pt'>{CHECK_HEAD[1]}</div></td>"
+        + f"<tr><td rowspan='3'><div class='c' style='height:{h3}'>{CHECK_HEAD[0]}</div></td>"
+        f"<td rowspan='3'><div class='c' style='height:{h3}'>{CHECK_HEAD[1]}</div></td>"
         f"<td colspan='4'><div class='c'>{CHECK_HEAD[2]}</div></td><td colspan='2'><div class='c'>{CHECK_HEAD[3]}</div></td>"
-        f"<td rowspan='3'><div class='c' style='height:{h3}pt'>{CHECK_HEAD[4]}</div></td>"
-        f"<td rowspan='3'><div class='c' style='height:{h3}pt'></div></td></tr>"
+        f"<td rowspan='3'><div class='c' style='height:{h3}'>{CHECK_HEAD[4]}</div></td>"
+        f"<td rowspan='3'><div class='c' style='height:{h3}'></div></td></tr>"
         f"<tr>{''.join(f'<td><div class=c>{t}</div></td>' for t in CHECK_SUB)}</tr>"
         f"<tr>{cells(6)}</tr>"
     )
     return (
         "<section class='page check'>"
-        f"<div class='sheet' style='transform:scale({scale:.4f})'><img class='logo' src='{_logo_uri()}'>"
-        f"<table style='width:{sum(CHECK_COLUMNS)}pt'><colgroup>{cols}</colgroup><tbody>{head}{''.join(body)}</tbody></table></div>"
+        f"<div class='sheet'><img class='logo' src='{_logo_uri()}'>"
+        f"<table style='width:{_s(sum(CHECK_COLUMNS))}'><colgroup>{cols}</colgroup><tbody>{head}{''.join(body)}</tbody></table></div>"
         f"<div class='footer left'>{CHECK_FOOTER_LEFT}</div><div class='footer right'>{FOOTER_RIGHT}</div>"
         "</section>"
     )
@@ -350,13 +368,16 @@ tbody tr {{ height: {ROW_H}pt; }}
 .c.code {{ justify-content: flex-start; padding-left: 2pt; }}
 .c.note {{ line-height: 1.05; }}
 .chk {{ vertical-align: middle; }}
-.sheet {{ position: absolute; left: {MARGIN_X}pt; top: {MARGIN_Y}pt; transform-origin: 0 0; }}
-.sheet .logo {{ position: absolute; left: 3pt; top: {CHECK_TITLE_H + 6}pt; width: 110.25pt; height: 33pt; }}
+.sheet {{ position: absolute; left: {MARGIN_X}pt; top: {MARGIN_Y}pt; }}
+.sheet .logo {{ position: absolute; left: {_s(3)}; top: {_s(CHECK_TITLE_H + 6)}; width: {_s(110.25)}; height: {_s(33)}; }}
 .sheet table {{ width: auto; }}
-.sheet tbody tr {{ height: {CHECK_ROW_H}pt; }}
+.sheet tbody tr {{ height: {_s(CHECK_ROW_H)}; }}
+.sheet th, .sheet td {{ border-width: {_s(0.75)}; padding: 0 {_s(1)}; }}
+.sheet svg.chk:first-child {{ width: {_s(12)}; height: {_s(9.5)}; }}
+.sheet svg.chk[viewBox="0 0 20 20"] {{ width: {_s(9.5)}; height: {_s(9.5)}; }}
 .sheet {{ font-family: "Noto Sans Thai PDF", sans-serif; }}
-.sheet .c {{ height: {CHECK_ROW_H - 0.75}pt; font-size: 10pt; padding: 0 2pt; }}
-.sheet .c.t {{ height: {CHECK_TITLE_H - 0.75}pt; font-size: 12pt; }}
+.sheet .c {{ height: {_s(CHECK_ROW_H - 0.75)}; font-size: {_s(10)}; padding: 0 {_s(2)}; }}
+.sheet .c.t {{ height: {_s(CHECK_TITLE_H - 0.75)}; font-size: {_s(12)}; }}
 .footer {{ position: absolute; bottom: 21.6pt; font-size: 10pt; font-family: "Noto Sans Thai PDF", sans-serif; }}
 .footer.left {{ left: 18pt; }}
 .footer.right {{ right: 18pt; }}
