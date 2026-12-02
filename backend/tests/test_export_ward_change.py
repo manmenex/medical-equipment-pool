@@ -13,6 +13,7 @@ from tests.test_export_corrections import (  # noqa: F401
     _dispatch,
     _events,
     _key,
+    _receive,
     _listener_client,
     ctx,
     hn_listener,
@@ -102,3 +103,37 @@ async def test_demo_equipment_excluded(client, ctx, db_session):
     assert await _events(client, key) == []  # demo/loan stays excluded from the API
     count = (await db_session.execute(select(func.count()).select_from(ExportEvent))).scalar_one()
     assert count == 1  # the original dispatch only; no new rows
+
+
+async def test_closed_visible_receipt_reemits_receipt(client, ctx, db_session):
+    _, key = await _key(client, ctx["admin"])
+    tx = await _dispatch(client, ctx)
+    await _receive(client, ctx, tx["id"])
+    await _age_all(db_session)
+    await _correct(client, ctx, tx["id"], "ward_b")
+    await _age_all(db_session)
+    evs = await _events(client, key)
+    assert _shape(evs) == [
+        ("dispatch", False),
+        ("receipt", False),
+        ("receipt", True),
+        ("dispatch", False),
+        ("receipt", False),
+    ]
+    assert evs[2]["corrects_event_id"] == evs[0]["event_id"]  # old receipt is not compensated
+    assert evs[4]["event_time"] == evs[1]["event_time"] and evs[4]["ward"]["id"] == ctx["ward_b"]
+    assert evs[4].get("hn") is None
+
+
+async def test_closed_hidden_receipt_gets_no_extra_receipt(client, ctx, db_session):
+    _, key = await _key(client, ctx["admin"])
+    tx = await _dispatch(client, ctx)
+    await _age_all(db_session)  # dispatch visible
+    await _receive(client, ctx, tx["id"])  # receipt inside its hold-back
+    await _correct(client, ctx, tx["id"], "ward_b")
+    await _age_all(db_session)
+    evs = await _events(client, key)
+    assert sorted(_shape(evs)) == sorted(
+        [("dispatch", False), ("receipt", True), ("dispatch", False), ("receipt", False)]
+    )
+    assert [e for e in evs if e["event_type"] == "receipt" and not e["correction"]].__len__() == 1

@@ -119,12 +119,14 @@ async def db_now(db: AsyncSession) -> datetime:
 
 
 async def _next_generation(db: AsyncSession, transaction_id: uuid.UUID, event_type: str) -> int:
+    """Next generation for a normal event: one past the highest withdrawn or
+    compensated one (equal to their count in the usual case; D33 can leave a
+    live receipt beside its successor, hence max+1). A live event is never
+    counted, so a retried emit still collides on the unique key."""
     corrected = select(ExportEvent.corrects_event_id).where(ExportEvent.corrects_event_id.is_not(None))
-    return (
+    highest = (
         await db.execute(
-            select(func.count())
-            .select_from(ExportEvent)
-            .where(
+            select(func.max(ExportEvent.generation)).where(
                 ExportEvent.transaction_id == transaction_id,
                 ExportEvent.event_type == event_type,
                 ExportEvent.correction.is_(False),
@@ -132,6 +134,7 @@ async def _next_generation(db: AsyncSession, transaction_id: uuid.UUID, event_ty
             )
         )
     ).scalar_one()
+    return 0 if highest is None else highest + 1
 
 
 async def record_event(
@@ -142,6 +145,7 @@ async def record_event(
     event_at: datetime,
     correction: bool = False,
     corrects_event_id: uuid.UUID | None = None,
+    generation: int | None = None,
 ) -> ExportEvent | None:
     """Append one event. Must be the last write before the caller commits and
     must run in the same database transaction as the business change, so the
@@ -159,7 +163,8 @@ async def record_event(
     ).scalar_one_or_none()
     if source != EQUIPMENT_SOURCE_POOL:  # demo/loan, or the equipment lookup found nothing
         return None
-    generation = 0 if correction or event_type == EVENT_TYPE_HN_UPDATE else await _next_generation(db, transaction_id, event_type)
+    if generation is None:
+        generation = 0 if correction or event_type == EVENT_TYPE_HN_UPDATE else await _next_generation(db, transaction_id, event_type)
     seq = await _next_seq(db)
     event = ExportEvent(
         generation=generation,
@@ -252,6 +257,9 @@ async def record_ward_change(db: AsyncSession, *, tx: BorrowTransaction) -> None
       dispatch hold-back; HN is attached at serve time per D29, as for any
       dispatch event).
 
+    If the transaction is closed with a visible receipt, a new non-correction
+    ``receipt`` event follows (event_at = returned_at) so consumers end closed.
+
     No live dispatch event (voided transaction, demo/loan, legacy): nothing."""
     corrected = select(ExportEvent.corrects_event_id).where(ExportEvent.corrects_event_id.is_not(None))
     original = (
@@ -274,6 +282,26 @@ async def record_ward_change(db: AsyncSession, *, tx: BorrowTransaction) -> None
     now = await db_now(db)
     if not _visible(original, now + VISIBILITY_MARGIN):
         return
+    # A visible, live receipt event means the consumer saw the transaction
+    # closed; the compensation below would leave it "dispatched", so the
+    # receipt is re-emitted afterwards (the old receipt is NOT compensated).
+    # A receipt still inside its hold-back window needs nothing extra: it
+    # becomes visible later (after the new dispatch) with the ward read then.
+    receipt = (
+        await db.execute(
+            select(ExportEvent)
+            .where(
+                ExportEvent.transaction_id == tx.id,
+                ExportEvent.event_type == EVENT_TYPE_RECEIPT,
+                ExportEvent.correction.is_(False),
+                ExportEvent.withdrawn.is_(False),
+                ExportEvent.event_id.not_in(corrected),
+            )
+            .order_by(ExportEvent.seq.desc())
+            .limit(1)
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
     await record_event(
         db,
         transaction_id=tx.id,
@@ -283,6 +311,16 @@ async def record_ward_change(db: AsyncSession, *, tx: BorrowTransaction) -> None
         corrects_event_id=original.event_id,
     )
     await record_event(db, transaction_id=tx.id, event_type=EVENT_TYPE_DISPATCH, event_at=tx.borrowed_at)
+    if receipt is not None and _visible(receipt, now + VISIBILITY_MARGIN):
+        # The old receipt stays live (not compensated), so the new one needs
+        # its own generation for the unique (transaction, type, generation) key.
+        await record_event(
+            db,
+            transaction_id=tx.id,
+            event_type=EVENT_TYPE_RECEIPT,
+            event_at=tx.returned_at or receipt.event_at,
+            generation=receipt.generation + 1,
+        )
 
 
 # ---------------------------------------------------------------------------
