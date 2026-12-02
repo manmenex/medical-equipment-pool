@@ -12,3 +12,16 @@ export async function savePreferences(p: UiPreferences): Promise<UiPreferences> 
   const resp = await api.put<UiPreferences>("/me/preferences", body);
   return resp.data;
 }
+
+export type ServerFont = { thai: string | null; latin: string | null; weight: number };
+
+/** The caller's saved device font, or null when none is saved. */
+export async function fetchFontPreference(): Promise<ServerFont | null> {
+  const resp = await api.get<{ font?: ServerFont | null }>("/me/preferences");
+  return resp.data.font ?? null;
+}
+
+/** Saves (or, with null, clears) the font; the theme is left untouched. */
+export async function saveFontPreference(font: ServerFont | null): Promise<void> {
+  await api.put("/me/preferences", { font });
+}

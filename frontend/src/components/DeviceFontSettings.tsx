@@ -1,6 +1,8 @@
 import { CollapsibleSection } from "@/components/CollapsibleSection";
 import { useEffect, useState } from "react";
 
+import { saveFontPreference } from "@/services/preferences";
+
 import {
   DEFAULT_DEVICE_FONT,
   FONT_FAMILIES,
@@ -28,6 +30,7 @@ const WEIGHT_NAMES: Record<number, string> = {
 
 export function DeviceFontSettings() {
   const [pref, setPref] = useState<DeviceFont>(() => loadDeviceFont());
+  const [status, setStatus] = useState<"idle" | "saved" | "local">("idle");
   useEffect(() => applyDeviceFont(pref), [pref]);
 
   const weights = allowedWeights(pref.thai, pref.latin);
@@ -35,17 +38,32 @@ export function DeviceFontSettings() {
     const merged = { ...pref, ...next };
     merged.weight = clampWeight(merged.weight, allowedWeights(merged.thai, merged.latin));
     setPref(merged);
-    saveDeviceFont(merged);
+    setStatus("idle");
   };
-  const reset = () => {
+  const save = async () => {
+    saveDeviceFont(pref);
+    try {
+      await saveFontPreference(pref);
+      setStatus("saved");
+    } catch {
+      setStatus("local");
+    }
+  };
+  const reset = async () => {
     clearDeviceFont();
     setPref({ ...DEFAULT_DEVICE_FONT });
+    try {
+      await saveFontPreference(null);
+      setStatus("saved");
+    } catch {
+      setStatus("local");
+    }
   };
 
   return (
-    <CollapsibleSection id="device-font" title="ฟอนต์ตัวอักษร" hint="ใช้กับอุปกรณ์เครื่องนี้เท่านั้น">
+    <CollapsibleSection id="device-font" title="ฟอนต์ตัวอักษร" hint="บันทึกตามบัญชีผู้ใช้">
       <p className="text-xs text-[var(--text-muted)]">
-        ใช้กับอุปกรณ์เครื่องนี้เท่านั้น ถ้าโหลดฟอนต์ไม่ได้ (ออฟไลน์) จะใช้ฟอนต์เริ่มต้น
+        เลือกแล้วกด "บันทึก" เพื่อใช้กับบัญชีนี้ทุกเครื่อง ถ้าโหลดฟอนต์ไม่ได้ (ออฟไลน์) จะใช้ฟอนต์เริ่มต้น
       </p>
 
       <label className="flex flex-col gap-1 text-sm">
@@ -88,9 +106,17 @@ export function DeviceFontSettings() {
         <div>Preview: Infusion pump, Ward 5B, BCM-0042</div>
       </div>
 
-      <button type="button" onClick={reset} className="self-start rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm">
-        คืนค่าเริ่มต้น
-      </button>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => void save()} className="self-start rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm">
+          บันทึก
+        </button>
+        <button type="button" onClick={() => void reset()} className="self-start rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm">
+          รีเซ็ต
+        </button>
+        <span role="status" className="text-xs text-[var(--text-muted)]">
+          {status === "saved" ? "บันทึกแล้ว" : status === "local" ? "บันทึกในเครื่องนี้แล้ว (เชื่อมต่อเซิร์ฟเวอร์ไม่ได้)" : ""}
+        </span>
+      </div>
     </CollapsibleSection>
   );
 }
