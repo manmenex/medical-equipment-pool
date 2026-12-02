@@ -308,9 +308,15 @@ describe("MonitorPage expanded slip details", () => {
     for (const b of slips.filter((x) => /ICU|ER|OR/.test(x.textContent ?? ""))) await user.click(b);
     expect(screen.getAllByText(/ผู้รับ: Nurse A · ผู้คีย์: Somchai/).length).toBe(1);
     expect(screen.getAllByText(/ผู้รับ: - · ผู้คีย์: Somchai/).length).toBe(2);
-    expect(screen.getByTestId("checks-standard")).toHaveTextContent("หน้าจอ ✓ สายชาร์จ ✗ Pole Clamp ✓");
-    expect(screen.getByText("ตรวจ: -")).toBeInTheDocument();
-    expect(screen.getByTestId("checks-cryo")).toHaveTextContent("ผิดปกติ 3 ✗");
+    expect(screen.getByTestId("checks-standard")).toHaveTextContent("✓✗✓");
+    expect(screen.getByTestId("checks-standard")).not.toHaveTextContent("หน้าจอ");
+    expect(
+      screen.getByRole("img", {
+        name: "ผลการตรวจ: หน้าจอไม่แตกร้าว ✓, สายชาร์จไม่ขาด ✗, Pole Clamp ไม่แตกหัก ✓",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("ไม่มีผลการตรวจ")).toBeInTheDocument();
+    expect(screen.getByTestId("checks-cryo")).toHaveTextContent("✓✓✗✓✓✓");
     expect(screen.getByTestId("checks-cryo")).toHaveTextContent("Cuff");
   });
 });

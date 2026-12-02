@@ -176,6 +176,23 @@ describe("EquipmentDetailPage transaction history (Roadmap PR9B review round 2, 
     expect(screen.getByText(/รับคืนแล้ว/)).toBeInTheDocument();
   });
 
+  it("shows the full checklist item names for the dispatch and receipt checks", async () => {
+    const std = { kind: "standard" as const, screen_ok: true, charger_ok: false, clamp_ok: true };
+    openTransaction.dispatch_checks = std;
+    openTransaction.receipt_checks = { ...std, charger_ok: true };
+    try {
+      renderPage();
+      await waitForHistoryLoaded();
+      expect(screen.getByTestId("tx-dispatch_checks")).toHaveTextContent(
+        "ตรวจตอนเบิก: หน้าจอไม่แตกร้าว ✓ · สายชาร์จไม่ขาด ✗ · Pole Clamp ไม่แตกหัก ✓",
+      );
+      expect(screen.getByTestId("tx-receipt_checks")).toHaveTextContent("สายชาร์จไม่ขาด ✓");
+    } finally {
+      delete openTransaction.dispatch_checks;
+      delete openTransaction.receipt_checks;
+    }
+  });
+
   it("D34: shows the keying badge for the dispatch and receipt of a transaction", async () => {
     getKeyingStatus.mockResolvedValue({
       "tx-open-1": { dispatch: { status: "keyed", nsmart_ref: "RSV-7" }, receipt: { status: "pending" } },

@@ -1,13 +1,18 @@
 import type { ReactNode } from "react";
 
-import { checkResults } from "@/services/checks";
+import { checkResults, checksLabel } from "@/services/checks";
 import type { Checks } from "@/types";
 
 /** ✓✓✓ (green) / ✗ (orange) per check; compact summary for a row. */
 export function CheckGlyphs({ checks }: { checks: Checks | null }) {
   if (!checks) return null;
   return (
-    <span aria-label="ผลการตรวจ" className="whitespace-nowrap text-xs tracking-tight">
+    <span
+      role="img"
+      aria-label={checksLabel(checks)}
+      title={checksLabel(checks)}
+      className="whitespace-nowrap text-xs tracking-tight"
+    >
       {checkResults(checks).map((ok, i) => (
         <span key={i} className={ok ? "text-status-available" : "font-bold text-orange-400"}>
           {ok ? "✓" : "✗"}

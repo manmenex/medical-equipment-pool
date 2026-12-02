@@ -73,3 +73,13 @@ const ERROR_TEXT: Record<string, string> = {
 export function batchErrorText(code: string | undefined, fallback?: string): string {
   return (code && ERROR_TEXT[code]) || fallback || "บันทึกไม่สำเร็จ";
 }
+
+/** Item names with their result, e.g. "ผลการตรวจ: หน้าจอไม่แตกร้าว ✓, สายชาร์จไม่ขาด ✗"
+ *  (accessible label/title for the compact ✓✓✓ marks). */
+export function checksItems(c: Checks): { label: string; ok: boolean }[] {
+  const items = c.kind === "standard" ? STANDARD_ITEMS : CRYO_ITEMS;
+  return items.map((i) => ({ label: i.label, ok: !!(c as unknown as Record<string, boolean>)[i.key] }));
+}
+
+export const checksLabel = (c: Checks): string =>
+  `ผลการตรวจ: ${checksItems(c).map((i) => `${i.label} ${i.ok ? "✓" : "✗"}`).join(", ")}`;

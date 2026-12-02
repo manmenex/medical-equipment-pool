@@ -17,7 +17,8 @@ import { invalidateOperationalData } from "@/lib/invalidateOperationalData";
 import { getTransaction } from "@/services/borrow";
 import type { CorrectionOut } from "@/types";
 import { useDebounce } from "@/hooks/useDebounce";
-import { CRYO_ITEMS, STANDARD_ITEMS, totalCuffs } from "@/services/checks";
+import { CheckGlyphs } from "@/components/entry/ItemEditPanel";
+import { totalCuffs } from "@/services/checks";
 import { listWards } from "@/services/masterData";
 import {
   fetchMonitorEvents,
@@ -121,36 +122,20 @@ export function groupEvents(events: MonitorEvent[]): Group[] {
   return [...groups.values()];
 }
 
-const mark = (ok: boolean | undefined) => (ok ? "✓" : "✗");
-
 /** Accessory check results for one device row ("-" when none recorded,
  *  e.g. rows synced from the legacy sheet). */
 export function ChecksSummary({ e }: { e: MonitorEvent }) {
   const c = e.checks;
   if (!c) {
-    return <span className="text-xs text-[var(--text-muted)]">ตรวจ: -</span>;
-  }
-  if (c.kind === "cryo_cuff") {
-    const bad = CRYO_ITEMS.filter((i) => !c[i.key]);
-    return (
-      <span className="text-xs" data-testid="checks-cryo">
-        ตรวจ Cryo-Cuff 6 รายการ:{" "}
-        {bad.length === 0
-          ? "ปกติทั้งหมด ✓"
-          : `ผิดปกติ ${bad.map((i) => `${i.no} ✗`).join(", ")}`}
-        {totalCuffs(c.cuffs) > 0 && <> · Cuff {cuffSummary(c.cuffs)}</>}
-      </span>
-    );
+    return <span className="text-xs text-[var(--text-muted)]" aria-label="ไม่มีผลการตรวจ">-</span>;
   }
   return (
-    <span className="text-xs" data-testid="checks-standard">
-      ตรวจ:{" "}
-      {STANDARD_ITEMS.map((i, n) => (
-        <span key={i.key} className={c[i.key] ? "" : "text-red-400"}>
-          {n > 0 && " "}
-          {["หน้าจอ", "สายชาร์จ", "Pole Clamp"][n]} {mark(c[i.key])}
-        </span>
-      ))}
+    <span
+      className="inline-flex flex-wrap items-center gap-x-1 text-xs"
+      data-testid={c.kind === "cryo_cuff" ? "checks-cryo" : "checks-standard"}
+    >
+      <CheckGlyphs checks={c} />
+      {c.kind === "cryo_cuff" && totalCuffs(c.cuffs) > 0 && <span>Cuff {cuffSummary(c.cuffs)}</span>}
     </span>
   );
 }
