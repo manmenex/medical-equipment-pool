@@ -79,6 +79,9 @@ async def get_cursor(
         return ExportCursorOut(cursor=await export_service.head_seq(db))
     if at.tzinfo is None:
         at = at.replace(tzinfo=timezone.utc)
+    # A consumer may send local time (e.g. +07:00); the UTCDateTime column
+    # rejects non-UTC aware values at bind time, so normalise here.
+    at = at.astimezone(timezone.utc)
     return ExportCursorOut(cursor=await export_service.cursor_for_time(db, at))
 
 

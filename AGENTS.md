@@ -69,7 +69,7 @@ serve.
   "No MEMS integration" means this system never writes to, calls, or depends
   on a MEMS (N Smart). An external tool may read this system's read-only
   export API; that tool, not this system, owns any MEMS integration
-  (Governance 2026-10-13, `docs/DECISION_LOG.md`).
+  (Governance 2026-10-13, `docs/DECISION_LOG.md`). (D34: the external tool may report keying status back; this system stores and shows it, never calls N Smart.)
 
 Do not introduce any of the above unless a task explicitly asks for it and cites the approving Governance PR/ADR.
 
