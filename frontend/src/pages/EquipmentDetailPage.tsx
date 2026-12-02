@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { KeyingBadge, useKeyingStatus } from "@/components/KeyingBadge";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
@@ -183,6 +184,7 @@ export function EquipmentDetailPage() {
     enabled: Boolean(id),
   });
   const transactions = transactionPages?.pages.flatMap((p) => p.items) ?? [];
+  const keying = useKeyingStatus(transactions.map((t) => t.id));
   const { data: wards } = useQuery({ queryKey: ["wards"], queryFn: listWards });
   // D28: only the device's latest non-voided transaction is correctable; that is
   // only knowable from the unfiltered list (newest first).
@@ -446,6 +448,12 @@ export function EquipmentDetailPage() {
                   )}
                   {/* Dispatch type/routine round are intentionally not shown: removed by Owner Governance D2
                       (DECISION_LOG 2026-11-25), superseding the PR13 on-demand/routine criterion. */}
+                  {(keying?.[tx.id]?.dispatch || keying?.[tx.id]?.receipt) && (
+                    <div className="text-xs">
+                      <KeyingBadge badge={keying?.[tx.id]?.dispatch} label="เบิก" />
+                      <KeyingBadge badge={keying?.[tx.id]?.receipt} label="รับคืน" />
+                    </div>
+                  )}
                   <div className="text-[var(--text-muted)]">Ward ที่รับ (ณ วันเบิก): {wardName(tx.ward_id)}</div>
                   <div className="text-xs text-[var(--text-muted)]">
                     เบิก {new Date(tx.borrowed_at).toLocaleString("th-TH")}

@@ -51,6 +51,8 @@ vi.mock("@/services/cuffs", () => ({
       }],
     }),
 }));
+const getKeyingStatus = vi.fn();
+vi.mock("@/services/keyingStatus", () => ({ getKeyingStatus: (...a: unknown[]) => getKeyingStatus(...a) }));
 vi.mock("@/services/masterData", () => ({ listWards: (...a: unknown[]) => listWards(...a) }));
 
 function ev(id: string, over: Partial<MonitorEvent> = {}): MonitorEvent {
@@ -70,6 +72,12 @@ function ev(id: string, over: Partial<MonitorEvent> = {}): MonitorEvent {
 }
 
 function setup() {
+  getKeyingStatus.mockResolvedValue({
+    "1": { dispatch: { status: "keyed", nsmart_ref: "RSV-9" }, receipt: null },
+    "2": { dispatch: { status: "pending" }, receipt: null },
+    "3": { dispatch: { status: "manual", message: "ไม่พบเลขครุภัณฑ์" }, receipt: null },
+    R1: { dispatch: { status: "cancelled" }, receipt: { status: "failed", message: "timeout" } },
+  });
   fetchMonitorEvents.mockImplementation(async ({ kind, ward_id }: { kind: string; ward_id?: string }) => {
     if (kind === "receipt") {
       const items = [ev("R1", { kind: "receipt", receipt_outcome: "defective", shift: "night", business_date: "2026-07-27" })];
@@ -110,6 +118,18 @@ describe("groupEvents", () => {
 });
 
 describe("MonitorPage", () => {
+  it("D34: shows a read-only keying badge per dispatch and per receipt row", async () => {
+    setup();
+    await userEvent.click(await screen.findByRole("button", { name: /ICU/ }));
+    expect(await screen.findByText("คีย์ N Smart แล้ว (RSV-9)")).toBeInTheDocument();
+    expect(screen.getByText("รอคีย์")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "รับ (1)" }));
+    await userEvent.click(screen.getByRole("button", { name: /ICU/ }));
+    // the receipt side shows the receipt status, not the dispatch one
+    expect(await screen.findByText("ต้องคีย์เอง: timeout")).toBeInTheDocument();
+    expect(screen.queryByText("ถูกยกเลิก – ตรวจ N Smart")).not.toBeInTheDocument();
+  });
+
   it("shows tab counts, Day group, expands to BCM codes, switches to receipts with outcome", async () => {
     setup();
     await waitFor(() => expect(screen.getByRole("tab", { name: "จ่าย (3)" })).toBeInTheDocument());

@@ -11,7 +11,7 @@ from app.core.audit import AUDIT_ACTION_EXPORT_HN_READ, record_audit_event
 from app.core.export_hn import HN_STATE_KEY
 from app.core.exceptions import ExportCursorAheadError
 from app.db.session import get_db
-from app.schemas.export import ExportCursorOut, ExportEventsPage
+from app.schemas.export import ExportCursorOut, ExportEventsPage, KeyingStatusBatch, KeyingStatusResult
 from app.services import export_service
 
 router = APIRouter(prefix="/export", tags=["export"])
@@ -83,3 +83,18 @@ async def get_cursor(
     # rejects non-UTC aware values at bind time, so normalise here.
     at = at.astimezone(timezone.utc)
     return ExportCursorOut(cursor=await export_service.cursor_for_time(db, at))
+
+
+@router.post("/keying-status", response_model=KeyingStatusResult)
+async def post_keying_status(
+    payload: KeyingStatusBatch,
+    db: AsyncSession = Depends(get_db),
+    key=Depends(require_export_key),
+):
+    """D34: the external keying tool reports which events it has keyed. Needs
+    the ``keying_report`` key scope. Informational only; never calls N Smart."""
+    if not key.scope_keying_report:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
+    accepted, rejected = await export_service.record_keying_reports(db, key, payload.reports)
+    await db.commit()
+    return KeyingStatusResult(accepted=accepted, rejected=rejected)

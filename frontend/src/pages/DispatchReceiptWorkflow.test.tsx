@@ -66,6 +66,7 @@ const correctTransactionWard = vi.fn();
 const getTransaction = vi.fn();
 const listWards = vi.fn();
 
+vi.mock("@/services/keyingStatus", () => ({ getKeyingStatus: () => Promise.resolve({}) }));
 vi.mock("@/services/equipment", () => ({
   getEquipment: (...args: unknown[]) => getEquipment(...args),
   getEquipmentHistory: (...args: unknown[]) => getEquipmentHistory(...args),
