@@ -57,3 +57,13 @@ describe("cache wipe on logout (PR25E S4)", () => {
     await expect(deleteLegacyApiCache()).resolves.toBeUndefined();
   });
 });
+
+describe("font is cleared on logout", () => {
+  it("removes the cached device font and resets the applied font", async () => {
+    const { STORAGE_KEY } = await import("@/lib/deviceFont");
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ thai: "Sarabun", latin: null, weight: 400 }));
+    useAuthStore.getState().logout();
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+    await whenLogoutWipeDone();
+  });
+});

@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 import { queryClient } from "@/lib/queryClient";
+import { DEFAULT_DEVICE_FONT, applyDeviceFont, clearDeviceFont } from "@/lib/deviceFont";
 import { applyPreferences, cachePreferences } from "@/lib/theme";
 import { wipeOnLogout } from "@/offline/offlineStore";
 import type { UserProfile } from "@/types";
@@ -67,6 +68,9 @@ export const useAuthStore = create<AuthState>()(
         // The theme belongs to the account: don't leave it for the next login.
         cachePreferences(null);
         applyPreferences(null);
+        // So is the font: a shared workstation must not keep the last user's choice.
+        clearDeviceFont();
+        applyDeviceFont({ ...DEFAULT_DEVICE_FONT });
         pendingWipe = wipeCachedData();
       },
     }),
