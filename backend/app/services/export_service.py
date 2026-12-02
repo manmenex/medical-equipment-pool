@@ -257,7 +257,7 @@ async def record_ward_change(db: AsyncSession, *, tx: BorrowTransaction) -> None
       dispatch hold-back; HN is attached at serve time per D29, as for any
       dispatch event).
 
-    If the transaction is closed with a visible receipt, a new non-correction
+    If the transaction is closed (live receipt event), a new non-correction
     ``receipt`` event follows (event_at = returned_at) so consumers end closed.
 
     No live dispatch event (voided transaction, demo/loan, legacy): nothing."""
@@ -282,11 +282,10 @@ async def record_ward_change(db: AsyncSession, *, tx: BorrowTransaction) -> None
     now = await db_now(db)
     if not _visible(original, now + VISIBILITY_MARGIN):
         return
-    # A visible, live receipt event means the consumer saw the transaction
-    # closed; the compensation below would leave it "dispatched", so the
-    # receipt is re-emitted afterwards (the old receipt is NOT compensated).
-    # A receipt still inside its hold-back window needs nothing extra: it
-    # becomes visible later (after the new dispatch) with the ward read then.
+    # A live receipt event (visible or still in hold-back) is stored BEFORE the
+    # compensation, and the reader serves strictly by seq, so the consumer would
+    # otherwise end "dispatched" on a closed transaction. The receipt is always
+    # re-emitted after the new dispatch (the old receipt is NOT compensated).
     receipt = (
         await db.execute(
             select(ExportEvent)
@@ -311,7 +310,7 @@ async def record_ward_change(db: AsyncSession, *, tx: BorrowTransaction) -> None
         corrects_event_id=original.event_id,
     )
     await record_event(db, transaction_id=tx.id, event_type=EVENT_TYPE_DISPATCH, event_at=tx.borrowed_at)
-    if receipt is not None and _visible(receipt, now + VISIBILITY_MARGIN):
+    if receipt is not None:
         # The old receipt stays live (not compensated), so the new one needs
         # its own generation for the unique (transaction, type, generation) key.
         await record_event(

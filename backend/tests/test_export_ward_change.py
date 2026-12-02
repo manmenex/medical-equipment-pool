@@ -125,7 +125,7 @@ async def test_closed_visible_receipt_reemits_receipt(client, ctx, db_session):
     assert evs[4].get("hn") is None
 
 
-async def test_closed_hidden_receipt_gets_no_extra_receipt(client, ctx, db_session):
+async def test_closed_hidden_receipt_is_still_reemitted_after_new_dispatch(client, ctx, db_session):
     _, key = await _key(client, ctx["admin"])
     tx = await _dispatch(client, ctx)
     await _age_all(db_session)  # dispatch visible
@@ -133,7 +133,10 @@ async def test_closed_hidden_receipt_gets_no_extra_receipt(client, ctx, db_sessi
     await _correct(client, ctx, tx["id"], "ward_b")
     await _age_all(db_session)
     evs = await _events(client, key)
-    assert sorted(_shape(evs)) == sorted(
-        [("dispatch", False), ("receipt", True), ("dispatch", False), ("receipt", False)]
-    )
-    assert [e for e in evs if e["event_type"] == "receipt" and not e["correction"]].__len__() == 1
+    assert _shape(evs) == [
+        ("dispatch", False),
+        ("receipt", False),
+        ("receipt", True),
+        ("dispatch", False),
+        ("receipt", False),
+    ]
