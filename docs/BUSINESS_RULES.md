@@ -7,7 +7,7 @@
 
 Only approved, confirmed rules are listed here. Do not add a rule that has not been confirmed through the sources below.
 
-## สรุปกติกาปัจจุบัน / Current rules at a glance (as of 2026-11-30)
+## สรุปกติกาปัจจุบัน / Current rules at a glance (as of 2026-12-02)
 
 Consolidated list of the rules in force today. It adds nothing new: each item names the section below and the Owner decision (Dx) in [`DECISION_LOG.md`](DECISION_LOG.md) that controls it. Where a later decision amended an older section, that section starts with a "⚠ Amended by Dx" note and the old text is kept as history. If a line here and its source disagree, the source controls and this list must be corrected. Process for changing a rule: `docs/PROJECT_WORKFLOW.md`, "How to record a rule change".
 
@@ -21,6 +21,7 @@ Consolidated list of the rules in force today. It adds nothing new: each item na
 - **Daily reports and forms:** printed forms match the company form verbatim including the "ME.Code" label (D12); the daily forms end with the paper "Equipment Verify Checklist", pre-printed with ticks derived from the receipt outcome, nothing recorded from it (D17, D23); Excel and Standby rows follow the legacy row labels, per place and never merging different places (D18, D24); the respirator pool row appears only on days with activity (D26); voided transactions and HN never appear. [Cryo-Cuff checklist, cuff tracking, printed-form label, access (Owner Governance 2026-11-25, third set)](#cryo-cuff-checklist-cuff-tracking-printed-form-label-access-owner-governance-2026-11-25-third-set); [Cleaning is not tracked](#cleaning-is-not-tracked); [Daily report rows, sheet-sync duplicates and bulk dismiss (Owner Governance 2026-11-26, D18-D20)](#daily-report-rows-sheet-sync-duplicates-and-bulk-dismiss-owner-governance-2026-11-26-d18-d20).
 - **Legacy Google Sheet sync (D19-D22):** runs alongside the app and replays sheet rows through the offline sync ledger; duplicate receipts on the sheet path are skipped (D19); an administrator may bulk-dismiss sheet-sync conflicts, each audited (D20); the sheet's ward user column maps to the ward contact name (D21) and the BME name to a display-only keyer label (D22); HN is never read from or written to the sheet. [Daily report rows, sheet-sync duplicates and bulk dismiss (Owner Governance 2026-11-26, D18-D20)](#daily-report-rows-sheet-sync-duplicates-and-bulk-dismiss-owner-governance-2026-11-26-d18-d20); `docs/DECISION_LOG.md` 2026-10-21 and 2026-11-26 (third set).
 - **Read-only export API (D28, D29):** consumed by the external N Smart keying tool (this system never calls MEMS/N Smart). Events carry `origin` (`app` | `legacy_sheet`), keyer label and ward contact name; each dispatch/receipt event is withheld until its undo window has passed (`hn_update` events have no hold-back, they are not undoable); `voided` status is exposed and corrections after the window emit compensating events (a voided dispatch yields a correction receipt first, a voided receipt a correction dispatch); demo/loan devices are excluded; HN only for `hn`-scoped keys on the dedicated listener. [Entry-error prevention and correction (Owner Governance 2026-11-27, D28)](#entry-error-prevention-and-correction-owner-governance-2026-11-27-d28); [Patient HN on dispatch (Owner Governance 2026-11-25)](#patient-hn-on-dispatch-owner-governance-2026-11-25).
+- **Keying status report-back (D34):** the external keying tool may report which export events it has keyed, via a separate admin-created export-key scope `keying_report` and `POST /api/v1/export/keying-status` (batch of at most 500; `keyed|failed|manual|skipped`, optional N Smart reference and short message, no HN or patient data). This system stores the latest status per event and shows a read-only badge per dispatch/receipt in the Monitor and transaction history; it has no effect on the lifecycle, reports or exports, and this system still never calls N Smart. [Keying status report-back (D34)](#keying-status-report-back-owner-governance-2026-12-02-d34).
 - **Long-outstanding report (D30):** read-only list of open, non-voided dispatches older than N days (default 7), grouped by ward, with LINE copy text and print; no due date, no overdue status, no notifications; has-HN yes/no on screen only. [Long-outstanding dispatch report (Owner Governance 2026-11-28, D30)](#long-outstanding-dispatch-report-owner-governance-2026-11-28-d30).
 - **Backups (D31):** hourly kept 48 h, daily kept 30 days, monthly kept 12 months, locally and on Google Drive.
 
@@ -190,6 +191,8 @@ Every other export, report, print, log, notification and the legacy sheet sync s
 
 ## Entry-error prevention and correction (Owner Governance 2026-11-27, D28)
 
+**⚠ Amended by D34 (Owner, 2026-12-02):** the export boundary now has one narrow return channel: an export key with the separate `keying_report` scope may POST keying status for export events back to this system, which stores and displays it read-only. This system still never writes to, calls, or depends on N Smart; the status is informational and changes no lifecycle, report or export. The text below is kept as history.
+
 - **Layer 1, prevention (UI only):** when a scanned device's current state contradicts the open page (a device still out at a ward on the dispatch page, or a device at the pool on the receipt page), the UI offers a one-tap switch to the other action. A device scanned twice in one batch is flagged immediately. There is **no** warning when the returning ward differs from the dispatch ward (Owner, 2026-11-27): devices move between wards and only the first receiving ward is recorded.
 - **Layer 2, undo:** within **2 minutes** after saving a dispatch, or **30 seconds** after saving a receipt (Owner 2026-11-27: matched to the external N Smart tool's send delays). To make this race-free, the read-only export API **withholds each dispatch/receipt event until its undo window has passed**, so an undone entry is never exposed and never reaches N Smart; an undo therefore emits no export event at all. The operator who saved a dispatch or receipt may undo it with one tap. Undo is a void (below) with the system reason "เลิกทำ", and like every void it writes its own audit entry.
 - **Layer 3, audited corrections**, from the equipment history, each with a mandatory reason and one audit entry atomic with the change:
@@ -218,6 +221,13 @@ Every other export, report, print, log, notification and the legacy sheet sync s
   - the transaction lifecycle does not change.
   The rule "no due-date/overdue workflow" otherwise stands unchanged.
 - Source: `docs/DECISION_LOG.md` (2026-11-28, D30).
+
+## Keying status report-back (Owner Governance 2026-12-02, D34)
+
+- A new export-key scope `keying_report`, creatable and revocable only by an administrator and audited like the `hn` scope (D29). A key may hold it with or without other scopes; a key without it gets `403` on the endpoint.
+- `POST /api/v1/export/keying-status` accepts a batch (at most 500) of `{event_id, status, nsmart_ref?, keyed_at, message?}`. `status` is `keyed`, `failed`, `manual` or `skipped`; `nsmart_ref` (at most 64 characters) is the N Smart document/order number and must hold no patient data; `message` at most 200 characters. The latest report per `event_id` wins (idempotent upsert). Unknown event ids are returned as rejected, not as an error. HN or any other field is never accepted or stored (unknown fields are rejected).
+- The app shows, per transaction and separately for the dispatch and the receipt, a read-only badge: "คีย์ N Smart แล้ว" (with the reference), "รอคีย์", or "ต้องคีย์เอง" / failed with the message, in the Monitor rows and the transaction history. The status of a compensated or withdrawn event that was keyed is shown as "ถูกยกเลิก – ตรวจ N Smart".
+- No effect on the transaction lifecycle, equipment states, reports or exports; this system never calls N Smart.
 
 ## Related documents
 

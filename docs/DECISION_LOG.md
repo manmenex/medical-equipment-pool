@@ -9804,3 +9804,36 @@ opening-balance transactions are created.
 - **Source:** Owner decision in chat, 2026-12-02. Docs-only Governance PR; the
   implementation PR follows.
 - **Status:** Approved; implementation follows.
+
+## 2026-12-02 — Keying status is reported back by the external tool and shown in the app (D34)
+
+- **Facts:** the external keying tool (NsmartReserve) reads the read-only export
+  API and keys entries into N Smart. Pool staff could not see from this system
+  which dispatches/receipts had been keyed.
+- **Decision (Owner, in chat, 2026-12-02):** **D34**, the tool must report back
+  which entries it has keyed, and the app shows that status:
+  - New export-key scope `keying_report`, created by an administrator only and
+    audited like the `hn` scope (D29). Keys without it get `403`.
+  - `POST /api/v1/export/keying-status` with that key accepts a batch (at most
+    500) of `{event_id, status: keyed|failed|manual|skipped, nsmart_ref
+    (optional, at most 64 chars, the N Smart document/order number, no patient
+    data), keyed_at (UTC ISO), message (optional, at most 200 chars)}`. The
+    latest report per `event_id` is kept (idempotent upsert). Unknown
+    `event_id`s are reported back as rejected, not as an error.
+  - HN is never accepted or stored; unknown fields are rejected.
+  - The app shows, per transaction (dispatch and receipt separately), a
+    read-only badge: "คีย์ N Smart แล้ว" (+ref), "รอคีย์", "ต้องคีย์เอง" /
+    failed with the message, in the Monitor rows and the transaction history. A
+    compensated or withdrawn event that was keyed shows "ถูกยกเลิก – ตรวจ N Smart".
+  - No effect on the lifecycle, reports or exports.
+- **Safeguards:** this system never writes to, calls, or depends on N Smart; the
+  status is informational data supplied by the tool. No patient data in any
+  field; `nsmart_ref` and `message` are free text capped in length.
+- **Amends:** "No MEMS integration" boundary text (AGENTS.md,
+  `docs/BUSINESS_RULES.md`, `docs/ARCHITECTURE_GUARDRAILS.md`) and
+  `docs/api/export.md` (the API was read-only apart from this endpoint). Not
+  changed: no MEMS integration in the sense that this system never calls N Smart;
+  no patient tracking; HN rules (D29).
+- **Source:** Owner decision in chat, 2026-12-02. Docs-only Governance PR; the
+  implementation PR follows.
+- **Status:** Approved; implementation follows.

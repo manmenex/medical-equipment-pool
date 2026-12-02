@@ -5,14 +5,14 @@
 **Update trigger:** The event shape, cursor semantics, key handling, or limits change.
 **Maintainer:** Repository Owner
 
-> **Boundary.** This system never calls N Smart or the consumer. The consumer polls this API and keys into N Smart itself (Governance 2026-10-13, `docs/DECISION_LOG.md`). The payload contains no patient data and no HN: an HN may be recorded on a dispatch (Roadmap PR29, encrypted at rest) but is never part of this API (explicit allow-list; not even a `has_hn` flag).
+> **Boundary.** This system never calls N Smart or the consumer. (D34: the consumer may report keying status back with `POST /export/keying-status`; see below.) The consumer polls this API and keys into N Smart itself (Governance 2026-10-13, `docs/DECISION_LOG.md`). The payload contains no patient data and no HN: an HN may be recorded on a dispatch (Roadmap PR29, encrypted at rest) but is never part of this API (explicit allow-list; not even a `has_hn` flag).
 
 ## Authentication
 
 A dedicated machine key, separate from human logins.
 
 - Header: `X-API-Key: mepx_...` on every request. **Not** `Authorization: Bearer`.
-- Only `GET /api/v1/export/events` and `GET /api/v1/export/cursor` accept it. It is rejected (`401`) everywhere else, including as a bearer token.
+- Only `GET /api/v1/export/events`, `GET /api/v1/export/cursor` and (D34, `keying_report` scope) `POST /api/v1/export/keying-status` accept it. It is rejected (`401`) everywhere else, including as a bearer token.
 - Human JWTs (any role) are rejected (`401`) on `/export/*`. Administrators manage keys; they do not poll with them.
 - Missing, unknown and revoked keys return the same `401 NOT_AUTHENTICATED` with `WWW-Authenticate: ApiKey`.
 - Keys are 256-bit random values, stored only as a SHA-256 digest, shown once at creation. Revocation takes effect on the next request.
@@ -127,3 +127,42 @@ curl -s -H "X-API-Key: $MEP_EXPORT_KEY" "https://<host>/api/v1/export/events?aft
 ### Restores
 
 If the database is restored from backup, events recorded after the backup are gone and `seq` values will be reused. A consumer whose cursor is beyond the restored head gets `409 EXPORT_CURSOR_AHEAD`. A consumer whose cursor is within the restored range cannot detect the rewind from the cursor alone; after any restore, an operator must decide whether to re-seed the consumer (`GET /export/cursor?at=<time of backup>`) and reconcile in N Smart.
+
+## `POST /api/v1/export/keying-status` — report keying status back (D34)
+
+Lets the consumer tell this system which events it has keyed into N Smart; the app shows the status read-only per dispatch/receipt. This system still never calls N Smart or the consumer.
+
+- Auth: `X-API-Key` of a key created with the `keying_report` scope (administrator only, audited like `hn`; `POST /api/v1/export-keys` body `{"name": "...", "scope_keying_report": true}`). A valid key without the scope gets `403 FORBIDDEN`; missing/unknown/revoked is `401`.
+- Request (batch of 1 to 500; unknown fields are rejected with `422`, so HN can never be sent):
+
+```json
+{
+  "reports": [
+    {
+      "event_id": "0b7e1c52-6f5c-4c0e-9f1e-6b8d2a9d3c11",
+      "status": "keyed",
+      "nsmart_ref": "RSV-2026-001234",
+      "keyed_at": "2026-12-02T07:15:00Z",
+      "message": null
+    }
+  ]
+}
+```
+
+| Field | Rule |
+|---|---|
+| `event_id` | UUID from `/export/events`. |
+| `status` | `keyed`, `failed`, `manual` (staff must key by hand) or `skipped`. |
+| `nsmart_ref` | Optional, at most 64 chars: the N Smart document/order number. No patient data. |
+| `keyed_at` | UTC ISO-8601 instant of the keying attempt (naive = UTC). |
+| `message` | Optional, at most 200 chars (reason for `failed`/`manual`/`skipped`). No patient data. |
+
+- Latest report per `event_id` wins (idempotent upsert; resending the same batch is safe).
+- Response `200`:
+
+```json
+{"accepted": 1, "rejected": [{"event_id": "…", "reason": "unknown_event"}]}
+```
+
+Unknown `event_id`s (including withdrawn events, which were never exposed, and `hn_update` events) are listed under `rejected` and are not an error. Duplicate `event_id`s within one batch: the last one wins.
+- Display: "คีย์ N Smart แล้ว" (+ref) for `keyed`, "รอคีย์" when no report, "ต้องคีย์เอง" / failed with the message, and "ถูกยกเลิก – ตรวจ N Smart" when a keyed event was compensated or withdrawn. No effect on lifecycle, reports or exports.
