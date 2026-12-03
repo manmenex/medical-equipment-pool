@@ -17,6 +17,9 @@ export interface GraceProps {
   graceValid: boolean;
 }
 
+const ghostButtonClass = "min-h-11 rounded-lg border border-[var(--border)] px-3 text-xs opacity-80 disabled:opacity-50";
+const summaryButtonClass = "rounded-lg bg-status-borrowed px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
+const nightButtonClass = "rounded-lg bg-slate-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
 const buttonClass = "rounded-lg border border-[var(--border)] px-3 py-2 text-sm font-medium disabled:opacity-50";
 const inputClass = "rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 text-sm";
 
@@ -66,6 +69,7 @@ export function ShiftFormsPanel({ grace, graceValid }: GraceProps) {
     await downloadDailySummary(date, grace);
     await printDailyForm(date, "both", grace, "day");
   };
+  const night = () => printDailyForm(date, "both", grace, "night");
   const shiftOptions: [DailyFormShift, string][] = [
     ["day", "กะกลางวัน"],
     ["night", "กะกลางคืน"],
@@ -91,19 +95,22 @@ export function ShiftFormsPanel({ grace, graceValid }: GraceProps) {
           </div>
         </fieldset>
       </div>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button className={buttonClass} disabled={!canRun} onClick={() => run("dispatch", form("dispatch"))}>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button className={ghostButtonClass} disabled={!canRun} onClick={() => run("dispatch", form("dispatch"))}>
           พิมพ์ใบส่ง
         </button>
-        <button className={buttonClass} disabled={!canRun} onClick={() => run("receipt", form("receipt"))}>
+        <button className={ghostButtonClass} disabled={!canRun} onClick={() => run("receipt", form("receipt"))}>
           พิมพ์ใบรับ
         </button>
-        <button className={buttonClass} disabled={!canRun} onClick={() => run("summary", summary)}>
+        <button className={summaryButtonClass} disabled={!canRun} onClick={() => run("summary", summary)}>
           สรุปรวมยอด
+        </button>
+        <button className={nightButtonClass} disabled={!canRun} onClick={() => run("night", night)}>
+          สรุป
         </button>
       </div>
       <p className="mt-2 text-xs opacity-70">
-        สรุปรวมยอด = ดาวน์โหลด Excel ของ 2 กะ พร้อมพิมพ์ใบส่ง/ใบรับกะกลางวัน
+        สรุปรวมยอด = ดาวน์โหลด Excel ของ 2 กะ พร้อมพิมพ์ใบส่ง/ใบรับกะกลางวัน · สรุป = พิมพ์ใบส่งและใบรับของกะกลางคืนของวันที่เลือก
       </p>
       <ErrorLine error={error} graceValid={graceValid} />
     </section>
