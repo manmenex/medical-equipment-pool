@@ -120,11 +120,11 @@ describe("ReportsPage actions", () => {
     await user.click(screen.getByRole("button", { name: "สรุปรวมยอด" }));
     await waitFor(() => expect(printDailyForm).toHaveBeenLastCalledWith(expect.any(String), "both", 60, "day"));
     expect(downloadDailySummary).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByRole("button", { name: "สรุป" }));
+    await user.click(screen.getByRole("button", { name: "สรุปกะกลางคืน" }));
     await waitFor(() => expect(printDailyForm).toHaveBeenLastCalledWith(expect.any(String), "both", 60, "night"));
     expect(downloadDailySummary).toHaveBeenCalledTimes(1);
     const summaryBtn = screen.getByRole("button", { name: "สรุปรวมยอด" });
-    const nightBtn = screen.getByRole("button", { name: "สรุป" });
+    const nightBtn = screen.getByRole("button", { name: "สรุปกะกลางคืน" });
     const plain = screen.getByRole("button", { name: "พิมพ์ใบส่ง" });
     expect(summaryBtn.className).toContain("bg-status-borrowed");
     expect(nightBtn.className).toContain("bg-slate-700");
@@ -187,7 +187,7 @@ describe("ReportsPage actions", () => {
     expect(screen.getByRole("button", { name: "ดาวน์โหลด" })).toBeDisabled();
 
     await user.click(screen.getByRole("button", { name: /พิมพ์ฟอร์มประจำกะ/ }));
-    for (const name of ["พิมพ์ใบส่ง", "พิมพ์ใบรับ", "สรุปรวมยอด", "สรุป"]) {
+    for (const name of ["พิมพ์ใบส่ง", "พิมพ์ใบรับ", "สรุปรวมยอด", "สรุปกะกลางคืน"]) {
       expect(screen.getByRole("button", { name })).toBeDisabled();
     }
   });

@@ -106,11 +106,11 @@ export function ShiftFormsPanel({ grace, graceValid }: GraceProps) {
           สรุปรวมยอด
         </button>
         <button className={nightButtonClass} disabled={!canRun} onClick={() => run("night", night)}>
-          สรุป
+          สรุปกะกลางคืน
         </button>
       </div>
       <p className="mt-2 text-xs opacity-70">
-        สรุปรวมยอด = ดาวน์โหลด Excel ของ 2 กะ พร้อมพิมพ์ใบส่ง/ใบรับกะกลางวัน · สรุป = พิมพ์ใบส่งและใบรับของกะกลางคืนของวันที่เลือก
+        สรุปรวมยอด = ดาวน์โหลด Excel ของ 2 กะ พร้อมพิมพ์ใบส่ง/ใบรับกะกลางวัน · สรุปกะกลางคืน = พิมพ์ใบส่งและใบรับของกะกลางคืนของวันที่เลือก
       </p>
       <ErrorLine error={error} graceValid={graceValid} />
     </section>
