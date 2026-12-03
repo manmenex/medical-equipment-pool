@@ -64,8 +64,10 @@ class ReceiptBatchItem(BaseModel):
 
 
 class ReceiptBatchRequest(BaseModel):
-    # Informational only (the ward the operator selected); receiving equipment
-    # that was dispatched to another ward is accepted with no warning.
+    # Ward selected at receipt. Stored as receipt_ward_id and used by the
+    # export/keying API for receipt events. Receiving equipment dispatched to
+    # another ward is still accepted with no warning; transaction.ward_id
+    # (first receiving ward) is not changed.
     ward_id: UUID | None = None
     ward_contact_name: ContactName = None
     note: str | None = None
