@@ -146,6 +146,7 @@ async def receipt_batch(
                 ward_contact_name=payload.ward_contact_name,
                 receipt_checks=item.checks,
                 cuffs_returned=item.cuffs_returned,
+                receipt_ward_id=payload.ward_id,
             )
             tx_id, tx_no, eq_id = tx.id, tx.transaction_no, str(tx.equipment_id)
             results.append(
