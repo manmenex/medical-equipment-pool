@@ -341,6 +341,7 @@ export function EquipmentDetailPage() {
                 equipmentId={equipment.id}
                 current={equipment.equipment_source ?? "pool"}
                 currentOwner={equipment.owner_company ?? ""}
+                dispatched={equipment.status === "issued_to_ward"}
                 onDone={() => {
                   queryClient.invalidateQueries({ queryKey: ["equipment"] });
                   queryClient.invalidateQueries({ queryKey: ["dashboard"] });
@@ -723,11 +724,13 @@ function SourceSwitcher({
   equipmentId,
   current,
   currentOwner,
+  dispatched,
   onDone,
 }: {
   equipmentId: string;
   current: EquipmentSource;
   currentOwner: string;
+  dispatched: boolean;
   onDone: () => void;
 }) {
   const options = (["pool", "demo", "loan"] as EquipmentSource[]).filter((o) => o !== current);
@@ -735,6 +738,7 @@ function SourceSwitcher({
   const [target, setTarget] = useState<EquipmentSource>(options[0]);
   const [owner, setOwner] = useState(currentOwner);
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const needsOwner = target !== "pool" && current === "pool";
 
@@ -776,7 +780,7 @@ function SourceSwitcher({
         เปลี่ยนเป็น
         <select
           value={target}
-          onChange={(e) => setTarget(e.target.value as EquipmentSource)}
+          onChange={(e) => { setConfirming(false); setTarget(e.target.value as EquipmentSource); }}
           className="rounded-lg border border-[var(--border)] bg-transparent px-2 py-1.5"
         >
           {options.map((o) => (
@@ -796,17 +800,25 @@ function SourceSwitcher({
         เปลี่ยนเฉพาะประเภทเครื่อง ไม่แก้รหัส BCM และไม่แก้ธุรกรรมที่เปิดอยู่ (แก้รหัสแยกต่างหากหากจำเป็น)
         {target === "pool" ? " · จะล้างชื่อเจ้าของเครื่องและกำหนดคืน" : ""}
       </p>
+      {confirming && (
+        <p role="alert" className="rounded-lg border border-amber-500/60 p-2 text-amber-400">
+          {target === "pool"
+            ? "เครื่องนี้มีการเบิกค้างอยู่: ระบบไม่เคยส่งรายการเบิกให้เครื่องมือคีย์ ตอนรับคืนรายการรับคืนจะไปถึงเครื่องมือโดยไม่มีรายการเบิกคู่กัน"
+            : "เครื่องนี้มีการเบิกค้างอยู่: ระบบจะไม่ส่งข้อมูลเครื่องนี้ให้เครื่องมือคีย์อีก เครื่องมือจะไม่ได้รับรายการรับคืน"}{" "}
+          ต้องแก้ใน N Smart เอง
+        </p>
+      )}
       {error && <p role="alert" className="text-status-repair">{error}</p>}
       <div className="flex gap-2">
         <button
           type="button"
-          onClick={() => void save()}
+          onClick={() => (dispatched && !confirming ? setConfirming(true) : void save())}
           disabled={busy || (needsOwner && !owner.trim())}
           className="rounded-lg bg-status-borrowed px-3 py-1.5 font-medium text-white disabled:opacity-50"
         >
-          บันทึก
+          {confirming ? "ยืนยันเปลี่ยน" : "บันทึก"}
         </button>
-        <button type="button" onClick={() => setEditing(false)} disabled={busy} className="rounded-lg border border-[var(--border)] px-3 py-1.5">
+        <button type="button" onClick={() => { setConfirming(false); setEditing(false); }} disabled={busy} className="rounded-lg border border-[var(--border)] px-3 py-1.5">
           ยกเลิก
         </button>
       </div>
