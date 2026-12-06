@@ -68,8 +68,8 @@ serve.
 - No MEMS integration, no PM/calibration/recall workflow.
   "No MEMS integration" means this system never writes to, calls, or depends
   on a MEMS (N Smart). An external tool may read this system's read-only
-  export API (and, D34/D35, report keying status and N Smart's per-type loan
-  counts back via the `keying_report` scope, which this system only stores and
+  export API (and, D34/D35/D42, report keying status, N Smart's per-type loan
+  counts and N Smart mismatches back via the `keying_report` scope, which this system only stores and
   shows); that tool, not this system, owns any MEMS integration
   (Governance 2026-10-13, `docs/DECISION_LOG.md`). (D34: the external tool may report keying status back; this system stores and shows it, never calls N Smart.)
 

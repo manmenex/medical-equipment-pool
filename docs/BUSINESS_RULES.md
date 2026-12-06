@@ -243,6 +243,11 @@ Every other export, report, print, log, notification and the legacy sheet sync s
 - LINE text (D36, replacing the D35/#326 wording "same lines at both cut-offs" and "gains Bed Alarms and a source line"): two fixed templates chosen by the cut-off, with different lines. Day: `Infusion pump standby`, blank, date `dd/mm/yyyy`, blank, wards W5A, W6A, W7A, W8A, W9A, W10A, W11A, W4B, W5B, W6B, ICU3, RR, ER (`<label> = <n> เครื่อง`), then BME / พร้อมใช้งาน / สายชาร์จ-Clamp / Pneumatic block. Night: same header with date `d/m/yyyy`, wards W11, W10, W9, W8, W7, W6, W5, RR, ICU 3, GI, HEMO, MED, ONCO, PED, ER, W6 B, W5 B, W4 B, a blank line, then the same BME / พร้อมใช้งาน / สายชาร์จ-Clamp / Pneumatic block. On ward lines zero or a missing row prints `-`; the BME / พร้อมใช้งาน / สายชาร์จ-Clamp / Pneumatic lines print the literal number including 0 (`-` only when unknown); wards outside a template are not in that cut-off's text (still in the page table and Excel); the LINE ward checkboxes still apply, separately for each cut-off (D40: Night and Day each have their own selection, copied from the former shared one on migration). No Bed Alarms line and no source line in the LINE text (they stay in the Excel and on the page as in D35). Full template and label-to-ward mapping: D36 in `docs/DECISION_LOG.md`.
 - This system never calls N Smart; no patient data; no effect on lifecycle or states.
 
+## N Smart mismatch list (Owner Governance 2026-12-06, D42)
+
+- The `keying_report` tool may report N Smart vs this system's mismatches via `POST /api/v1/export/nsmart-mismatches` (`snapshot_at`, up to 2000 `items` of `{bcm_code, kind, nsmart_dept?, nsmart_order?, nsmart_borrowed_at?}`; `kind` is `nsmart_lent_mep_returned`, `mep_out_nsmart_not_lent` or `ward_differs`; unknown fields and any HN rejected). Each report replaces the previous snapshot.
+- The app only shows it, read-only, as "ไม่ตรงกับ N Smart" (grouped by kind, stale after 1 hour, "อาจแก้แล้ว" when this system already matches). Staff resolve through the existing audited actions (receipt, ward correction, etc.). This system never changes state from this data, never calls N Smart, and works without any report. No patient data; no effect on lifecycle or states.
+
 ## Related documents
 
 | Concern | Document |
