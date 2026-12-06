@@ -10078,3 +10078,38 @@ opening-balance transactions are created.
 - **Source:** Owner request in chat, 2026-12-06. Docs-only Governance PR; the
   implementation PR follows (migration 0048).
 - **Status:** Approved; implementation follows.
+
+## 2026-12-06 (third set) — The keying tool may report N Smart vs MEP mismatches; shown as a display-only list (D42)
+
+- **Facts:** the external keying tool (NsmartReserve) can read N Smart's loan list
+  and compare it with this system's export. Devices that N Smart shows as lent
+  but this system shows as returned, devices out in this system but not lent in
+  N Smart, and devices on a different ward are found only by hand today.
+- **Decision (Owner, 2026-12-06):** **D42**, using the same `keying_report`
+  channel as D34/D35:
+  - `POST /api/v1/export/nsmart-mismatches` with a `keying_report`-scoped key (else
+    `403`): `{"snapshot_at": aware ISO, "items": [{"bcm_code", "kind":
+    "nsmart_lent_mep_returned" | "mep_out_nsmart_not_lent" | "ward_differs",
+    "nsmart_dept"?, "nsmart_order"?, "nsmart_borrowed_at"?}, ...] (at most 2000)}`.
+    Unknown fields (so also any HN field) are rejected (`422`). Each report
+    **replaces** the stored snapshot entirely (latest snapshot wins). Codes not
+    found in this system are kept and shown as unknown.
+  - The app shows the latest snapshot as a read-only list "ไม่ตรงกับ N Smart"
+    (Reports), grouped by kind, with a link to the equipment detail, the N Smart
+    department/order, this system's current state and open-dispatch ward, and the
+    snapshot time. A snapshot older than 1 hour shows a stale banner. An item that
+    this system now already matches is marked "อาจแก้แล้ว".
+  - Staff resolve a mismatch only through the existing audited actions (receipt,
+    ward correction, etc.) on the equipment page.
+- **Safeguards:** this system never changes any state from this data, never calls
+  or depends on N Smart, and works the same if no report ever arrives. No patient
+  data, no HN. No effect on lifecycle, equipment states (still exactly four), reports
+  or exports. Display only; no new workflow, no cleaning state.
+- **Amends:** "No MEMS integration" boundary text (`docs/BUSINESS_RULES.md`,
+  `docs/api/export.md`, `knowledge/PROJECT_MEMORY.md`); AGENTS.md compact line is
+  unchanged in meaning (the `keying_report` scope already covers tool-supplied
+  display data). Not changed: no MEMS integration in the sense that this system
+  never calls N Smart; no patient tracking; HN rules (D29).
+- **Source:** Owner decision in chat, 2026-12-06. Docs-only Governance PR; the
+  implementation PR follows.
+- **Status:** Approved; implementation follows.

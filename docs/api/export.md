@@ -5,14 +5,14 @@
 **Update trigger:** The event shape, cursor semantics, key handling, or limits change.
 **Maintainer:** Repository Owner
 
-> **Boundary.** This system never calls N Smart or the consumer. (D34/D35: the consumer may report keying status back with `POST /export/keying-status` and N Smart's per-type loan counts with `POST /export/type-counts`; see below.) The consumer polls this API and keys into N Smart itself (Governance 2026-10-13, `docs/DECISION_LOG.md`). The payload contains no patient data and no HN: an HN may be recorded on a dispatch (Roadmap PR29, encrypted at rest) but is never part of this API (explicit allow-list; not even a `has_hn` flag).
+> **Boundary.** This system never calls N Smart or the consumer. (D34/D35: the consumer may report keying status back with `POST /export/keying-status` and N Smart's per-type loan counts with `POST /export/type-counts`; D42: N Smart vs this system's mismatches with `POST /export/nsmart-mismatches`; see below.) The consumer polls this API and keys into N Smart itself (Governance 2026-10-13, `docs/DECISION_LOG.md`). The payload contains no patient data and no HN: an HN may be recorded on a dispatch (Roadmap PR29, encrypted at rest) but is never part of this API (explicit allow-list; not even a `has_hn` flag).
 
 ## Authentication
 
 A dedicated machine key, separate from human logins.
 
 - Header: `X-API-Key: mepx_...` on every request. **Not** `Authorization: Bearer`.
-- Only `GET /api/v1/export/events`, `GET /api/v1/export/cursor` and (D34, `keying_report` scope) `POST /api/v1/export/keying-status` and (D35, same scope) `POST /api/v1/export/type-counts` accept it. It is rejected (`401`) everywhere else, including as a bearer token.
+- Only `GET /api/v1/export/events`, `GET /api/v1/export/cursor` and (D34, `keying_report` scope) `POST /api/v1/export/keying-status` and (D35, same scope) `POST /api/v1/export/type-counts` and (D42, same scope) `POST /api/v1/export/nsmart-mismatches` accept it. It is rejected (`401`) everywhere else, including as a bearer token.
 - Human JWTs (any role) are rejected (`401`) on `/export/*`. Administrators manage keys; they do not poll with them.
 - Missing, unknown and revoked keys return the same `401 NOT_AUTHENTICATED` with `WWW-Authenticate: ApiKey`.
 - Keys are 256-bit random values, stored only as a SHA-256 digest, shown once at creation. Revocation takes effect on the next request.
@@ -187,3 +187,27 @@ Lets the consumer pass on N Smart's "แสดงรายการข้อม�
 - The request **replaces** the stored snapshot. Types match case- and space-insensitively.
 - Response `200`: `{"accepted": <n>}`.
 - A snapshot is used only if it is at most 1 hour old and the cut-off is no more than 12 hours before `reported_at`; otherwise it is not used: the system's own count applies and the page says so. No patient data.
+
+## `POST /api/v1/export/nsmart-mismatches` — report N Smart vs MEP mismatches (D42)
+
+Lets the consumer pass on mismatches it found between N Smart's loan list and this system. The app shows them read-only ("ไม่ตรงกับ N Smart", Reports); staff resolve through the existing audited actions. This system never changes state from this data, never calls N Smart, and works the same if no report arrives.
+
+- Auth: same as `type-counts` (`keying_report` scope; `403` without it, `401` if missing/unknown/revoked).
+- Request (at most 2000 items; unknown fields rejected with `422`, so no HN):
+
+```json
+{
+  "snapshot_at": "2026-12-06T10:15:00+07:00",
+  "items": [
+    {"bcm_code": "BCM-001", "kind": "nsmart_lent_mep_returned",
+     "nsmart_dept": "W5A", "nsmart_order": "BR-1234", "nsmart_borrowed_at": "2026-12-05 14:30"}
+  ]
+}
+```
+
+- `snapshot_at`: aware ISO-8601 instant (offset required, stored as UTC); a naive value is rejected.
+- `kind`: `nsmart_lent_mep_returned` (N Smart shows it lent, this system shows it not out), `mep_out_nsmart_not_lent` (out in this system, not lent in N Smart) or `ward_differs` (out in both, different ward). `nsmart_dept`, `nsmart_order`, `nsmart_borrowed_at` optional free text (at most 100 / 64 / 64 characters), no patient data.
+- The request **replaces** the stored snapshot entirely (latest snapshot wins). `bcm_code`s not found in this system are kept and shown as unknown.
+- Response `200`: `{"accepted": <n>}`.
+- `GET /api/v1/reports/nsmart-mismatches` (application login, administrator and pool staff) returns the latest snapshot with its age and, per item, this system's current status and open-dispatch ward; `stale` is true when older than 1 hour; an item whose current state already matches is flagged `maybe_resolved`.
+
