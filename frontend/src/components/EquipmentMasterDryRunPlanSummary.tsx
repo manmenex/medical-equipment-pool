@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import type { DryRunPlanOut } from "@/types/legacyImportApi";
 import { formatDateTimeInTimezone } from "@/utils/printFormat";
+import { ModalBackdrop } from "@/components/ModalBackdrop";
 
 interface EquipmentMasterDryRunPlanSummaryProps {
   plan: DryRunPlanOut;
@@ -81,13 +82,7 @@ export function EquipmentMasterDryRunPlanSummary({
       )}
 
       {dialogOpen && (
-        <div
-          role="alertdialog"
-          aria-modal="true"
-          aria-labelledby="confirm-plan-dialog-title"
-          aria-describedby="confirm-plan-dialog-body"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-        >
+        <ModalBackdrop role="alertdialog" aria-modal="true" aria-labelledby="confirm-plan-dialog-title">
           <div className="surface w-full max-w-md rounded-xl border p-4">
             <h4 id="confirm-plan-dialog-title" className="text-base font-semibold">
               ยืนยันแผนการนำเข้าข้อมูล
@@ -118,7 +113,7 @@ export function EquipmentMasterDryRunPlanSummary({
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </div>
   );

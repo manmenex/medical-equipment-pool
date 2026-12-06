@@ -12,6 +12,7 @@ import { createLegacyHistorySession, uploadLegacyHistorySource } from "@/service
 import type { ImportCategory } from "@/types/legacyImport";
 import { IMPORT_CATEGORY_LABELS } from "@/utils/legacyImportLabels";
 import { describeEquipmentMasterImportError, describeLegacyHistoryImportError } from "@/utils/legacyImportApiErrors";
+import { ModalBackdrop } from "@/components/ModalBackdrop";
 
 // Roadmap PR20F/PR21E: import type -> file selection -> "ตรวจสอบข้อมูล".
 // Both real categories create a real ImportSession and upload/register the
@@ -246,13 +247,7 @@ export function LegacyImportCreatePage() {
             )}
 
             {authorityDialogOpen && (
-              <div
-                role="alertdialog"
-                aria-modal="true"
-                aria-labelledby="approve-authority-dialog-title"
-                aria-describedby="approve-authority-dialog-body"
-                className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-              >
+              <ModalBackdrop role="alertdialog" aria-modal="true" aria-labelledby="approve-authority-dialog-title">
                 <div className="surface w-full max-w-md rounded-xl border p-4">
                   <h4 id="approve-authority-dialog-title" className="text-base font-semibold">
                     ยืนยันการอนุมัติไฟล์
@@ -280,7 +275,7 @@ export function LegacyImportCreatePage() {
                     </button>
                   </div>
                 </div>
-              </div>
+              </ModalBackdrop>
             )}
           </div>
         )}

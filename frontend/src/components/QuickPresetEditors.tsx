@@ -7,6 +7,7 @@ import { QUICK_PRESETS_KEY, useQuickPresets } from "@/hooks/useQuickPresets";
 import { apiErrorMessage } from "@/services/api";
 import { listWards } from "@/services/masterData";
 import { MAX_PRESET_ITEMS, MAX_REASON_LENGTH, saveQuickPresets, type QuickPresets } from "@/services/quickPresets";
+import { ModalBackdrop } from "@/components/ModalBackdrop";
 
 const btn = "min-h-11 min-w-11 rounded-md border border-[var(--border)] px-2 text-sm disabled:opacity-40";
 
@@ -189,7 +190,7 @@ export function PlusEditorButton({ label, title, children }: { label: string; ti
         +
       </button>
       {open && (
-        <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 sm:items-center">
+        <ModalBackdrop role="dialog" aria-modal="true" aria-label={title}>
           <div className="surface flex max-h-[85vh] w-full max-w-md flex-col gap-3 overflow-auto rounded-xl border p-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold">{title}</h2>
@@ -199,7 +200,7 @@ export function PlusEditorButton({ label, title, children }: { label: string; ti
             </div>
             {children(() => setOpen(false))}
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </>
   );

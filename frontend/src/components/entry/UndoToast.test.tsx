@@ -24,7 +24,7 @@ describe("UndoToast (D28 layer 2)", () => {
 
     it("counts down and hides itself when the time runs out", () => {
       const onClose = vi.fn();
-      render(<UndoToast ids={["a"]} seconds={30} onClose={onClose} />);
+      render(<UndoToast ids={["a"]} kind="dispatch" seconds={30} onClose={onClose} />);
       expect(screen.getByRole("button", { name: "บันทึกแล้ว · เลิกทำ (0:30)" })).toBeInTheDocument();
       act(() => void vi.advanceTimersByTime(10_000));
       expect(screen.getByRole("button", { name: "บันทึกแล้ว · เลิกทำ (0:20)" })).toBeInTheDocument();
@@ -40,7 +40,7 @@ describe("UndoToast (D28 layer 2)", () => {
       .mockRejectedValueOnce({ isAxiosError: true, response: { data: { detail: "เกินเวลาเลิกทำ" } } });
     const onUndone = vi.fn();
     const user = userEvent.setup();
-    render(<UndoToast ids={["a", "b"]} labels={["BCM-A", "BCM-B"]} seconds={120} onClose={vi.fn()} onUndone={onUndone} />);
+    render(<UndoToast ids={["a", "b"]} kind="dispatch" labels={["BCM-A", "BCM-B"]} seconds={120} onClose={vi.fn()} onUndone={onUndone} />);
     await user.click(screen.getByRole("button", { name: /เลิกทำ \(2:00\)/ }));
     await waitFor(() => expect(undoTransaction).toHaveBeenCalledTimes(2));
     expect(undoTransaction.mock.calls.map((c) => c[0])).toEqual(["a", "b"]);
@@ -52,7 +52,7 @@ describe("UndoToast (D28 layer 2)", () => {
 
 describe("UndoToast edit buttons", () => {
   it("shows no edit buttons without a signed-in pool operator", () => {
-    render(<UndoToast ids={["a"]} seconds={30} onClose={vi.fn()} />);
+    render(<UndoToast ids={["a"]} kind="dispatch" seconds={30} onClose={vi.fn()} />);
     expect(screen.queryByRole("button", { name: "แก้ Ward" })).toBeNull();
   });
 });

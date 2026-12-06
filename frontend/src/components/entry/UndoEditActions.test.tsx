@@ -46,7 +46,7 @@ const tx = (id: string) => ({
   status: "open",
 });
 
-function setup(ids: string[], labels?: string[], kind?: "dispatch" | "receipt") {
+function setup(ids: string[], labels?: string[], kind: "dispatch" | "receipt" = "dispatch") {
   const onEdited = vi.fn();
   const qc = new QueryClient();
   render(

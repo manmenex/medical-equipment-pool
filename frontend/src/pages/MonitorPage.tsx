@@ -547,11 +547,9 @@ export function MonitorPage() {
                                 คืนจาก: {e.returned_from_ward.name}
                               </span>
                             )}
-                            {!e.voided && (
                             <span className="ml-2">
-                              <ChecksSummary e={e} />
+                              {e.voided ? <span className="sr-only">-</span> : <ChecksSummary e={e} />}
                             </span>
-                            )}
                             </span>
                             <CorrectionNotes e={e} />
                             <KeyingBadge badge={keying?.[e.id]?.[e.kind]} />

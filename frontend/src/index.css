@@ -310,21 +310,23 @@ select option:disabled {
 /* iOS Safari gives native date/time inputs an intrinsic minimum width that
    ignores w-full, so they overflow their column on phones (Owner, 2026-12-03:
    equipment history filter and Standby date). Let them shrink like any input. */
-input[type="date"],
-input[type="time"],
-input[type="datetime-local"],
-input[type="month"] {
-  -webkit-appearance: none;
-  appearance: none;
-  display: block;
-  box-sizing: border-box;
-  min-width: 0;
-  max-width: 100%;
-  min-height: 2.5rem;
-}
-input[type="date"]::-webkit-date-and-time-value,
-input[type="time"]::-webkit-date-and-time-value,
-input[type="datetime-local"]::-webkit-date-and-time-value {
-  text-align: left;
-  min-height: 1.25em;
+@layer base {
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"],
+  input[type="month"] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 2.5rem;
+  }
+  input[type="date"]::-webkit-date-and-time-value,
+  input[type="time"]::-webkit-date-and-time-value,
+  input[type="datetime-local"]::-webkit-date-and-time-value {
+    text-align: left;
+    min-height: 1.25em;
+  }
 }

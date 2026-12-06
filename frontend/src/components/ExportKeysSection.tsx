@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { canManageExportKeys, useAuth } from "@/hooks/useAuth";
 import { createExportKey, listExportKeys, revokeExportKey } from "@/services/exportKeys";
+import { ModalBackdrop } from "@/components/ModalBackdrop";
 
 /** Admin-only. The full key lives only in component state (never storage,
  *  never the query cache) and is cleared when the modal closes. */
@@ -134,12 +135,7 @@ function ExportKeysInner() {
       </ul>
 
       {newKey && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="คีย์ใหม่"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-        >
+        <ModalBackdrop role="dialog" aria-modal="true" aria-label="คีย์ใหม่">
           <div className="surface flex w-full max-w-md flex-col gap-3 rounded-xl border p-4">
             <code data-testid="new-export-key" className="break-all rounded bg-black/10 p-2 text-xs">
               {newKey}
@@ -154,7 +150,7 @@ function ExportKeysInner() {
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </CollapsibleSection>
   );

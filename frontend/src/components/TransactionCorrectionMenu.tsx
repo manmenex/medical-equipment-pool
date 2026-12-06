@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { createPortal } from "react-dom";
 
 import { ModalBackdrop, MODAL_PANEL_SCROLL_CLASS, useModalPanel } from "@/components/ModalBackdrop";
 import { resolveBcmText } from "@/components/entry/lookup";
@@ -79,11 +78,7 @@ export function TransactionCorrectionMenu({ transaction, onCorrected, open, onCl
           แก้ไขรายการ
         </button>
       )}
-      {showMenu && ((node) => (controlled ? createPortal(node, document.body) : node))(
-        <div
-          className={controlled ? `fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:items-center` : undefined}
-          onClick={controlled ? () => onClose?.() : undefined}
-        >
+      {showMenu && ((node) => (controlled ? <ModalBackdrop onClick={() => onClose?.()}>{node}</ModalBackdrop> : node))(
         <ul
           role="menu"
           onClick={(e) => e.stopPropagation()}
@@ -109,8 +104,7 @@ export function TransactionCorrectionMenu({ transaction, onCorrected, open, onCl
               </button>
             </li>
           )}
-        </ul>
-        </div>
+        </ul>,
       )}
       {mode && (
         <CorrectionDialog

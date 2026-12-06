@@ -6,6 +6,7 @@ import { apiErrorMessage } from "@/services/api";
 import { createUser, listUsers, resetUserPassword, updateUser } from "@/services/users";
 import type { ManagedUser, PasswordResetResult } from "@/services/users";
 import type { Role } from "@/types";
+import { ModalBackdrop } from "@/components/ModalBackdrop";
 
 const ROLES: Role[] = ["administrator", "equipment_pool_staff", "read_only"];
 const INPUT = "rounded-lg border border-[var(--border)] bg-transparent px-3 py-2";
@@ -199,7 +200,7 @@ export function UsersPanel({ currentUserId }: { currentUserId?: string }) {
       )}
 
       {confirmUser && (
-        <div role="dialog" aria-modal="true" aria-label="ยืนยันการรีเซ็ตรหัสผ่าน" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <ModalBackdrop role="dialog" aria-modal="true" aria-label="ยืนยันการรีเซ็ตรหัสผ่าน">
           <div className="surface flex max-w-sm flex-col gap-3 rounded-xl border p-4">
             <p>
               ต้องการรีเซ็ตรหัสผ่านของ {confirmUser.employee_code} ({confirmUser.full_name}) หรือไม่? รหัสผ่านเดิมจะใช้ไม่ได้ทันที
@@ -217,11 +218,11 @@ export function UsersPanel({ currentUserId }: { currentUserId?: string }) {
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
 
       {tempResult && (
-        <div role="dialog" aria-modal="true" aria-label="รหัสผ่านชั่วคราว" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <ModalBackdrop role="dialog" aria-modal="true" aria-label="รหัสผ่านชั่วคราว">
           <div className="surface flex max-w-sm flex-col gap-3 rounded-xl border p-4">
             <p>รหัสผ่านชั่วคราวของ {tempResult.employee_code}</p>
             <code data-testid="temp-password" className="break-all rounded border p-2 font-mono">
@@ -239,7 +240,7 @@ export function UsersPanel({ currentUserId }: { currentUserId?: string }) {
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </div>
   );

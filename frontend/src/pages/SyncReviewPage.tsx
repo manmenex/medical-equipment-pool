@@ -29,6 +29,7 @@ import {
   sinceForWindow,
   type ReopenWindow,
 } from "@/utils/syncReviewLabels";
+import { ModalBackdrop } from "@/components/ModalBackdrop";
 
 export const SYNC_CONFLICTS_KEY = ["sync-conflicts"] as const;
 
@@ -350,12 +351,7 @@ export function SyncReviewPage() {
       </ul>
 
       {bulkReopenOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="ยืนยันการเปิดคืนรายการ Sheet Sync"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-        >
+        <ModalBackdrop role="dialog" aria-modal="true" aria-label="ยืนยันการเปิดคืนรายการ Sheet Sync">
           <div className="surface w-full max-w-md space-y-3 rounded-xl border p-4 text-sm">
             <h2 className="font-semibold">เปิดคืนรายการ Sheet Sync ที่ปิดไว้</h2>
             <p>รายการจะกลับไปรอตรวจสอบอีกครั้ง ไม่มีการบันทึกเบิก/รับคืน</p>
@@ -408,16 +404,11 @@ export function SyncReviewPage() {
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
 
       {bulkOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="ยืนยันการปิดรายการจาก Sheet Sync ทั้งหมด"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-        >
+        <ModalBackdrop role="dialog" aria-modal="true" aria-label="ยืนยันการปิดรายการจาก Sheet Sync ทั้งหมด">
           <div className="surface w-full max-w-md space-y-3 rounded-xl border p-4 text-sm">
             <h2 className="font-semibold">ปิดรายการจาก Sheet Sync ทั้งหมด ({sheetCount.data ?? 0})</h2>
             <p>
@@ -441,18 +432,13 @@ export function SyncReviewPage() {
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
 
       {pending && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={
+        <ModalBackdrop role="dialog" aria-modal="true" aria-label={
             pending.kind === "dismiss" ? "ยืนยันการปิดรายการ" : pending.kind === "reopen" ? "ยืนยันการเปิดคืนรายการ" : "ยืนยันการบันทึกทันที"
-          }
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-        >
+          }>
           <div className="surface w-full max-w-md space-y-3 rounded-xl border p-4 text-sm">
             <h2 className="font-semibold">
               {pending.kind === "dismiss" ? "ปิดรายการโดยไม่บันทึก" : pending.kind === "reopen" ? "เปิดคืนรายการ" : "บันทึกรายการทันที"}
@@ -526,7 +512,7 @@ export function SyncReviewPage() {
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </div>
   );
