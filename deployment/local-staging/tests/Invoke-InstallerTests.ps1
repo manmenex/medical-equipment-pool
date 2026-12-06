@@ -291,6 +291,8 @@ function Invoke-WithMocks {
 
             $exitCode = 0
             $output = @()
+            # The optional nsmart_data volume does not exist unless a test says so.
+            if ($FilePath -eq 'docker' -and $Arguments -contains 'volume' -and $Arguments -contains 'inspect') { $exitCode = 1 }
             foreach ($rule in $ctx.ExitCodeRules) {
                 if ($joined -like "*$($rule.Match)*") {
                     $exitCode = [int]$rule.ExitCode
@@ -2585,6 +2587,15 @@ Test-Case 'sync: stop.ps1 path passes the profile so the sync is stopped too' {
         return @($script:RecordedCalls | ForEach-Object { $_.Args })
     }
     Assert-True (@($calls | Where-Object { $_ -match '--profile legacy-sheet-sync stop$' }).Count -eq 1) 'compose stop must carry --profile legacy-sheet-sync'
+}
+
+Test-Case 'nsmart: stop.ps1 path also passes the nsmart profile' {
+    $ctx = New-MockContext -EnvFileExists $true
+    $calls = Invoke-WithMocks -Context $ctx -Body {
+        Invoke-MepStop
+        return @($script:RecordedCalls | ForEach-Object { $_.Args })
+    }
+    Assert-True (@($calls | Where-Object { $_ -match '--profile nsmart ' -and $_ -match ' stop$' }).Count -eq 1) 'compose stop must carry --profile nsmart'
 }
 
 # ===========================================================================

@@ -82,5 +82,7 @@ catch {
     exit 1
 }
 finally {
+    # Do not leak the display-only version into the caller's session.
+    Remove-Item Env:\MEP_APP_VERSION -ErrorAction SilentlyContinue
     try { Set-Location -LiteralPath $originalLocation } catch { }
 }

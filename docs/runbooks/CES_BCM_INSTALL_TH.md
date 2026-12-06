@@ -428,7 +428,7 @@ cd C:\MEP\medical-equipment-pool\deployment\local-staging
 
 เครื่องมือคีย์ N Smart เป็นโปรแกรมของ Owner **ไม่อยู่ใน repository นี้** ปกติรันเป็นโปรแกรม Windows ข้างๆ ระบบ ถ้าต้องการ จะรันเป็น container แยกอีกตัวในชุด compose เดียวกันได้ (Governance D38 ใน `docs/DECISION_LOG.md`) โดย**ไม่เปลี่ยนเส้นแบ่ง**: backend ของระบบนี้ไม่เรียก N Smart เด็ดขาด container นี้เป็นโปรแกรมแยก คุยกับระบบทาง export API เท่านั้น ใช้คีย์ของตัวเอง และเป็นผู้ดูแลการเชื่อม N Smart ทั้งหมด
 
-- ปิดเป็นค่าเริ่มต้น: อยู่ใน profile `nsmart` ของ `compose.yml` (service ชื่อ `nsmart-keyer`) `start.ps1`/`update.ps1`/`install.ps1` ไม่สร้างและไม่เริ่มมัน ต้องสั่งเอง และ `stop.ps1` ก็**ไม่หยุด**มัน (ต้องหยุดเอง ดูข้อ 14.6)
+- ปิดเป็นค่าเริ่มต้น: อยู่ใน profile `nsmart` ของ `compose.yml` (service ชื่อ `nsmart-keyer`) `start.ps1`/`install.ps1` ไม่สร้างและไม่เริ่มมัน ต้องสั่งเอง ส่วน `stop.ps1` และ `update.ps1`/`update-online.ps1` รู้จักมัน: จะหยุดมันให้ก่อนหยุดระบบ/สำรอง/migrate (ดูข้อ 14.6)
 - ต้องใช้ NsmartReserve **3.0.0 ขึ้นไป** (เลิกใช้ Google Sheet แล้ว มีโหมด headless ตั้งค่าผ่าน environment)
 - ต่อกับ backend ผ่านเครือข่ายภายใน `nsmart_export` ที่มีเฉพาะ backend กับ container นี้ (เข้า PostgreSQL / Redis / frontend ไม่ได้) ที่อยู่ `http://backend:8000` ไม่เปิดพอร์ตใดๆ ออกเครื่องโฮสต์
 - ความลับอยู่ใน `.env` เท่านั้น (ชื่อตัวแปรอยู่ใน `.env.example` ไม่มีค่า) ห้าม commit ห้ามส่งในแชท
@@ -500,8 +500,10 @@ docker @dc rm -sf nsmart-keyer          # ถอด container (volume nsmart_dat
 docker @dc up -d --build nsmart-keyer   # อัปเดตเมื่อวาง src ของเครื่องมือเวอร์ชันใหม่ใน NSMART_DIR
 ```
 
-- ก่อนอัปเดต/กู้คืนฐานข้อมูลของระบบ (`update.ps1`, `restore.ps1`, `stop.ps1` หรือ `docker compose down`) ให้หยุดและถอด `nsmart-keyer` (`stop` แล้ว `rm -sf`) ก่อน เพราะสคริปต์เหล่านั้นไม่รู้จัก profile นี้ และเครือข่าย `nsmart_export` ที่มันใช้อยู่จะถอดไม่ได้ขณะมันยังรัน
-- **อย่าลบ volume `nsmart_data`** (เช่น `docker compose down -v`): เครื่องมือจะลืมว่าเคยคีย์อะไรไปแล้ว ถ้าจำเป็นต้องลบ ให้ตั้ง `NSMART_ASSUME_KEYED_BEFORE` เป็นเวลาปัจจุบันก่อนเริ่มใหม่ (เครื่องมือไม่ยอมเริ่มถ้าคิวว่างแต่เวลาเริ่มเก่า) และให้สำรอง volume นี้พร้อมการสำรองอื่นของ Owner (ระบบสำรองอัตโนมัติของชุดนี้ไม่ครอบคลุม)
+- `stop.ps1` หยุด `nsmart-keyer` ให้เอง (ใช้ `--profile nsmart`) `update.ps1`/`update-online.ps1` หยุดมันก่อนสำรองและ migrate ถ้ามันรันอยู่ แล้วเริ่มให้ใหม่หลังอัปเดตสำเร็จ (ไม่เริ่มให้ถ้าก่อนหน้านั้นไม่ได้รันอยู่) ไม่ต้องหยุดเองก่อนอีกแล้ว ส่วนการกู้คืน (`restore.ps1`) และ `docker compose down` ยังไม่จัดการให้: ให้ `stop` แล้ว `rm -sf nsmart-keyer` เองก่อน เพราะเครือข่าย `nsmart_export` ที่มันใช้อยู่จะถอดไม่ได้ขณะมันยังรัน
+- ถ้าอัปเดตล้มเหลวกลางทาง `nsmart-keyer` จะยังหยุดอยู่ (สคริปต์เริ่มให้ใหม่เฉพาะเมื่ออัปเดตสำเร็จ) ให้แก้ปัญหาแล้วรันอัปเดตซ้ำ หรือเริ่มเองด้วย `docker @dc up -d nsmart-keyer`
+- ถ้าสำรอง volume `nsmart_data` ล้มเหลว สคริปต์แค่เตือนสีเหลืองและบันทึก log: การสำรองฐานข้อมูล การอัปโหลด Drive และการอัปเดตไม่ถูกขัดขวาง
+- **อย่าลบ volume `nsmart_data`** (เช่น `docker compose down -v`): เครื่องมือจะลืมว่าเคยคีย์อะไรไปแล้ว ถ้าจำเป็นต้องลบ ให้ตั้ง `NSMART_ASSUME_KEYED_BEFORE` เป็นเวลาปัจจุบันก่อนเริ่มใหม่ (เครื่องมือไม่ยอมเริ่มถ้าคิวว่างแต่เวลาเริ่มเก่า) `backup.ps1` และการสำรองก่อนอัปเดตจะเก็บ volume นี้ให้เองเมื่อมีอยู่ เป็นไฟล์ `backups\mep-nsmart-<env>-<เวลา UTC>.tar.gz` พร้อม `.manifest.json` (SHA-256) ไฟล์นี้ไม่ถูกลบอัตโนมัติและยังไม่ถูกอัปโหลดขึ้น Drive ให้คัดลอกไปเก็บพร้อมการสำรองอื่นของ Owner
 - ปิดใช้งานถาวร: ลบตัวแปร `NSMART_*` ออกจาก `.env` และ `rm -sf` ตามข้างบน ระบบหลักไม่ได้รับผลกระทบ
 
 ### 14.7 แก้ปัญหาเบื้องต้น
