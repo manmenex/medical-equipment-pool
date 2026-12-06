@@ -303,7 +303,7 @@ async def test_return_to_owner_requires_available_demo_loan(client, ctx):
     assert issued.status_code == 409  # issued to ward
 
     mark = await client.post(
-        f"/api/v1/equipment/{out[1]['id']}/status", headers=ctx["admin"], json={"status": "unavailable_defective"}
+        f"/api/v1/equipment/{out[1]['id']}/status", headers=ctx["admin"], json={"status": "unavailable_defective", "reason": "test defect"}
     )
     assert mark.status_code == 200
     defective = await client.post(f"/api/v1/equipment/{out[1]['id']}/return-to-owner", headers=ctx["admin"])

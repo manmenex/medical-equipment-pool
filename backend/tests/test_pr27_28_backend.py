@@ -655,7 +655,7 @@ async def test_monitor_shows_checks_and_outstanding_cuffs(client, ctx):
 
 
 async def _set_status(client, admin, eq, status):
-    r = await client.post(f"/api/v1/equipment/{eq}/status", headers=admin, json={"status": status})
+    r = await client.post(f"/api/v1/equipment/{eq}/status", headers=admin, json={"status": status, "reason": "test defect"})
     assert r.status_code == 200, r.text
 
 

@@ -89,7 +89,7 @@ async def test_dispatch_and_receipt_events_filters_shift_and_keys(client, seeded
     t2 = await _dispatch(client, staff, e2["id"], w2)
     await _force(db_session, t1["id"], borrowed_at=DAY_UTC)
     await _force(db_session, t2["id"], borrowed_at=NIGHT_UTC)
-    r = await client.post(f"/api/v1/return/{t1['id']}", headers=staff, json={"receipt_outcome": "defective"})
+    r = await client.post(f"/api/v1/return/{t1['id']}", headers=staff, json={"receipt_outcome": "defective", "defect_reason": "test defect"})
     assert r.status_code == 200, r.text
     await _force(db_session, t1["id"], returned_at=DAY_UTC)
 
