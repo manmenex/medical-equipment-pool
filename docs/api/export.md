@@ -210,4 +210,3 @@ Lets the consumer pass on mismatches it found between N Smart's loan list and th
 - The request **replaces** the stored snapshot entirely (latest snapshot wins). `bcm_code`s not found in this system are kept and shown as unknown.
 - Response `200`: `{"accepted": <n>}`.
 - `GET /api/v1/reports/nsmart-mismatches` (application login, administrator and pool staff) returns the latest snapshot with its age and, per item, this system's current status and open-dispatch ward; `stale` is true when older than 1 hour; an item whose current state already matches is flagged `maybe_resolved`.
-
