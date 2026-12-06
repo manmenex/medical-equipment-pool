@@ -65,7 +65,7 @@ export function ReturnPage() {
   const [searchParams] = useSearchParams();
   const presetEquipmentId = searchParams.get("equipment_id");
   const offline = useOfflineMode();
-  const { wards, departments } = useWardRefs(offline);
+  const { wards } = useWardRefs(offline);
   const bumpWardUsage = useUiStore((s) => s.bumpWardUsage);
   const setLastWard = useUiStore((s) => s.setLastWard);
 
@@ -74,7 +74,6 @@ export function ReturnPage() {
   const [tab, setTab] = useState<"receive" | "cuffs">("receive");
   const [wardId, setWardId] = useState("");
   const [contact, setContact] = useState("");
-  const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
   const [items, setItems] = useState<ReceiptItem[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
@@ -349,14 +348,10 @@ export function ReturnPage() {
             title="หอผู้ป่วยที่ส่งคืน"
             contactLabel="ชื่อผู้ส่งคืน"
             wards={wards}
-            departments={departments}
             wardId={wardId}
             onWardChange={setWardId}
             contact={contact}
             onContact={setContact}
-            phone={phone}
-            onPhone={setPhone}
-            showPhone={false}
           />
 
           {!offline && wardId && ward && (

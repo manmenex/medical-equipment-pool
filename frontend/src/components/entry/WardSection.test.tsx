@@ -36,7 +36,6 @@ function Harness({ initial = "" }: { initial?: string }) {
       title="หอผู้ป่วย"
       contactLabel="ผู้ติดต่อ"
       wards={WARDS}
-      departments={[]}
       wardId={wardId}
       onWardChange={(id) => {
         onWardChangeSpy(id);
@@ -44,8 +43,6 @@ function Harness({ initial = "" }: { initial?: string }) {
       }}
       contact=""
       onContact={() => {}}
-      phone=""
-      onPhone={() => {}}
     />
   );
 }
