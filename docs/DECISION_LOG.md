@@ -10024,9 +10024,9 @@ opening-balance transactions are created.
   Pool to demo/loan with an open dispatch: the export stops serving that device,
   so the keying tool never gets the receipt, and staff fix N Smart by hand.
   Demo/loan to pool with an open dispatch: no dispatch event exists for it, so
-  the later receipt reaches the tool unmatched, and staff fix N Smart by hand.
-  The UI asks for confirmation (ต้องแก้ใน N Smart เอง) when the device has an
-  open dispatch.
+  the later receipt reaches the tool unmatched; demo/loan devices are not in
+  N Smart, so there is nothing to fix there. The Owner chose no warning or
+  confirmation in the UI in either direction.
 - **What it is not:** no new equipment state (still exactly four, no cleaning
   state), no transaction or history rewrite, no change to dispatch/receipt
   ownership. Reports, counts and the export API filter by the current source, so
