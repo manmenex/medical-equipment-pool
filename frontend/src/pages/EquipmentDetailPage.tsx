@@ -4,7 +4,7 @@ import { KeyingBadge, useKeyingStatus } from "@/components/KeyingBadge";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
-import { SourceBadge } from "@/components/SourceBadge";
+import { SOURCE_FILTER_LABELS, SourceBadge } from "@/components/SourceBadge";
 import { StatusBadge } from "@/components/StatusBadge";
 import { TransactionCorrectionMenu } from "@/components/TransactionCorrectionMenu";
 import { WardCorrectionAction } from "@/components/WardCorrectionAction";
@@ -16,7 +16,7 @@ import { listTransactions } from "@/services/borrow";
 import { canDispatchOrReceiveEquipment, canManageEquipmentMasterData, useAuth } from "@/hooks/useAuth";
 import { getEquipment, getEquipmentHistory, returnToOwner, updateEquipment } from "@/services/equipment";
 import { listWards } from "@/services/masterData";
-import type { Shift, TransactionEventBasis, TransactionOut } from "@/types";
+import type { EquipmentSource, Shift,TransactionEventBasis, TransactionOut } from "@/types";
 
 // Roadmap PR16 Slice 4 (docs/archive/design/PR16_REPORTING_FOUNDATION_PLAN.md §10):
 // ค่ากะ -- กลางวัน / กลางคืน, matching the design's own Thai wording.
@@ -243,6 +243,10 @@ export function EquipmentDetailPage() {
   const canReturnToOwner =
     canManageEquipmentMasterData(user) && isDemoLoan && !returned && equipment.status === "available_at_pool";
 
+  // D39: administrator may switch the device between pool and demo/loan in any state
+  // (the backend is authoritative; a device returned to its owner is not editable).
+  const canSwitchSource = canManageEquipmentMasterData(user) && !returned;
+
   // Administrator edits a demo/loan device's charger/clamp flags (backend authoritative).
   const canEditAccessories = canManageEquipmentMasterData(user) && isDemoLoan && !returned;
 
@@ -329,6 +333,21 @@ export function EquipmentDetailPage() {
               </Link>
             )}
           </div>
+          {/* D39: administrator switches pool <-> demo/loan, in page flow below the actions. */}
+          {canSwitchSource && (
+            <div className="mt-3">
+              <SourceSwitcher
+                key={`${equipment.id}-${equipment.equipment_source ?? "pool"}`}
+                equipmentId={equipment.id}
+                current={equipment.equipment_source ?? "pool"}
+                currentOwner={equipment.owner_company ?? ""}
+                onDone={() => {
+                  queryClient.invalidateQueries({ queryKey: ["equipment"] });
+                  queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+                }}
+              />
+            </div>
+          )}
         </div>
       </div>
 
@@ -690,6 +709,104 @@ function ReturnToOwnerAction({ equipmentId, onDone }: { equipmentId: string; onD
           ยืนยัน
         </button>
         <button type="button" onClick={() => setConfirming(false)} disabled={busy} className="rounded-lg border border-[var(--border)] px-3 py-1.5">
+          ยกเลิก
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// D39 (Owner Governance 2026-12-06): "เปลี่ยนประเภทเครื่อง". Changes only the classification;
+// BCM Code is not rewritten (correct it separately). Switching pool -> demo/loan needs an owner
+// company; switching to pool clears owner/due-back.
+function SourceSwitcher({
+  equipmentId,
+  current,
+  currentOwner,
+  onDone,
+}: {
+  equipmentId: string;
+  current: EquipmentSource;
+  currentOwner: string;
+  onDone: () => void;
+}) {
+  const options = (["pool", "demo", "loan"] as EquipmentSource[]).filter((o) => o !== current);
+  const [editing, setEditing] = useState(false);
+  const [target, setTarget] = useState<EquipmentSource>(options[0]);
+  const [owner, setOwner] = useState(currentOwner);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const needsOwner = target !== "pool" && current === "pool";
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      const payload: { equipment_source: EquipmentSource; owner_company?: string } = { equipment_source: target };
+      if (needsOwner) payload.owner_company = owner.trim();
+      await updateEquipment(equipmentId, payload);
+      setEditing(false);
+      onDone();
+    } catch (err) {
+      setError(apiErrorMessage(err, "เปลี่ยนประเภทเครื่องไม่สำเร็จ"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setTarget(options[0]);
+          setOwner(currentOwner);
+          setError(null);
+          setEditing(true);
+        }}
+        className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm font-medium"
+      >
+        เปลี่ยนประเภทเครื่อง
+      </button>
+    );
+  }
+  return (
+    <div role="group" aria-label="เปลี่ยนประเภทเครื่อง" className="flex flex-col gap-2 rounded-lg border border-[var(--border)] p-3 text-sm">
+      <label className="flex flex-col gap-1">
+        เปลี่ยนเป็น
+        <select
+          value={target}
+          onChange={(e) => setTarget(e.target.value as EquipmentSource)}
+          className="rounded-lg border border-[var(--border)] bg-transparent px-2 py-1.5"
+        >
+          {options.map((o) => (
+            <option key={o} value={o}>
+              {SOURCE_FILTER_LABELS[o]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {needsOwner && (
+        <label className="flex flex-col gap-1">
+          เจ้าของเครื่อง / ผู้ให้ยืม
+          <input value={owner} onChange={(e) => setOwner(e.target.value)} className="rounded-lg border border-[var(--border)] bg-transparent px-2 py-1.5" />
+        </label>
+      )}
+      <p className="text-xs text-[var(--text-muted)]">
+        เปลี่ยนเฉพาะประเภทเครื่อง ไม่แก้รหัส BCM และไม่แก้ธุรกรรมที่เปิดอยู่ (แก้รหัสแยกต่างหากหากจำเป็น)
+        {target === "pool" ? " · จะล้างชื่อเจ้าของเครื่องและกำหนดคืน" : ""}
+      </p>
+      {error && <p role="alert" className="text-status-repair">{error}</p>}
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={() => void save()}
+          disabled={busy || (needsOwner && !owner.trim())}
+          className="rounded-lg bg-status-borrowed px-3 py-1.5 font-medium text-white disabled:opacity-50"
+        >
+          บันทึก
+        </button>
+        <button type="button" onClick={() => setEditing(false)} disabled={busy} className="rounded-lg border border-[var(--border)] px-3 py-1.5">
           ยกเลิก
         </button>
       </div>

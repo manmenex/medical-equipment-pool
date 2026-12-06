@@ -294,3 +294,48 @@ describe("admin demo/loan tab", () => {
     expect(screen.queryByRole("button", { name: "เพิ่มเครื่อง Demo/ยืม" })).not.toBeInTheDocument();
   });
 });
+
+describe("equipment detail: switch source (D39)", () => {
+  it("switches a pool device to demo, asking for the owner company", async () => {
+    getEquipment.mockResolvedValue(eq({ equipment_source: "pool", owner_company: null, due_back_date: null }));
+    updateEquipment.mockResolvedValue(eq());
+    renderDetail();
+    await userEvent.click(await screen.findByRole("button", { name: "เปลี่ยนประเภทเครื่อง" }));
+    const group = screen.getByRole("group", { name: "เปลี่ยนประเภทเครื่อง" });
+    const save = within(group).getByRole("button", { name: "บันทึก" });
+    expect(save).toBeDisabled(); // owner company required for pool -> demo/loan
+    await userEvent.selectOptions(within(group).getByRole("combobox"), "loan");
+    await userEvent.type(within(group).getByLabelText(/เจ้าของเครื่อง/), " Other Hospital ");
+    await userEvent.click(save);
+    await waitFor(() =>
+      expect(updateEquipment).toHaveBeenCalledWith("eq-d1", { equipment_source: "loan", owner_company: "Other Hospital" }),
+    );
+  });
+
+  it("switches a demo device back to pool without sending an owner", async () => {
+    getEquipment.mockResolvedValue(eq({ status: "issued_to_ward" })); // any state, including dispatched
+    updateEquipment.mockResolvedValue(eq({ equipment_source: "pool", owner_company: null }));
+    renderDetail();
+    await userEvent.click(await screen.findByRole("button", { name: "เปลี่ยนประเภทเครื่อง" }));
+    const group = screen.getByRole("group", { name: "เปลี่ยนประเภทเครื่อง" });
+    expect(within(group).queryByLabelText(/เจ้าของเครื่อง/)).not.toBeInTheDocument();
+    await userEvent.selectOptions(within(group).getByRole("combobox"), "pool");
+    await userEvent.click(within(group).getByRole("button", { name: "บันทึก" }));
+    await waitFor(() => expect(updateEquipment).toHaveBeenCalledWith("eq-d1", { equipment_source: "pool" }));
+  });
+
+  it("is hidden from staff and from a device returned to its owner", async () => {
+    getEquipment.mockResolvedValue(eq());
+    mockUser = makeUser("equipment_pool_staff");
+    const { unmount } = renderDetail();
+    await screen.findByRole("heading", { name: /Demo Pump/ });
+    expect(screen.queryByRole("button", { name: "เปลี่ยนประเภทเครื่อง" })).not.toBeInTheDocument();
+    unmount();
+
+    mockUser = makeUser("administrator");
+    getEquipment.mockResolvedValue(eq({ returned_to_owner_at: "2026-11-26T00:00:00Z" }));
+    renderDetail();
+    await screen.findByRole("heading", { name: /Demo Pump/ });
+    expect(screen.queryByRole("button", { name: "เปลี่ยนประเภทเครื่อง" })).not.toBeInTheDocument();
+  });
+});
