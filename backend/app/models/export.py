@@ -155,3 +155,39 @@ class KeyedStatus(Base):
         ForeignKey("export_api_keys.id", ondelete="RESTRICT"), nullable=True
     )
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, server_default=func.now(), nullable=False)
+
+
+MISMATCH_KINDS = ("nsmart_lent_mep_returned", "mep_out_nsmart_not_lent", "ward_differs")
+
+
+class NsmartMismatchSnapshot(Base):
+    """D42: header of the latest N Smart vs MEP mismatch snapshot reported by the
+    external tool. A single row (``id`` = 1) so an empty snapshot ("no mismatches
+    as of <time>") is still known. Display only; holds no patient data."""
+
+    __tablename__ = "nsmart_mismatch_snapshot"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    snapshot_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    received_at: Mapped[datetime] = mapped_column(UTCDateTime, server_default=func.now(), nullable=False)
+    item_count: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class NsmartMismatch(UUIDPKMixin, Base):
+    """D42: one reported mismatch. Each report replaces all rows. ``bcm_code`` is kept
+    as reported (resolved to equipment at read time, unknown codes are kept). No FK on
+    purpose: a snapshot is display data and must never block equipment changes."""
+
+    __tablename__ = "nsmart_mismatches"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('nsmart_lent_mep_returned', 'mep_out_nsmart_not_lent', 'ward_differs')",
+            name="ck_nsmart_mismatches_kind",
+        ),
+    )
+
+    bcm_code: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(30), nullable=False)
+    nsmart_dept: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    nsmart_order: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    nsmart_borrowed_at: Mapped[str | None] = mapped_column(String(64), nullable=True)

@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 
 class ExportEquipment(BaseModel):
@@ -155,4 +155,31 @@ class TypeCountsBatch(BaseModel):
 
 
 class TypeCountsResult(BaseModel):
+    accepted: int
+
+
+# --- D42 N Smart vs MEP mismatches ---------------------------------------------
+
+MismatchKind = Literal["nsmart_lent_mep_returned", "mep_out_nsmart_not_lent", "ward_differs"]
+
+
+class NsmartMismatchItemIn(BaseModel):
+    # extra="forbid": no HN or any other field is ever accepted.
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    bcm_code: str = Field(min_length=1, max_length=100)
+    kind: MismatchKind
+    nsmart_dept: str | None = Field(default=None, max_length=100)
+    nsmart_order: str | None = Field(default=None, max_length=64)
+    nsmart_borrowed_at: str | None = Field(default=None, max_length=64)
+
+
+class NsmartMismatchBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    snapshot_at: AwareDatetime
+    items: list[NsmartMismatchItemIn] = Field(max_length=2000)
+
+
+class NsmartMismatchResult(BaseModel):
     accepted: int

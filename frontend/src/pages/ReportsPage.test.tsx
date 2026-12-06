@@ -46,10 +46,12 @@ describe("ReportsPage defective link", () => {
   it("shows the เครื่องชำรุด link for pool staff only", () => {
     const { unmount } = renderPage();
     expect(screen.queryByRole("link", { name: /เครื่องชำรุด/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /ไม่ตรงกับ N Smart/ })).not.toBeInTheDocument();
     unmount();
     useAuthStore.setState({ user: { role: "equipment_pool_staff" } as never });
     renderPage();
     expect(screen.getByRole("link", { name: /เครื่องชำรุด/ })).toHaveAttribute("href", "/reports/defective");
+    expect(screen.getByRole("link", { name: /ไม่ตรงกับ N Smart/ })).toHaveAttribute("href", "/reports/nsmart-mismatches");
   });
 });
 

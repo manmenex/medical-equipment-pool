@@ -26,6 +26,9 @@ const ReportsPage = lazy(() => import("@/pages/ReportsPage").then((m) => ({ defa
 const OutstandingReportPage = lazy(() =>
   import("@/pages/OutstandingReportPage").then((m) => ({ default: m.OutstandingReportPage }))
 );
+const NsmartMismatchesPage = lazy(() =>
+  import("@/pages/NsmartMismatchesPage").then((m) => ({ default: m.NsmartMismatchesPage }))
+);
 const DefectiveReportPage = lazy(() =>
   import("@/pages/DefectiveReportPage").then((m) => ({ default: m.DefectiveReportPage }))
 );
@@ -117,6 +120,7 @@ export function App() {
               replacement for /reports. */}
           <Route path="/reports/outstanding" element={<OutstandingReportPage />} />
           <Route path="/reports/defective" element={<DefectiveReportPage />} />
+          <Route path="/reports/nsmart-mismatches" element={<NsmartMismatchesPage />} />
           <Route path="/reports/receive"element={<ReceiveReportPage />} />
           <Route path="/reports/issue" element={<IssueReportPage />} />
           {/* Roadmap PR17 Slice 4: the final PR17 report screen, same

@@ -11,8 +11,8 @@ from app.core.audit import AUDIT_ACTION_EXPORT_HN_READ, record_audit_event
 from app.core.export_hn import HN_STATE_KEY
 from app.core.exceptions import ExportCursorAheadError
 from app.db.session import get_db
-from app.schemas.export import ExportCursorOut, ExportEventsPage, KeyingStatusBatch, KeyingStatusResult, TypeCountsBatch, TypeCountsResult
-from app.services import export_service
+from app.schemas.export import ExportCursorOut, ExportEventsPage, KeyingStatusBatch, KeyingStatusResult, NsmartMismatchBatch, NsmartMismatchResult, TypeCountsBatch, TypeCountsResult
+from app.services import export_service, nsmart_mismatch_service
 
 router = APIRouter(prefix="/export", tags=["export"])
 
@@ -113,3 +113,19 @@ async def post_type_counts(
     accepted = await export_service.replace_type_counts(db, key, payload.counts, payload.reported_at)
     await db.commit()
     return TypeCountsResult(accepted=accepted)
+
+
+@router.post("/nsmart-mismatches", response_model=NsmartMismatchResult)
+async def post_nsmart_mismatches(
+    payload: NsmartMismatchBatch,
+    db: AsyncSession = Depends(get_db),
+    key=Depends(require_export_key),
+):
+    """D42: the external tool reports N Smart vs MEP mismatches; replaces the stored
+    snapshot. Display only: nothing here changes any state. Needs the
+    ``keying_report`` key scope. Never calls N Smart."""
+    if not key.scope_keying_report:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
+    accepted = await nsmart_mismatch_service.replace_snapshot(db, payload.snapshot_at, payload.items)
+    await db.commit()
+    return NsmartMismatchResult(accepted=accepted)
