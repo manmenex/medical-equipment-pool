@@ -503,22 +503,24 @@ async def test_receipt_path_leaves_ward_unchanged(client, seeded_users):
     assert return_resp.json()["ward_id"] == original_ward_id, "receipt must never change ward_id"
 
 
-async def test_receipt_request_schema_rejects_a_ward_id_field(client, seeded_users):
-    """Structural guarantee, independent of the behavioral check above:
-    ReturnRequest's `extra: "forbid"` (Roadmap PR8B) means a caller cannot
-    even submit ward_id to the receipt endpoint -- it is rejected at
-    request-validation time, before any service code runs."""
+async def test_receipt_request_accepts_ward_id_as_receipt_ward_not_dispatch_ward(client, seeded_users):
+    """D37 (supersedes the PR8B rejection): the receipt endpoint accepts
+    ward_id, stored as receipt_ward_id (where the device came back from);
+    the dispatch ward_id is unchanged (not a transfer, not a correction)."""
     admin_headers = await _auth_headers(client, ROLE_ADMINISTRATOR)
     tx, original_ward_id = await _dispatch_open_transaction(
         client, admin_headers, asset_number="AST-WC-RECEIPT-SCHEMA", ward_code="W-WC-RECEIPT-SCHEMA-1"
     )
+    other_ward_id = await _create_ward(client, admin_headers, "W-WC-RECEIPT-SCHEMA-2")
 
     resp = await client.post(
         f"/api/v1/return/{tx['id']}",
         headers=admin_headers,
-        json={"receipt_outcome": "usable", "ward_id": original_ward_id},
+        json={"receipt_outcome": "usable", "ward_id": other_ward_id},
     )
-    assert resp.status_code == 422, resp.text
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["ward_id"] == original_ward_id
+    assert resp.json()["receipt_ward_id"] == other_ward_id
 
 
 async def test_dispatch_creates_the_initial_ward_id(client, seeded_users):
