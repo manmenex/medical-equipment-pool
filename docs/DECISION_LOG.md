@@ -9960,6 +9960,47 @@ opening-balance transactions are created.
   the implementation PR follows.
 - **Status:** Approved; implementation follows.
 
+## 2026-12-06 — Running the external keying tool as an optional co-located container (D38)
+
+- **Facts:** the external keying tool (NsmartReserve, Owner's program, not in
+  this repository) reads the read-only export API and keys entries into N Smart
+  (D34, D35, D37). Until now it ran as a separate Windows program next to the
+  Docker stack on the department host. Version 3.0.0 of the tool no longer uses
+  any Google Sheet (its only data source is this system's export API) and has a
+  headless mode, so it can run in a container.
+- **Decision (Owner, 2026-12-06):** **D38**, running that tool as an OPTIONAL
+  container in the local-staging compose project is allowed and does not change
+  the no-MEMS / no-N Smart boundary:
+  - The service (`nsmart-keyer`) is behind the `nsmart` compose profile: off by
+    default, never started or built by `docker compose up`, the installer or
+    the update scripts. The Owner starts it deliberately.
+  - It is a separate container built from a folder the Owner provides
+    (`NSMART_DIR`); the tool's source is not added to this repository. Only a
+    Dockerfile template (`deployment/nsmart/`) lives here.
+  - It talks to this system ONLY through the export API (`http://backend:8000`
+    on a private `nsmart_export` network shared with the backend alone; no
+    access to PostgreSQL, Redis or the frontend), using its OWN export key
+    (scopes decided by an administrator; `keying_report` yes, `hn` no, per D29
+    and D34). No ports are published.
+  - Secrets (its export key, the N Smart BME account) are supplied only through
+    `.env` variables whose names are documented in `.env.example`; no value is
+    committed. `restart: unless-stopped`.
+- **Safeguards / what does not change:** this system's backend (and every other
+  container of this project) never calls, writes to, or depends on N Smart or
+  MEMS; the container, not the backend, owns all N Smart integration, exactly as
+  when the tool ran on the host. No backend code, API, schema or business rule
+  changes in this decision. HN handling is unchanged: no HN reaches the tool
+  except through the D29 dedicated listener and an `hn`-scoped key, which this
+  deployment does not configure. Running both the Windows copy and the container
+  copy against the same N Smart account would key everything twice, so the
+  runbook requires stopping the host copy first and never running both.
+- **Amends:** nothing in `AGENTS.md`, `docs/BUSINESS_RULES.md` or
+  `docs/ARCHITECTURE_GUARDRAILS.md`; clarifies the "No MEMS integration" boundary
+  (Governance 2026-10-13) for the co-located case. Operator steps:
+  `docs/runbooks/CES_BCM_INSTALL_TH.md` section 14.
+- **Source:** Owner direction, 2026-12-06. Docs and deployment configuration
+  only (compose profile, Dockerfile template, runbook); no backend code.
+- **Status:** Approved; implemented as deployment configuration only.
 ## 2026-12-06 — An administrator may switch a device between pool and demo/loan (D39)
 
 - **Facts (Owner request, 2026-12-06):** a device is registered as `pool` or
@@ -9978,6 +10019,14 @@ opening-balance transactions are created.
   demo/loan the BCM Code field holds the serial / lending-hospital asset code,
   for pool it holds a real BCM Code. Switching does NOT rewrite the BCM Code
   field; the administrator corrects it separately (existing edit) when needed.
+- **Export effects while dispatched (Owner chose "any state"):** the export API
+  filters by the current source and nothing is back-filled or compensated.
+  Pool to demo/loan with an open dispatch: the export stops serving that device,
+  so the keying tool never gets the receipt, and staff fix N Smart by hand.
+  Demo/loan to pool with an open dispatch: no dispatch event exists for it, so
+  the later receipt reaches the tool unmatched, and staff fix N Smart by hand.
+  The UI asks for confirmation (ต้องแก้ใน N Smart เอง) when the device has an
+  open dispatch.
 - **What it is not:** no new equipment state (still exactly four, no cleaning
   state), no transaction or history rewrite, no change to dispatch/receipt
   ownership. Reports, counts and the export API filter by the current source, so
