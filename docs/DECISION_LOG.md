@@ -10039,3 +10039,42 @@ opening-balance transactions are created.
 - **Source:** Owner request in chat, 2026-12-06. Docs-only Governance PR; the
   implementation PR follows.
 - **Status:** Approved; implementation follows.
+
+## 2026-12-06 (second set) — LINE ward selection is kept separately for Day and Night (D40)
+
+- **Facts (Owner request, 2026-12-06):** on the Standby summary page the "LINE"
+  checkbox column (which ward rows appear in the LINE text) saved ONE shared list
+  (`app_settings` key `standby_line_excluded_ward_ids`, PR #315: pool staff and
+  administrators may write it). Ticking a ward while looking at Night also changed
+  Day, although D36 made Day and Night two different messages with their own ward
+  lists. The edited per-ward counts, by contrast, were already stored per summary
+  date AND per cut-off (`standby_summary_overrides`, unique on
+  `(summary_date, cutoff, field_key)`), so Day and Night values were already
+  independent. The "ระบบ: N" hint and "คืนค่าระบบ" button also sat beside the count
+  input, pushing the inputs out of line.
+- **Decision (Owner, 2026-12-06):** **D40**, LINE ward selection and standby count
+  overrides are kept separately for Day and Night.
+  - **LINE ward selection:** two independent selections, one for Night (08:00) and
+    one for Day (20:00). The page shows the selection of the cut-off currently
+    chosen; the checkbox column's "เลือกทั้งหมด" / "ล้าง" act on that cut-off only.
+    The selection is a standing setting per cut-off (not per date), as before.
+    The Night LINE text uses only the Night selection and the Day LINE text (and
+    the Excel sheet "ข้อความ LINE" of that cut-off) only the Day selection.
+  - **Existing data:** on migration the current shared selection is copied into
+    both the Night and the Day selection, so nothing changes for staff until they
+    edit one of them.
+  - **Edited counts:** unchanged in storage (already per date and per cut-off);
+    Day edits never touch Night edits and vice versa. No migration for counts.
+  - **Layout (UI only):** the "ระบบ: N" hint and the "คืนค่าระบบ" button move to
+    a new column after the LINE checkbox column so the count inputs line up in one
+    column; on mobile they wrap under the input without covering other controls.
+- **What it is not:** no new equipment state, no new identifier, no patient data,
+  no HN, no per-date selection, no change to the D36 templates, the numbers, the
+  Excel values or who may edit (pool staff and administrators, audited).
+- **Amends:** D36 and D16 wording "the admin LINE ward checkboxes still apply"
+  (the selection is now per cut-off); `docs/BUSINESS_RULES.md` (Standby summary).
+  Not changed: four identifiers, four states, no cleaning, no patient tracking, no
+  HN exposure, no N Smart calls.
+- **Source:** Owner request in chat, 2026-12-06. Docs-only Governance PR; the
+  implementation PR follows (migration 0048).
+- **Status:** Approved; implementation follows.
