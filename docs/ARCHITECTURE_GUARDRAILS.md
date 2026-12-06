@@ -34,7 +34,7 @@
   audited, never logged); treat the offline queue/client storage as an HN
   surface (encrypted, cleared after sync, never logged); and not be
   searchable unless separately approved.
-- Do not track inter-ward transfers. Record only the first receiving ward.
+- Do not track inter-ward transfers. Record only the first receiving ward. (D37, 2026-12-06: the ward chosen at return is also stored as `receipt_ward_id` for the export receipt event and display; it is not transfer tracking.)
 - Do not treat ward staff/requestors as application users. Authenticated
   Equipment Pool operators record transactions.
 - Do not add a cleaning state, cleaning-complete action, or cleaning workflow.
