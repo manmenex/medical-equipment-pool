@@ -1244,3 +1244,83 @@ def test_scheduled_run_prunes_as_well_as_backs_up():
     """Otherwise an hourly schedule grows the directory forever."""
     backup_lib = _strip_comments_and_docstrings(_lib("Backup.ps1"))
     assert "prune_backups.py" in backup_lib
+
+
+# --- Optional nsmart-keyer awareness (Governance D38, compose profile `nsmart`) ---
+
+
+def test_stop_includes_the_nsmart_profile_and_still_never_uses_down():
+    ops = _strip_comments_and_docstrings(_lib("Operations.ps1"))
+    body = _ps_function_body(ops, "Invoke-MepStop")
+    assert "'--profile', $Script:NsmartProfile" in body
+    assert "'stop'" in body
+    assert "'down'" not in body and "'-v'" not in body
+    assert "$Script:NsmartProfile = 'nsmart'" in ops
+    assert "$Script:NsmartService = 'nsmart-keyer'" in ops
+
+
+def test_update_stops_nsmart_before_backup_and_restarts_only_if_it_was_running():
+    ops = _strip_comments_and_docstrings(_lib("Operations.ps1"))
+    body = _ps_function_body(ops, "Invoke-MepUpdate")
+    stop = body.index("$nsmartWasRunning = Stop-MepNsmart")
+    backup = body.index("Invoke-MepBackup -Reason 'pre-update'")
+    app_stop = body.index("Stop-MepApplication")
+    migrate = body.index("Invoke-MepMigration")
+    assert stop < backup < app_stop < migrate
+    start_app = body.index("Start-MepApplication", migrate)
+    restart = body.index("if ($nsmartWasRunning) { Start-MepNsmart }")
+    assert restart > start_app, "nsmart-keyer is restarted only after the app is back up"
+
+    stop_fn = _ps_function_body(ops, "Stop-MepNsmart")
+    assert "if (-not (Test-MepNsmartRunning)) { return $false }" in stop_fn
+    assert "'--profile', $Script:NsmartProfile, 'stop', $Script:NsmartService" in stop_fn
+    assert "return $true" in stop_fn
+
+    start_fn = _ps_function_body(ops, "Start-MepNsmart")
+    assert "'--profile', $Script:NsmartProfile, 'up', '-d', $Script:NsmartService" in start_fn
+    assert "'--build'" not in start_fn, "update only restarts it; it never rebuilds the tool"
+    assert "throw" not in start_fn, "a failed restart must not fail the main update"
+
+
+def test_nsmart_scripts_never_delete_volumes_backups_or_env():
+    for path, fns in (
+        ("Operations.ps1", ("Stop-MepNsmart", "Start-MepNsmart")),
+        ("Backup.ps1", ("Invoke-MepNsmartVolumeBackup",)),
+    ):
+        code = _strip_comments_and_docstrings(_lib(path))
+        for fn in fns:
+            body = _ps_function_body(code, fn)
+            assert "Remove-Item" not in body
+            assert "'down'" not in body and "'rm'" not in body
+            assert "'prune'" not in body
+
+
+def test_backup_archives_the_nsmart_volume_only_when_it_exists():
+    code = _strip_comments_and_docstrings(_lib("Backup.ps1"))
+    top = _ps_function_body(code, "Invoke-MepBackup")
+    assert "Invoke-MepNsmartVolumeBackup" in top
+    assert top.index("Invoke-MepNsmartVolumeBackup") < top.index("Invoke-MepBackupRetention")
+
+    body = _ps_function_body(code, "Invoke-MepNsmartVolumeBackup")
+    assert "_nsmart_data" in body
+    assert "'volume', 'inspect'" in body
+    assert "if ($probe.ExitCode -ne 0) { return $null }" in body
+    assert body.index("'volume', 'inspect'") < body.index("'tar'"), "the volume probe gates the archive"
+    assert ":/nsmart-data:ro" in body, "the live volume is mounted read-only"
+    assert "mep-nsmart-" in body and ".tar.gz" in body
+    assert "checksum_sha256" in body and ".manifest.json" in body
+
+
+def test_update_online_clears_app_version_env_in_finally():
+    code = _strip_comments_and_docstrings(_read("update-online.ps1"))
+    assert "$env:MEP_APP_VERSION = $Version" in code
+    finally_block = code[code.rindex("finally {"):]
+    assert "Remove-Item Env:\\MEP_APP_VERSION" in finally_block
+
+
+def test_runbook_section_14_no_longer_asks_for_a_manual_nsmart_stop():
+    runbook = (REPO_ROOT / "docs" / "runbooks" / "CES_BCM_INSTALL_TH.md").read_text(encoding="utf-8")
+    section = runbook[runbook.index("## 14."):]
+    assert "ก่อนอัปเดต/กู้คืนฐานข้อมูลของระบบ" not in section
+    assert "ต้องหยุดเอง ดูข้อ 14.6" not in section
+    assert "nsmart_data" in section and "update.ps1" in section

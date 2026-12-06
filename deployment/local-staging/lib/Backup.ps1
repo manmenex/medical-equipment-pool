@@ -264,9 +264,85 @@ function Invoke-MepBackup {
     Write-Host '  Checksum verification: PASS' -ForegroundColor Green
     Write-InstallLog -Phase 'backup' -Message "Backup OK (archive=$($archive.Name), elapsed_seconds=$([Math]::Round($elapsed.TotalSeconds,1)), checksum=PASS)."
 
+    # Optional nsmart-keyer queue (SQLite in the nsmart_data volume). Skipped
+    # silently when the volume does not exist.
+    Invoke-MepNsmartVolumeBackup -BackupRoot $backupRoot
+
     Invoke-MepBackupRetention
 
     return $archive
+}
+
+function Invoke-MepNsmartVolumeBackup {
+    <#
+    .SYNOPSIS
+    Archives the nsmart_data Docker volume (the nsmart-keyer SQLite queue)
+    into the backup folder as mep-nsmart-<env>-<UTC>.tar.gz plus a
+    .manifest.json with its SHA-256, when the volume exists. Does nothing,
+    silently, when it does not. Returns the archive FileInfo or $null.
+
+    .DESCRIPTION
+    Uses a throwaway container (the already-built backend image, run as
+    root, volume mounted read-only) so no extra image is pulled. The
+    caller has already stopped nsmart-keyer on the update path; on a
+    standalone backup the keyer may be running, so the archive is a
+    point-in-time copy of a SQLite file that may have a -wal beside it
+    (both are archived together).
+
+    Never modifies or removes the volume. These archives are NOT touched by
+    PR24C's prune_backups.py (it only knows mep-postgres-*.dump) and no
+    script here deletes them; they are small and can be cleared by hand.
+    #>
+    param(
+        [Parameter(Mandatory)] [string]$BackupRoot
+    )
+
+    $volume = "$($Script:ComposeProjectName)_nsmart_data"
+    $probe = Invoke-MepCommand -FilePath 'docker' -Arguments @('volume', 'inspect', $volume) -AllowNonZeroExit -Phase 'nsmart-volume-probe'
+    if ($probe.ExitCode -ne 0) { return $null }
+
+    $stamp = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ')
+    $envLabel = ($Script:BackupEnvironmentLabel -replace '[^A-Za-z0-9]', '').ToLowerInvariant()
+    $name = "mep-nsmart-$envLabel-$stamp.tar.gz"
+
+    Write-Host 'Backing up nsmart_data volume...'
+    $result = Invoke-DockerCompose -Arguments @(
+        'run', '--rm', '--no-deps', '--user', 'root',
+        '--name', 'mep-local-staging-nsmart-backup',
+        '-v', "${volume}:/nsmart-data:ro",
+        '-v', "${BackupRoot}:/mep-backups",
+        '--entrypoint', 'tar',
+        'backend',
+        'czf', "/mep-backups/$name", '-C', '/nsmart-data', '.'
+    ) -AllowNonZeroExit -Phase 'nsmart-backup'
+    if ($result.ExitCode -ne 0) {
+        throw (New-MepFailure "Backup of the nsmart_data volume FAILED (exit code $($result.ExitCode)). The database backup itself succeeded.`nACTION: Resolve the error above and retry.")
+    }
+
+    $hostPath = Join-Path $BackupRoot $name
+    if (-not (Test-Path -LiteralPath $hostPath)) {
+        throw (New-MepFailure "nsmart_data backup reported success but $hostPath is not present.")
+    }
+    $file = Get-Item -LiteralPath $hostPath
+    if ($file.Length -le 0) {
+        throw (New-MepFailure "nsmart_data backup $name is empty. Refusing to treat it as a backup.")
+    }
+    $hash = (Get-FileHash -LiteralPath $hostPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $manifest = [ordered]@{
+        kind            = 'nsmart-volume'
+        environment     = $Script:BackupEnvironmentLabel
+        volume          = $volume
+        archive         = $name
+        created_at      = [DateTime]::UtcNow.ToString('o')
+        size_bytes      = $file.Length
+        checksum_sha256 = $hash
+    }
+    $manifestPath = "$hostPath.manifest.json"
+    ($manifest | ConvertTo-Json) | Set-Content -LiteralPath $manifestPath -Encoding utf8
+
+    Write-Host "  nsmart archive: $hostPath"
+    Write-InstallLog -Phase 'nsmart-backup' -Message "nsmart_data backup OK (archive=$name, bytes=$($file.Length), sha256=$hash)."
+    return $file
 }
 
 function Invoke-MepBackupRetention {

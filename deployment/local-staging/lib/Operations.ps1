@@ -72,6 +72,61 @@ function Start-MepLegacySync {
     }
 }
 
+# ---------------------------------------------------------------------------
+# Optional N Smart keying container (Governance D38, compose profile `nsmart`)
+# ---------------------------------------------------------------------------
+# The service is OFF unless the Owner started it by hand. Update/stop are
+# aware of it: it is stopped before anything is backed up or migrated, and an
+# update starts it again afterwards ONLY if it was running beforehand. Nothing
+# here ever creates, removes or builds it, and its named volume (nsmart_data)
+# is never touched.
+
+$Script:NsmartProfile = 'nsmart'
+$Script:NsmartService = 'nsmart-keyer'
+
+function Test-MepNsmartRunning {
+    <# True only when the nsmart-keyer container exists and is running. #>
+    $states = Get-MepServiceStates
+    if ($null -eq $states) { return $false }
+    return (Test-MepServiceRunning -ServiceStates $states -Service $Script:NsmartService)
+}
+
+function Stop-MepNsmart {
+    <#
+    .SYNOPSIS
+    Stops nsmart-keyer when it is running and verifies it stopped. Returns
+    $true when it was running (so the caller can start it again), $false
+    when it was not. Fails closed: a keyer that keeps running would keep
+    writing its SQLite queue during the backup and the migration.
+    #>
+    if (-not (Test-MepNsmartRunning)) { return $false }
+    Write-Host 'Stopping nsmart-keyer...'
+    $result = Invoke-DockerCompose -Arguments @('--profile', $Script:NsmartProfile, 'stop', $Script:NsmartService) -AllowNonZeroExit -Phase 'stop-nsmart'
+    if ($result.ExitCode -ne 0) {
+        throw (New-MepFailure 'Failed to stop nsmart-keyer. Nothing was backed up or migrated: it would keep writing its queue during the backup/migration.')
+    }
+    $states = Get-MepServiceStates
+    if ($null -eq $states) {
+        throw (New-MepFailure 'Could not verify that nsmart-keyer stopped (docker ps failed).')
+    }
+    if (Test-MepServiceRunning -ServiceStates $states -Service $Script:NsmartService) {
+        throw (New-MepFailure 'The nsmart-keyer container is still running after `docker compose stop`. Refusing to continue.')
+    }
+    Write-InstallLog -Phase 'stop-nsmart' -Message 'nsmart-keyer stopped and verified not running.'
+    return $true
+}
+
+function Start-MepNsmart {
+    <# Starts nsmart-keyer again. Never fails the caller: the main application is what matters. #>
+    $result = Invoke-DockerCompose -Arguments @('--profile', $Script:NsmartProfile, 'up', '-d', $Script:NsmartService) -AllowNonZeroExit -Phase 'start-nsmart'
+    if ($result.ExitCode -ne 0) {
+        Write-Host 'WARNING: nsmart-keyer did not start again. Start it by hand (docs/runbooks/CES_BCM_INSTALL_TH.md section 14).' -ForegroundColor Yellow
+        Write-InstallLog -Phase 'start-nsmart' -Level 'WARN' -Message 'nsmart-keyer did not start after the update.'
+        return
+    }
+    Write-InstallLog -Phase 'start-nsmart' -Message 'nsmart-keyer started again after the update.'
+}
+
 function Invoke-MepBuildImages {
     <#
     .SYNOPSIS
@@ -486,6 +541,10 @@ bootstrap. update.ps1 is not an installation-recovery mechanism.
     # cannot write during backup or migration. Start-MepApplication restarts
     # it (rebuilt above) after the migration.
     Stop-MepLegacySync
+    # Optional nsmart-keyer: stopped before the backup (so its SQLite queue is
+    # archived at rest) and before the migration; started again after success
+    # only when it was running now.
+    $nsmartWasRunning = Stop-MepNsmart
     $preUpdateBackup = Invoke-MepBackup -Reason 'pre-update'
     Write-InstallLog -Phase 'update' -Message "Pre-update backup gate satisfied by archive $($preUpdateBackup.Name) created by this update run."
 
@@ -525,6 +584,7 @@ bootstrap. update.ps1 is not an installation-recovery mechanism.
     # silent side effect. Preserving an original stopped state is NOT
     # implemented here; that would be a separate Owner-requested feature.
     Start-MepApplication
+    if ($nsmartWasRunning) { Start-MepNsmart }
 
     Set-InstallMetadata -SourceSha $sourceSha -RequireExistingCompletion
     Write-InstallLog -Phase 'update' -Message "update.ps1 completed successfully (source_sha=$sourceSha)."
@@ -556,7 +616,7 @@ function Invoke-MepStop {
     }
     # `stop` (never `down`): containers are stopped but not removed, and
     # the named volumes are never touched by this command.
-    $result = Invoke-DockerCompose -Arguments @('--profile', $Script:LegacySyncProfile, 'stop') -AllowNonZeroExit -Phase 'stop'
+    $result = Invoke-DockerCompose -Arguments @('--profile', $Script:LegacySyncProfile, '--profile', $Script:NsmartProfile, 'stop') -AllowNonZeroExit -Phase 'stop'
     if ($result.ExitCode -ne 0) {
         throw (New-MepFailure 'docker compose stop reported a failure. PostgreSQL data, configuration, and any backups were not modified.')
     }
