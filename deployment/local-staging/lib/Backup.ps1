@@ -264,11 +264,20 @@ function Invoke-MepBackup {
     Write-Host '  Checksum verification: PASS' -ForegroundColor Green
     Write-InstallLog -Phase 'backup' -Message "Backup OK (archive=$($archive.Name), elapsed_seconds=$([Math]::Round($elapsed.TotalSeconds,1)), checksum=PASS)."
 
-    # Optional nsmart-keyer queue (SQLite in the nsmart_data volume). Skipped
-    # silently when the volume does not exist.
-    Invoke-MepNsmartVolumeBackup -BackupRoot $backupRoot
-
     Invoke-MepBackupRetention
+
+    # Optional nsmart-keyer queue (SQLite in the nsmart_data volume), taken
+    # AFTER the database backup and its retention so it can never affect them.
+    # Skipped silently when the volume does not exist. NON-FATAL: a failure
+    # here only warns; the DB backup, the Drive upload and the pre-update
+    # gate (satisfied by $archive) are unaffected.
+    try {
+        Invoke-MepNsmartVolumeBackup -BackupRoot $backupRoot | Out-Null
+    }
+    catch {
+        Write-Host "WARNING: nsmart_data volume backup failed (the database backup is fine): $($_.Exception.Message)" -ForegroundColor Yellow
+        Write-InstallLog -Phase 'nsmart-backup' -Level 'WARN' -Message "nsmart_data volume backup failed: $($_.Exception.Message)"
+    }
 
     return $archive
 }
@@ -308,7 +317,6 @@ function Invoke-MepNsmartVolumeBackup {
     Write-Host 'Backing up nsmart_data volume...'
     $result = Invoke-DockerCompose -Arguments @(
         'run', '--rm', '--no-deps', '--user', 'root',
-        '--name', 'mep-local-staging-nsmart-backup',
         '-v', "${volume}:/nsmart-data:ro",
         '-v', "${BackupRoot}:/mep-backups",
         '--entrypoint', 'tar',
@@ -316,7 +324,7 @@ function Invoke-MepNsmartVolumeBackup {
         'czf', "/mep-backups/$name", '-C', '/nsmart-data', '.'
     ) -AllowNonZeroExit -Phase 'nsmart-backup'
     if ($result.ExitCode -ne 0) {
-        throw (New-MepFailure "Backup of the nsmart_data volume FAILED (exit code $($result.ExitCode)). The database backup itself succeeded.`nACTION: Resolve the error above and retry.")
+        throw (New-MepFailure "Backup of the nsmart_data volume FAILED (exit code $($result.ExitCode)). ")
     }
 
     $hostPath = Join-Path $BackupRoot $name

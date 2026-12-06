@@ -1299,7 +1299,7 @@ def test_backup_archives_the_nsmart_volume_only_when_it_exists():
     code = _strip_comments_and_docstrings(_lib("Backup.ps1"))
     top = _ps_function_body(code, "Invoke-MepBackup")
     assert "Invoke-MepNsmartVolumeBackup" in top
-    assert top.index("Invoke-MepNsmartVolumeBackup") < top.index("Invoke-MepBackupRetention")
+    assert top.index("Invoke-MepBackupRetention") < top.index("Invoke-MepNsmartVolumeBackup")
 
     body = _ps_function_body(code, "Invoke-MepNsmartVolumeBackup")
     assert "_nsmart_data" in body
@@ -1324,3 +1324,22 @@ def test_runbook_section_14_no_longer_asks_for_a_manual_nsmart_stop():
     assert "ก่อนอัปเดต/กู้คืนฐานข้อมูลของระบบ" not in section
     assert "ต้องหยุดเอง ดูข้อ 14.6" not in section
     assert "nsmart_data" in section and "update.ps1" in section
+
+
+def test_nsmart_volume_backup_is_non_fatal_and_runs_after_db_retention():
+    code = _strip_comments_and_docstrings(_lib("Backup.ps1"))
+    top = _ps_function_body(code, "Invoke-MepBackup")
+    call = top.index("Invoke-MepNsmartVolumeBackup")
+    assert top.index("Invoke-MepBackupRetention") < call < top.index("return $archive")
+    before = top[:call]
+    assert before.rstrip().endswith("try {"), "the nsmart backup call must sit directly in a try block"
+    after = top[call:]
+    assert "catch {" in after and "-ForegroundColor Yellow" in after
+    assert "-Level 'WARN'" in after
+    assert "throw" not in after
+
+
+def test_nsmart_backup_container_has_no_fixed_name():
+    code = _strip_comments_and_docstrings(_lib("Backup.ps1"))
+    body = _ps_function_body(code, "Invoke-MepNsmartVolumeBackup")
+    assert "'--name'" not in body, "a fixed container name would collide with a leftover container"
