@@ -1,7 +1,7 @@
 """N Smart vs MEP mismatch snapshot (D42)
 
 Revision ID: 0050_nsmart_mismatches
-Revises: 0048_standby_line_per_shift
+Revises: 0049_defect_reason
 Create Date: 2026-12-06
 
 - `nsmart_mismatch_snapshot` (single row, id = 1) and `nsmart_mismatches` (one row
@@ -15,7 +15,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0050_nsmart_mismatches"
-down_revision: Union[str, None] = "0048_standby_line_per_shift"
+down_revision: Union[str, None] = "0049_defect_reason"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
