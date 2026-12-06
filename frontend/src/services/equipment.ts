@@ -99,6 +99,10 @@ export interface EquipmentCreatePayload {
 export interface EquipmentAccessoryPayload {
   has_charger?: boolean;
   has_clamp?: boolean;
+  // D39: administrator switches pool <-> demo/loan; owner company is required when
+  // switching from pool to demo/loan.
+  equipment_source?: "pool" | "demo" | "loan";
+  owner_company?: string;
 }
 
 export async function createEquipment(payload: EquipmentCreatePayload): Promise<Equipment> {

@@ -449,9 +449,22 @@ async def update_equipment(
     before = _serialize(equipment)
 
     update_data = payload.model_dump(exclude_unset=True)
+    # D39: the source the device will have after this update.
+    target_source = update_data.get("equipment_source", equipment.equipment_source)
+    if target_source == EQUIPMENT_SOURCE_POOL:
+        if update_data.get("owner_company") or update_data.get("due_back_date") is not None:
+            raise InvalidInputError("Owner company / due-back date apply to demo/loan equipment only.")
+        # Switching to pool clears the demo/loan-only fields (accessory flags
+        # are left as they are: non-null columns with no pool meaning).
+        if equipment.owner_company is not None:
+            update_data["owner_company"] = None
+        if equipment.due_back_date is not None:
+            update_data["due_back_date"] = None
+    elif not (update_data.get("owner_company", equipment.owner_company) or "").strip():
+        raise InvalidInputError("Owner company is required for demo/loan equipment.")
     if (
         "has_charger" in update_data or "has_clamp" in update_data
-    ) and equipment.equipment_source not in DEMO_LOAN_SOURCES:
+    ) and target_source not in DEMO_LOAN_SOURCES:
         raise InvalidInputError("Charger/clamp flags can only be set on demo/loan equipment.")
     # Same canonicalization as create (See ADR-002) -- update uses an
     # identical normalization rule, never a looser one.
@@ -459,7 +472,7 @@ async def update_equipment(
         # Roadmap PR33 (D14): a demo/loan device's bcm_code is its serial number.
         normalizer = (
             normalize_bcm_code
-            if equipment.equipment_source == EQUIPMENT_SOURCE_POOL
+            if target_source == EQUIPMENT_SOURCE_POOL
             else normalize_serial_as_bcm_code
         )
         update_data["bcm_code"] = normalizer(update_data["bcm_code"])
@@ -488,6 +501,11 @@ async def update_equipment(
             audit_after["bcm_code"] = update_data.get("bcm_code")
         if "item_no" in audit_after:
             audit_after["item_no"] = update_data.get("item_no")
+        # D39: record the owner/due-back values actually written (cleared on a
+        # switch to pool), next to the old -> new equipment_source.
+        for key in ("owner_company", "due_back_date"):
+            if key in update_data:
+                audit_after[key] = None if update_data[key] is None else str(update_data[key])
         await record_audit_event(
             db,
             actor_user_id=user.id,

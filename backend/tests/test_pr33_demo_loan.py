@@ -3,6 +3,7 @@
 Batch registration (dry run + all-or-nothing commit), serial number stored as
 BCM Code for demo/loan only, return to owner, dispatch block, export-API
 exclusion, dashboard source filter, monitor/report/snapshot source fields."""
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -435,3 +436,82 @@ async def test_patch_charger_flags_rejects_null_pool_and_non_admin(client, ctx):
     pool = await _pool_equipment(client, ctx, 7)
     r = await client.patch(f"/api/v1/equipment/{pool['id']}", headers=ctx["admin"], json={"has_charger": False})
     assert r.status_code == 400
+
+
+# --- D39: administrator switches a device between pool and demo/loan --------
+
+
+async def test_switch_pool_to_demo_requires_owner_and_is_audited(client, ctx, db_session):
+    pool = await _pool_equipment(client, ctx, 31)
+    url = f"/api/v1/equipment/{pool['id']}"
+    assert (await client.patch(url, headers=ctx["staff"], json={"equipment_source": "demo", "owner_company": "Acme"})).status_code == 403
+    assert (await client.patch(url, headers=ctx["admin"], json={"equipment_source": "demo"})).status_code == 400
+    assert (await client.patch(url, headers=ctx["admin"], json={"equipment_source": "demo", "owner_company": "  "})).status_code == 400
+    assert (await client.patch(url, headers=ctx["admin"], json={"equipment_source": None})).status_code == 422
+    assert (await client.patch(url, headers=ctx["admin"], json={"equipment_source": "bogus"})).status_code == 422
+
+    r = await client.patch(
+        url, headers=ctx["admin"], json={"equipment_source": "demo", "owner_company": " Acme Co. ", "due_back_date": "2027-01-31"}
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["equipment_source"] == "demo" and body["owner_company"] == "Acme Co." and body["due_back_date"] == "2027-01-31"
+    assert body["bcm_code"] == pool["bcm_code"]  # BCM field is not rewritten
+
+    # demo <-> loan keeps the existing owner without resending it.
+    r = await client.patch(url, headers=ctx["admin"], json={"equipment_source": "loan"})
+    assert r.status_code == 200 and r.json()["equipment_source"] == "loan" and r.json()["owner_company"] == "Acme Co."
+
+    db_session.expire_all()
+    audits = (
+        (await db_session.execute(select(AuditLog).where(AuditLog.action == "update", AuditLog.entity_id == uuid.UUID(pool["id"]))))
+        .scalars()
+        .all()
+    )
+    first = next(a for a in audits if a.after_data.get("equipment_source") == "demo")
+    assert first.before_data["equipment_source"] == "pool" and first.after_data["owner_company"] == "Acme Co."
+
+
+async def test_switch_demo_to_pool_clears_demo_fields(client, ctx):
+    eq = (await _register(client, ctx, ["SW-1"], due_back_date="2027-02-01"))["created"][0]["id"]
+    url = f"/api/v1/equipment/{eq}"
+    assert (await client.patch(url, headers=ctx["admin"], json={"equipment_source": "pool", "owner_company": "X"})).status_code == 400
+    r = await client.patch(url, headers=ctx["admin"], json={"equipment_source": "pool"})
+    assert r.status_code == 200, r.text
+    assert r.json()["equipment_source"] == "pool" and r.json()["owner_company"] is None and r.json()["due_back_date"] is None
+    # Accessory flags are demo/loan-only again.
+    assert (await client.patch(url, headers=ctx["admin"], json={"has_charger": False})).status_code == 400
+    # A same-device BCM edit now uses the pool rule.
+    r = await client.patch(url, headers=ctx["admin"], json={"bcm_code": "bcm777"})
+    assert r.status_code == 200 and r.json()["bcm_code"] == "BCM777"
+
+
+async def test_switch_while_dispatched_keeps_open_transaction(client, ctx):
+    pool = await _pool_equipment(client, ctx, 32)
+    assert (await _dispatch(client, ctx, pool["id"])).status_code == 201
+    r = await client.patch(
+        f"/api/v1/equipment/{pool['id']}", headers=ctx["admin"], json={"equipment_source": "loan", "owner_company": "Other Hospital"}
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "issued_to_ward" and r.json()["equipment_source"] == "loan"
+    check = await client.get(f"/api/v1/equipment/{pool['id']}/dispatch-check", headers=ctx["staff"])
+    assert check.json()["open_transaction_id"] is not None
+
+
+async def test_switch_source_changes_dashboard_source_filter(client, ctx):
+    pool = await _pool_equipment(client, ctx, 33)
+    base = (await client.get("/api/v1/dashboard/summary", headers=ctx["staff"], params={"source": "pool"})).json()["total"]
+    r = await client.patch(
+        f"/api/v1/equipment/{pool['id']}", headers=ctx["admin"], json={"equipment_source": "demo", "owner_company": "Acme"}
+    )
+    assert r.status_code == 200
+    after_pool = (await client.get("/api/v1/dashboard/summary", headers=ctx["staff"], params={"source": "pool"})).json()["total"]
+    after_demo = (await client.get("/api/v1/dashboard/summary", headers=ctx["staff"], params={"source": "demo"})).json()["total"]
+    assert after_pool == base - 1 and after_demo == 1
+
+
+async def test_switch_rejected_after_return_to_owner(client, ctx):
+    eq = (await _register(client, ctx, ["SW-RET"]))["created"][0]["id"]
+    assert (await client.post(f"/api/v1/equipment/{eq}/return-to-owner", headers=ctx["admin"])).status_code == 200
+    r = await client.patch(f"/api/v1/equipment/{eq}", headers=ctx["admin"], json={"equipment_source": "pool"})
+    assert r.status_code == 409

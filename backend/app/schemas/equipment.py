@@ -64,9 +64,22 @@ class EquipmentUpdate(BaseModel):
     # device came with. Stored per device (equipment.has_charger/has_clamp).
     has_charger: bool | None = None
     has_clamp: bool | None = None
+    # D39 (Owner Governance 2026-12-06): administrator switches a device between
+    # pool and demo/loan. Owner company is required when the target is demo/loan
+    # (enforced in the endpoint); switching to pool clears owner/due-back.
+    equipment_source: Literal["pool", "demo", "loan"] | None = None
+    owner_company: str | None = Field(default=None, max_length=255)
+    due_back_date: date | None = None
+
+    @field_validator("owner_company", mode="before")
+    @classmethod
+    def _trim_owner_company(cls, value):
+        return value.strip() if isinstance(value, str) else value
 
     @model_validator(mode="after")
     def _accessory_flags_not_null(self):
+        if "equipment_source" in self.model_fields_set and self.equipment_source is None:
+            raise ValueError("'equipment_source' cannot be null")
         for key in ("has_charger", "has_clamp"):
             if key in self.model_fields_set and getattr(self, key) is None:
                 raise ValueError(f"'{key}' cannot be null")
