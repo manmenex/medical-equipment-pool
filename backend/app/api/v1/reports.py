@@ -19,6 +19,7 @@ from app.schemas.report_export import PrintDocumentOut, ReportIdentity, to_print
 from app.schemas.transaction import ReportTransactionOut
 from app.services import (
     defective_report_service,
+    nsmart_mismatch_service,
     outstanding_report_service,
     report_export_service,
     report_pdf_service,
@@ -170,6 +171,48 @@ async def defective_report(
     )
     items = [DefectiveRowOut(**{**r.__dict__, "equipment_id": str(r.equipment_id)}) for r in rows]
     return DefectiveOut(total=len(items), items=items)
+
+
+class NsmartMismatchRowOut(BaseModel):
+    bcm_code: str
+    kind: str
+    nsmart_dept: str | None
+    nsmart_order: str | None
+    nsmart_borrowed_at: str | None
+    equipment_id: str | None
+    equipment_name: str | None
+    mep_status: str | None
+    mep_open_dispatch: bool
+    mep_ward: str | None
+    maybe_resolved: bool
+
+
+class NsmartMismatchesOut(BaseModel):
+    has_snapshot: bool
+    snapshot_at: datetime | None
+    received_at: datetime | None
+    age_minutes: int | None
+    stale: bool
+    total: int
+    items: list[NsmartMismatchRowOut]
+
+
+@router.get("/nsmart-mismatches", response_model=NsmartMismatchesOut)
+async def nsmart_mismatches_report(
+    db: AsyncSession = Depends(get_db),
+    _user=Depends(require_roles(*EQUIPMENT_POOL_OPERATION_ROLES)),
+):
+    """D42: read-only latest N Smart vs MEP mismatch snapshot reported by the external
+    tool, joined to the current state. Display only; no HN; changes nothing."""
+    rep = await nsmart_mismatch_service.build_report(db)
+    items = [
+        NsmartMismatchRowOut(**{**r.__dict__, "equipment_id": str(r.equipment_id) if r.equipment_id else None})
+        for r in rep.items
+    ]
+    return NsmartMismatchesOut(
+        has_snapshot=rep.has_snapshot, snapshot_at=rep.snapshot_at, received_at=rep.received_at,
+        age_minutes=rep.age_minutes, stale=rep.stale, total=len(items), items=items,
+    )
 
 
 @router.get("/outstanding/line-text", response_class=PlainTextResponse)

@@ -156,6 +156,11 @@ export function ReportsPage() {
               <CardBody icon="🛠️" title="เครื่องชำรุด" desc="เครื่องที่ไม่พร้อมใช้งานอยู่ตอนนี้ พร้อมการรับคืนที่แจ้งชำรุด" />
             </Link>
           )}
+          {canMarkEquipmentDefective(user) && (
+            <Link to="/reports/nsmart-mismatches" className={cardClass}>
+              <CardBody icon="🔀" title="ไม่ตรงกับ N Smart" desc="รายการที่สถานะใน N Smart ไม่ตรงกับระบบนี้ (ข้อมูลจากเครื่องมือคีย์ N Smart)" />
+            </Link>
+          )}
           {renderCard(RAW_CARD)}
         </div>
         {open && panels[open]}
