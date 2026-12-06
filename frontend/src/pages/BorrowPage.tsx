@@ -146,9 +146,11 @@ export function BorrowPage() {
       setAdding(true);
       try {
         const eq = offline ? (await effectiveCachedEquipment(id)).equipment : await getEquipment(id);
-        await addEquipment(eq);
+        return await addEquipment(eq);
       } catch (err) {
-        setNotice(`⛔ ${err instanceof LocalOpError ? err.message : apiErrorMessage(err, "ไม่พบเครื่องมือ")} ไม่ถูกเพิ่ม`);
+        const m = `⛔ ${err instanceof LocalOpError ? err.message : apiErrorMessage(err, "ไม่พบเครื่องมือ")} ไม่ถูกเพิ่ม`;
+        setNotice(m);
+        return m;
       } finally {
         setAdding(false);
       }
@@ -162,13 +164,16 @@ export function BorrowPage() {
       try {
         const s = await resolveBcmText(text, offline);
         if (!s) {
-          setNotice(`⛔ ไม่พบเครื่อง ${text} ไม่ถูกเพิ่ม`);
-          return;
+          const m = `⛔ ไม่พบเครื่อง ${text} ไม่ถูกเพิ่ม`;
+          setNotice(m);
+          return m;
         }
         const eq = offline ? (await effectiveCachedEquipment(s.id)).equipment : await getEquipment(s.id);
-        await addEquipment(eq);
+        return await addEquipment(eq);
       } catch (err) {
-        setNotice(`⛔ ${err instanceof LocalOpError ? err.message : apiErrorMessage(err, `ไม่พบเครื่อง ${text}`)} ไม่ถูกเพิ่ม`);
+        const m = `⛔ ${err instanceof LocalOpError ? err.message : apiErrorMessage(err, `ไม่พบเครื่อง ${text}`)} ไม่ถูกเพิ่ม`;
+        setNotice(m);
+        return m;
       } finally {
         setAdding(false);
       }
@@ -366,7 +371,7 @@ export function BorrowPage() {
 
       <section className="surface rounded-xl border p-3" aria-label="สแกนเครื่อง">
         <h2 className="mb-2 text-sm font-semibold">สแกนเครื่อง ({items.length} เครื่อง)</h2>
-        <ScanBar onBcm={(t) => void addByBcm(t)} onQr={(r) => addByQr(r)} busy={adding} offline={offline} />
+        <ScanBar onBcm={addByBcm} onQr={(r) => addByQr(r)} busy={adding} offline={offline} />
         {notice && (
           <p role="alert" className="mt-2 rounded-lg bg-status-repair/10 px-3 py-2 text-sm text-status-repair">
             {notice}

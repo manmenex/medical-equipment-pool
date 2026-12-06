@@ -176,7 +176,7 @@ export function WardCorrectionDialog({ transaction, wards, onClose, onUpdated, t
         aria-describedby="ward-correction-warning"
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className={`surface flex w-full max-w-sm flex-col gap-3 rounded-xl border p-4 ${MODAL_PANEL_SCROLL_CLASS}`}
+        className={`surface flex w-full max-w-md flex-col gap-3 rounded-xl border p-4 ${MODAL_PANEL_SCROLL_CLASS}`}
       >
         <h2 id="ward-correction-title" className="text-base font-semibold">
           ยืนยันการแก้ไขแผนกรับเครื่อง

@@ -49,3 +49,10 @@ describe("UndoToast (D28 layer 2)", () => {
     expect(onUndone).toHaveBeenCalledWith({ ok: 1, failedIds: ["b"] });
   });
 });
+
+describe("UndoToast edit buttons", () => {
+  it("shows no edit buttons without a signed-in pool operator", () => {
+    render(<UndoToast ids={["a"]} seconds={30} onClose={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "แก้ Ward" })).toBeNull();
+  });
+});

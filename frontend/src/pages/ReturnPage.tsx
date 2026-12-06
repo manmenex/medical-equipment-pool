@@ -180,9 +180,11 @@ export function ReturnPage() {
       setAdding(true);
       try {
         const eq = offline ? (await effectiveCachedEquipment(id)).equipment : await getEquipment(id);
-        await addEquipment(eq);
+        return await addEquipment(eq);
       } catch (err) {
-        setNotice(`⛔ ${err instanceof LocalOpError ? err.message : apiErrorMessage(err, "ไม่พบเครื่องมือ")} ไม่ถูกเพิ่ม`);
+        const m = `⛔ ${err instanceof LocalOpError ? err.message : apiErrorMessage(err, "ไม่พบเครื่องมือ")} ไม่ถูกเพิ่ม`;
+        setNotice(m);
+        return m;
       } finally {
         setAdding(false);
       }
@@ -196,12 +198,15 @@ export function ReturnPage() {
       try {
         const s = await resolveBcmText(text, offline);
         if (!s) {
-          setNotice(`⛔ ไม่พบเครื่อง ${text} ไม่ถูกเพิ่ม`);
-          return;
+          const m = `⛔ ไม่พบเครื่อง ${text} ไม่ถูกเพิ่ม`;
+          setNotice(m);
+          return m;
         }
-        await addById(s.id);
+        return await addById(s.id);
       } catch (err) {
-        setNotice(`⛔ ${apiErrorMessage(err, `ไม่พบเครื่อง ${text}`)} ไม่ถูกเพิ่ม`);
+        const m = `⛔ ${apiErrorMessage(err, `ไม่พบเครื่อง ${text}`)} ไม่ถูกเพิ่ม`;
+        setNotice(m);
+        return m;
       } finally {
         setAdding(false);
       }
@@ -377,7 +382,7 @@ export function ReturnPage() {
                         onClick={() => void addById(t.equipment.id)}
                         className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-[var(--border)] px-3 py-1.5 text-left text-sm"
                       >
-                        <strong>{t.equipment.asset_number ?? t.equipment.equipment_name}</strong>
+                        <strong data-testid="outstanding-bcm">{t.equipment.bcm_code ?? t.equipment.asset_number ?? t.equipment.equipment_name}</strong>
                         <span className="min-w-0 flex-1 truncate text-xs text-[var(--text-muted)]">{t.equipment.equipment_name}</span>
                         <span aria-hidden="true">＋</span>
                       </button>
@@ -390,7 +395,7 @@ export function ReturnPage() {
 
           <section className="surface rounded-xl border p-3" aria-label="สแกนเครื่อง">
             <h2 className="mb-2 text-sm font-semibold">สแกนเครื่อง ({items.length} เครื่อง)</h2>
-            <ScanBar onBcm={(t) => void addByBcm(t)} onQr={(r) => addByQr(r)} busy={adding} offline={offline} />
+            <ScanBar onBcm={addByBcm} onQr={(r) => addByQr(r)} busy={adding} offline={offline} />
             {notice && (
               <p role="alert" className="mt-2 rounded-lg bg-status-repair/10 px-3 py-2 text-sm text-status-repair">
                 {notice}

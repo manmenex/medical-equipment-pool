@@ -146,6 +146,7 @@ export function CuffsOutstandingPanel({ readOnly = false, offline = false }: Pro
     <div className="flex flex-col gap-3">
       {!readOnly && (
         <ScanBar
+          showStatus={false}
           onBcm={setFilter}
           onQr={(raw) =>
             void resolveEquipmentByQr(raw)

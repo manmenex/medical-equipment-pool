@@ -26,7 +26,7 @@ const EQ: Record<string, Equipment> = {
 function tx(id: string, eq: Equipment, ward = "ward-1", extra: Partial<TransactionOut> = {}): TransactionOut {
   return {
     id, transaction_no: `TX-${id}`,
-    equipment: { id: eq.id, asset_number: null, equipment_name: eq.equipment_name, status: "issued_to_ward" },
+    equipment: { id: eq.id, asset_number: null, bcm_code: eq.bcm_code, equipment_name: eq.equipment_name, status: "issued_to_ward" },
     quantity: 1, borrowed_at: "2026-11-25T01:00:00Z", returned_at: null, borrower_name: null, ward_id: ward,
     dispatch_type: null, routine_round: null, phone_number: null, receipt_outcome: null, legacy_condition_on_return: null,
     status: "open", notes: null, ...extra,
@@ -271,6 +271,8 @@ describe("receipt screen", () => {
     const toggle = await screen.findByRole("button", { name: /เครื่องที่ค้างอยู่ Ward A \(2\)/ });
     await user.click(toggle);
     expect(screen.queryByText("Ventilator")).not.toBeInTheDocument(); // Ward B's
+    // Owner 2026-12-06: each outstanding row names the BCM Code, not just the equipment type.
+    expect(screen.getAllByTestId("outstanding-bcm").map((e) => e.textContent)).toContain("BCM001");
     await user.click(screen.getByRole("button", { name: "เพิ่ม Infusion Pump" }));
     expect(await screen.findByRole("button", { name: "แก้ไข BCM001" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /เครื่องที่ค้างอยู่ Ward A \(1\)/ })).toBeInTheDocument();
