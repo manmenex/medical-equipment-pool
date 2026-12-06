@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.models.equipment import EquipmentStatus
 
@@ -60,6 +60,17 @@ class EquipmentUpdate(BaseModel):
     # validation has already run.
     item_no: str | None = Field(default=None, max_length=64)
     bcm_code: str | None = Field(default=None, max_length=64)
+    # Demo/loan devices only (enforced in the endpoint): which accessories the
+    # device came with. Stored per device (equipment.has_charger/has_clamp).
+    has_charger: bool | None = None
+    has_clamp: bool | None = None
+
+    @model_validator(mode="after")
+    def _accessory_flags_not_null(self):
+        for key in ("has_charger", "has_clamp"):
+            if key in self.model_fields_set and getattr(self, key) is None:
+                raise ValueError(f"'{key}' cannot be null")
+        return self
 
     # Roadmap PR91-H1 (docs/archive/design/PR20_EQUIPMENT_MASTER_IMPORT_PLAN.md
     # §24): the same `extra: "forbid"` technique Roadmap PR7b/PR8B/PR9A
