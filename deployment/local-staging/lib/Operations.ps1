@@ -616,7 +616,7 @@ function Invoke-MepStop {
     }
     # `stop` (never `down`): containers are stopped but not removed, and
     # the named volumes are never touched by this command.
-    $result = Invoke-DockerCompose -Arguments @('--profile', $Script:LegacySyncProfile, '--profile', $Script:NsmartProfile, 'stop') -AllowNonZeroExit -Phase 'stop'
+    $result = Invoke-DockerCompose -Arguments @('--profile', $Script:NsmartProfile, '--profile', $Script:LegacySyncProfile, 'stop') -AllowNonZeroExit -Phase 'stop'
     if ($result.ExitCode -ne 0) {
         throw (New-MepFailure 'docker compose stop reported a failure. PostgreSQL data, configuration, and any backups were not modified.')
     }
