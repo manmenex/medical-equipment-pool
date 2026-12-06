@@ -273,6 +273,11 @@ class BorrowTransaction(UUIDPKMixin, TimestampMixin, Base):
         ForeignKey("wards.id", ondelete="RESTRICT"), nullable=True, index=True
     )
     receipt_contact_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # Governance D41: why the device was received as defective (<=500 chars, no
+    # HN/patient name). An attribute of the one atomic receipt; NULL for usable
+    # receipts and for defective receipts recorded before D41 / replayed offline
+    # without one.
+    defect_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
     # Governance D22: display-only free-text label of the pool staff member who keyed the
     # row in the legacy sheet ("ชื่อ BME"). Never a user or actor; NULL = use the user's name.
     dispatch_keyer_label: Mapped[str | None] = mapped_column(String(100), nullable=True)

@@ -185,6 +185,7 @@ async def close(
     receipt_contact_name: str | None = None,
     receipt_checks: dict | None = None,
     receipt_ward_id: uuid.UUID | None = None,
+    defect_reason: str | None = None,
     record_save_time: bool = True,
 ) -> bool:
     """Conditionally closes an OPEN transaction and reports whether *this*
@@ -251,6 +252,8 @@ async def close(
         values["receipt_contact_name"] = receipt_contact_name
     if receipt_ward_id is not None:
         values["receipt_ward_id"] = receipt_ward_id
+    if defect_reason is not None and receipt_outcome == "defective":
+        values["defect_reason"] = defect_reason
     if receipt_checks is not None:
         values["receipt_checks"] = receipt_checks
     if notes:
@@ -431,6 +434,7 @@ async def reopen_received(db: AsyncSession, tx: BorrowTransaction, *, notes: str
             received_by_user_id=None,
             receipt_contact_name=None,
             receipt_ward_id=None,
+            defect_reason=None,
             receipt_keyer_label=None,
             receipt_checks=None,
             receipt_saved_at=None,

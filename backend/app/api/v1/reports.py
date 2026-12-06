@@ -148,6 +148,10 @@ class DefectiveRowOut(BaseModel):
     receiver: str | None
     notes: str | None
     days_since: int | None
+    defect_reason: str | None = None
+    marked_at: datetime | None = None
+    marked_by: str | None = None
+    source: str | None = None
 
 
 class DefectiveOut(BaseModel):

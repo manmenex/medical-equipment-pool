@@ -84,11 +84,13 @@ const correctTransactionWard = vi.fn();
 const getTransaction = vi.fn();
 const revealHn = vi.fn();
 
+const changeEquipmentStatus = vi.fn();
 const getKeyingStatus = vi.fn();
 vi.mock("@/services/keyingStatus", () => ({ getKeyingStatus: (...a: unknown[]) => getKeyingStatus(...a) }));
 vi.mock("@/services/equipment", () => ({
   getEquipment: (...args: unknown[]) => getEquipment(...args),
   getEquipmentHistory: (...args: unknown[]) => getEquipmentHistory(...args),
+  changeEquipmentStatus: (...args: unknown[]) => changeEquipmentStatus(...args),
 }));
 vi.mock("@/services/borrow", () => ({
   listTransactions: (...args: unknown[]) => listTransactions(...args),
@@ -910,5 +912,76 @@ describe("EquipmentDetailPage status-history Thai labels", () => {
     expect(screen.getByText("รับคืน (ใช้งานได้)")).toBeInTheDocument();
     expect(screen.getAllByText("ส่งให้ ICU Test").length).toBeGreaterThan(0);
     expect(screen.queryByText("issued_to_ward")).not.toBeInTheDocument();
+  });
+});
+
+describe("D41 defective process on the equipment page", () => {
+  it("history shows a defective receipt's reason and a manual change's note", async () => {
+    getEquipmentHistory.mockResolvedValue([
+      { id: "h3", from_status: "unavailable_defective", to_status: "available_at_pool", reason: "เปลี่ยนแบตแล้ว", changed_at: "2026-07-14T10:00:00Z" },
+      { id: "h2", from_status: "issued_to_ward", to_status: "unavailable_defective", reason: "Returned as defective: จอแตก/หน้าจอเสีย", changed_at: "2026-07-12T10:00:00Z" },
+    ] satisfies EquipmentStatusHistoryItem[]);
+    renderPage();
+    expect(await screen.findByText("รับคืน (ชำรุด): จอแตก/หน้าจอเสีย")).toBeInTheDocument();
+    expect(screen.getByText("เปลี่ยนแบตแล้ว")).toBeInTheDocument();
+  });
+
+  it("a defective receipt shows its reason in the transaction list", async () => {
+    listTransactions.mockResolvedValue(
+      page([{ ...closedTransaction, receipt_outcome: "defective", defect_reason: "Alarm/Error" }]),
+    );
+    renderPage();
+    expect(await screen.findByTestId("tx-defect-reason")).toHaveTextContent("เหตุผลที่เสีย: Alarm/Error");
+  });
+
+  it.each(["administrator", "equipment_pool_staff"] as const)("%s can แจ้งเสีย with a required reason", async (role) => {
+    mockUser = makeUser(role);
+    changeEquipmentStatus.mockResolvedValue({ ...equipment, status: "unavailable_defective" });
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: "แจ้งเสีย" }));
+    const dialog = screen.getByRole("dialog", { name: "แจ้งเสีย" });
+    expect(within(dialog).getByText("ห้ามใส่ HN/ชื่อผู้ป่วย")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "ยืนยันแจ้งเสีย" }));
+    expect(changeEquipmentStatus).not.toHaveBeenCalled();
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("กรุณาระบุเหตุผลที่เสีย");
+    await user.click(within(dialog).getByRole("button", { name: "เปิดไม่ติด/แบตเสีย" }));
+    await user.click(within(dialog).getByRole("button", { name: "ยืนยันแจ้งเสีย" }));
+    await waitFor(() => expect(changeEquipmentStatus).toHaveBeenCalledWith("eq-1", "unavailable_defective", "เปิดไม่ติด/แบตเสีย"));
+  });
+
+  it("read-only users see neither แจ้งเสีย nor ใช้งานได้แล้ว", async () => {
+    mockUser = makeUser("read_only");
+    renderPage();
+    await screen.findByText("Infusion Pump");
+    expect(screen.queryByRole("button", { name: "แจ้งเสีย" })).not.toBeInTheDocument();
+    getEquipment.mockResolvedValue({ ...equipment, status: "unavailable_defective" });
+    renderPage();
+    await waitFor(() => expect(screen.getAllByText("Infusion Pump").length).toBeGreaterThan(1));
+    expect(screen.queryByRole("button", { name: /ใช้งานได้แล้ว/ })).not.toBeInTheDocument();
+  });
+
+  it.each(["administrator", "equipment_pool_staff"] as const)("%s can mark a defective device usable again with an optional note", async (role) => {
+    mockUser = makeUser(role);
+    getEquipment.mockResolvedValue({ ...equipment, status: "unavailable_defective" });
+    changeEquipmentStatus.mockResolvedValue({ ...equipment, status: "available_at_pool" });
+    const user = userEvent.setup();
+    renderPage();
+    expect(screen.queryByRole("button", { name: "แจ้งเสีย" })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: /ใช้งานได้แล้ว/ }));
+    const dialog = screen.getByRole("dialog", { name: "ใช้งานได้แล้ว" });
+    await user.type(within(dialog).getByRole("textbox"), "เปลี่ยนจอแล้ว");
+    await user.click(within(dialog).getByRole("button", { name: "ยืนยัน" }));
+    await waitFor(() => expect(changeEquipmentStatus).toHaveBeenCalledWith("eq-1", "available_at_pool", "เปลี่ยนจอแล้ว"));
+  });
+
+  it("marking usable again works without a note", async () => {
+    getEquipment.mockResolvedValue({ ...equipment, status: "unavailable_defective" });
+    changeEquipmentStatus.mockResolvedValue({ ...equipment, status: "available_at_pool" });
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: /ใช้งานได้แล้ว/ }));
+    await user.click(within(screen.getByRole("dialog", { name: "ใช้งานได้แล้ว" })).getByRole("button", { name: "ยืนยัน" }));
+    await waitFor(() => expect(changeEquipmentStatus).toHaveBeenCalledWith("eq-1", "available_at_pool", undefined));
   });
 });

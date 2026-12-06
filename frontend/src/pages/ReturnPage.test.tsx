@@ -203,6 +203,44 @@ describe("receipt screen", () => {
     expect(screen.getByRole("button", { name: "แก้ไข BCM001" })).toHaveTextContent("เสีย");
   });
 
+  it("D41: a defective item needs a reason before anything is sent, then carries it", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await addBcm(user, "BCM001");
+    await user.click(await screen.findByRole("button", { name: "แก้ไข BCM001" }));
+    const panel = screen.getByRole("group", { name: "แก้ไข BCM001" });
+    expect(within(panel).queryByTestId("defect-reason-field")).not.toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "เสีย" }));
+    expect(within(panel).getByText("ห้ามใส่ HN/ชื่อผู้ป่วย")).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "เสร็จ" }));
+
+    await user.click(screen.getByRole("button", { name: /ยืนยันการรับคืน/ }));
+    expect(receiptBatch).not.toHaveBeenCalled();
+    expect(await screen.findByText(/กรุณาระบุเหตุผลที่เสีย/)).toBeInTheDocument();
+
+    // The panel of the offending item reopens so the reason can be entered.
+    const again = screen.getByRole("group", { name: "แก้ไข BCM001" });
+    await user.click(within(again).getByRole("button", { name: "Pole Clamp หัก" }));
+    await user.type(within(again).getByRole("textbox", { name: /เหตุผลที่เสีย/ }), "; ตกพื้น");
+    await user.click(within(again).getByRole("button", { name: "เสร็จ" }));
+    await user.click(screen.getByRole("button", { name: /ยืนยันการรับคืน/ }));
+    await waitFor(() => expect(receiptBatch).toHaveBeenCalledTimes(1));
+    expect(receiptBatch.mock.calls[0][0].items[0]).toMatchObject({
+      transaction_id: "t1",
+      receipt_outcome: "defective",
+      defect_reason: "Pole Clamp หัก; ตกพื้น",
+    });
+  });
+
+  it("D41: a usable item sends no defect_reason", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await addBcm(user, "BCM001");
+    await user.click(await screen.findByRole("button", { name: /ยืนยันการรับคืน/ }));
+    await waitFor(() => expect(receiptBatch).toHaveBeenCalledTimes(1));
+    expect(receiptBatch.mock.calls[0][0].items[0]).not.toHaveProperty("defect_reason");
+  });
+
   it("Cryo-Cuff: cuffs returned default to the issued counts and a reduced count is sent as a partial return", async () => {
     const user = userEvent.setup();
     renderPage();

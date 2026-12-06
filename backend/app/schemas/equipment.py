@@ -98,9 +98,30 @@ class EquipmentUpdate(BaseModel):
     model_config = {"extra": "forbid"}
 
 
+STATUS_CHANGE_REASON_MAX_LENGTH = 500
+
+
 class EquipmentStatusChange(BaseModel):
+    """Manual lifecycle change. D41: ``reason`` is REQUIRED when the target is
+    ``unavailable_defective`` (why it is defective, no HN/patient name); for
+    ``available_at_pool`` it is the optional closing note. At most 500 chars."""
+
     status: EquipmentStatus
-    reason: str | None = None
+    reason: str | None = Field(default=None, max_length=STATUS_CHANGE_REASON_MAX_LENGTH)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _strip_reason(cls, value):
+        if isinstance(value, str):
+            value = value.strip()
+            return value or None
+        return value
+
+    @model_validator(mode="after")
+    def _defective_needs_reason(self) -> "EquipmentStatusChange":
+        if self.status == EquipmentStatus.UNAVAILABLE_DEFECTIVE and not self.reason:
+            raise ValueError("reason is required when marking equipment defective")
+        return self
 
 
 class EquipmentOut(EquipmentBase):

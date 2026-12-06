@@ -120,6 +120,9 @@ export async function changeEquipmentStatus(id: string, status: string, reason?:
   return resp.data;
 }
 
+// D41: `reason` is required when status is unavailable_defective (≤500 chars,
+// no HN); for available_at_pool it is the optional closing note.
+
 // Roadmap PR33 (D14) "คืนผู้ให้ยืม": administrator-only; only a demo/loan
 // device that is available at the pool.
 export async function returnToOwner(id: string): Promise<Equipment> {

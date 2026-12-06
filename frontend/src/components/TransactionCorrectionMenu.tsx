@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
+import { DefectReasonField } from "@/components/DefectReasonField";
+import { defectReasonError } from "@/lib/defectReason";
 import { ModalBackdrop, MODAL_PANEL_SCROLL_CLASS, useModalPanel } from "@/components/ModalBackdrop";
 import { resolveBcmText } from "@/components/entry/lookup";
 import { ScanBar } from "@/components/entry/ScanBar";
@@ -156,6 +158,8 @@ export function CorrectionDialog({
   const [error, setError] = useState<string | null>(null);
   const [target, setTarget] = useState<{ id: string; label: string } | null>(null);
   const [outcome, setOutcome] = useState<ReceiptOutcome>("usable");
+  // D41: required when switching a dispatch to a defective receipt.
+  const [defectReason, setDefectReason] = useState("");
   const [wardId, setWardId] = useState("");
   const needWards = mode === "switch" && !dispatch;
   const { data: wards } = useQuery({ queryKey: ["wards"], queryFn: listWards, enabled: needWards });
@@ -163,7 +167,12 @@ export function CorrectionDialog({
   const trimmed = composeReason(preset, other);
   const tooLong = trimmed.length > WARD_CORRECTION_REASON_MAX_LENGTH;
   const ready =
-    trimmed.length > 0 && !tooLong && (mode !== "change" || !!target) && (!needWards || !!wardId) && !busy;
+    trimmed.length > 0 &&
+    !tooLong &&
+    (mode !== "change" || !!target) &&
+    (!needWards || !!wardId) &&
+    !(mode === "switch" && dispatch && outcome === "defective" && defectReasonError(defectReason)) &&
+    !busy;
 
   const labelOf = (e: { bcm_code?: string | null; asset_number?: string | null; equipment_name: string }) =>
     e.bcm_code ?? e.asset_number ?? e.equipment_name;
@@ -209,7 +218,9 @@ export function CorrectionDialog({
       else
         result = await switchTransactionAction(
           transaction.id,
-          dispatch ? { reason: trimmed, outcome } : { reason: trimmed, ward_id: wardId },
+          dispatch
+            ? { reason: trimmed, outcome, ...(outcome === "defective" ? { defect_reason: defectReason.trim() } : {}) }
+            : { reason: trimmed, ward_id: wardId },
         );
       onDone(DONE[mode], result);
     } catch (err) {
@@ -278,6 +289,11 @@ export function CorrectionDialog({
                 </button>
               ))}
             </div>
+            {outcome === "defective" && (
+              <div className="mt-2">
+                <DefectReasonField value={defectReason} onChange={setDefectReason} />
+              </div>
+            )}
           </div>
         )}
 

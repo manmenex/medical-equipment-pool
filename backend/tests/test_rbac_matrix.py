@@ -105,7 +105,8 @@ async def test_mark_defective_rbac(client, seeded_users, role, granted):
     assert resp.status_code == (200 if granted else 403), resp.text
 
 
-@pytest.mark.parametrize("role, granted", ADMINISTRATOR_ONLY_MATRIX)
+# D41 (2026-12-06): pool staff may also mark a defective device usable again.
+@pytest.mark.parametrize("role, granted", EQUIPMENT_POOL_OPERATION_MATRIX)
 async def test_reactivate_equipment_rbac(client, seeded_users, role, granted):
     admin_headers = await _auth_headers(client, ROLE_ADMINISTRATOR)
     equipment = await _create_equipment(client, admin_headers, f"RBAC-REACTIVATE-{role}")

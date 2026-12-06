@@ -80,7 +80,7 @@ async def _dispatch(client, headers, eq, ward, **extra):
 
 async def _receive(client, headers, tx_id, outcome="usable", **extra):
     resp = await client.post(
-        f"/api/v1/return/{tx_id}", headers=headers, json={"receipt_outcome": outcome, **extra}
+        f"/api/v1/return/{tx_id}", headers=headers, json={"receipt_outcome": outcome, **({"defect_reason": "test defect"} if outcome == "defective" else {}), **extra}
     )
     assert resp.status_code == 200, resp.text
     return resp.json()
@@ -223,7 +223,7 @@ async def test_void_dispatch_restores_prior_state(client, ctx, db_session):
 
 
 async def test_void_dispatch_of_defective_device_restores_defective(client, ctx, db_session):
-    await client.post(f"/api/v1/equipment/{ctx['eq1']}/status", headers=ctx["admin"], json={"status": "unavailable_defective"})
+    await client.post(f"/api/v1/equipment/{ctx['eq1']}/status", headers=ctx["admin"], json={"status": "unavailable_defective", "reason": "test defect"})
     tx = await _dispatch(client, ctx["staff"], ctx["eq1"], ctx["ward_a"], acknowledge_status_warning=True)
     assert (await _tx(db_session, tx["id"])).prior_equipment_status == "unavailable_defective"
     assert (await _post(client, ctx["staff"], tx["id"], "void", {"reason": "x"})).status_code == 200
@@ -295,7 +295,7 @@ async def test_state_guard_refuses_when_device_state_changed(client, ctx, db_ses
     tx = await _dispatch(client, ctx["staff"], ctx["eq1"], ctx["ward_a"])
     await _receive(client, ctx["staff"], tx["id"], "usable")
     resp = await client.post(
-        f"/api/v1/equipment/{ctx['eq1']}/status", headers=ctx["admin"], json={"status": "unavailable_defective"}
+        f"/api/v1/equipment/{ctx['eq1']}/status", headers=ctx["admin"], json={"status": "unavailable_defective", "reason": "test defect"}
     )
     assert resp.status_code == 200, resp.text
     resp = await _post(client, ctx["admin"], tx["id"], "void", {"reason": "r"})
@@ -430,7 +430,7 @@ async def test_switch_dispatch_to_receipt(client, ctx, db_session):
     first = await _dispatch(client, ctx["staff"], ctx["eq1"], ctx["ward_a"])
     wrong = await _dispatch(client, ctx["staff"], ctx["eq1"], ctx["ward_b"], acknowledge_status_warning=True)
     wrong_at = (await _tx(db_session, wrong["id"])).borrowed_at
-    resp = await _post(client, ctx["staff"], wrong["id"], "switch-action", {"reason": "it was a return", "outcome": "defective"})
+    resp = await _post(client, ctx["staff"], wrong["id"], "switch-action", {"reason": "it was a return", "outcome": "defective", "defect_reason": "จอแตก"})
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["transaction"]["status"] == "voided" and body["new_transaction"]["id"] == first["id"]
