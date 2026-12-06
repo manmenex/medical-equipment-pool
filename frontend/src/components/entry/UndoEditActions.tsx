@@ -21,13 +21,15 @@ type Action = "ward" | "device";
 interface Props {
   ids: string[];
   labels?: string[];
+  /** Receipts never offer "แก้ Ward" (a wrong receipt ward needs no correction, Owner rule). */
+  kind?: "dispatch" | "receipt";
   /** Called after a correction succeeded (the undo window no longer applies). */
   onEdited: (message: string) => void;
   /** Reports whether a dialog is open, so the host can pause its countdown. */
   onOpenChange?: (open: boolean) => void;
 }
 
-export function UndoEditActions({ ids, labels, onEdited, onOpenChange }: Props) {
+export function UndoEditActions({ ids, labels, kind = "dispatch", onEdited, onOpenChange }: Props) {
   const user = useAuthStore((s) => s.user);
   const [action, setAction] = useState<Action | null>(null);
   const [targetId, setTargetId] = useState<string | null>(null);
@@ -49,13 +51,15 @@ export function UndoEditActions({ ids, labels, onEdited, onOpenChange }: Props) 
 
   return (
     <div className="flex flex-wrap gap-2">
-      <button
-        type="button"
-        onClick={() => start("ward")}
-        className="min-h-11 rounded-lg border border-[var(--border)] px-3 text-sm font-medium"
-      >
-        แก้ Ward
-      </button>
+      {kind === "dispatch" && (
+        <button
+          type="button"
+          onClick={() => start("ward")}
+          className="min-h-11 rounded-lg border border-[var(--border)] px-3 text-sm font-medium"
+        >
+          แก้ Ward
+        </button>
+      )}
       <button
         type="button"
         onClick={() => start("device")}

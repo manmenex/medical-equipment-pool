@@ -17,6 +17,8 @@ export interface UndoTarget {
   /** Optional display label per id (same order), used to name failures. */
   labels?: string[];
   seconds: number;
+  /** Which save this undo bar follows; receipts get no "แก้ Ward". Defaults to dispatch. */
+  kind?: "dispatch" | "receipt";
 }
 
 interface Props extends UndoTarget {
@@ -31,7 +33,7 @@ export function formatCountdown(total: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-export function UndoToast({ ids, labels, seconds, onClose, onUndone }: Props) {
+export function UndoToast({ ids, labels, seconds, kind, onClose, onUndone }: Props) {
   const [left, setLeft] = useState(seconds);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: number; errors: string[] } | null>(null);
@@ -115,7 +117,7 @@ export function UndoToast({ ids, labels, seconds, onClose, onUndone }: Props) {
       >
         {busy ? "กำลังเลิกทำ..." : `บันทึกแล้ว · เลิกทำ (${formatCountdown(left)})`}
       </button>
-      {!busy && <UndoEditActions ids={ids} labels={labels} onEdited={setEdited} onOpenChange={setEditing} />}
+      {!busy && <UndoEditActions ids={ids} labels={labels} kind={kind} onEdited={setEdited} onOpenChange={setEditing} />}
     </div>
   );
 }

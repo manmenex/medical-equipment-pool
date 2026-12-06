@@ -319,7 +319,7 @@ export function BorrowPage() {
         setLastWard(wardId);
         bumpWardUsage(wardId);
         setNote("");
-        if (okIds.length > 0) setUndo({ ids: okIds, labels: okLabels, seconds: UNDO_WINDOW_SECONDS.dispatch });
+        if (okIds.length > 0) setUndo({ ids: okIds, labels: okLabels, seconds: UNDO_WINDOW_SECONDS.dispatch, kind: "dispatch" });
       }
       setDone(ok);
       setItems(keep);

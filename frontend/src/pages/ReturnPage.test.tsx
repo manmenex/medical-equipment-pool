@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
+import { useAuthStore } from "@/store/authStore";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -377,6 +378,19 @@ describe("D28 prevention and undo (receipt)", () => {
     await addBcm(user, "BCM001");
     expect(await screen.findByRole("alert")).toHaveTextContent("BCM001 สแกนซ้ำ");
     expect(screen.getByRole("heading", { name: "สแกนเครื่อง (1 เครื่อง)" })).toBeInTheDocument();
+  });
+
+  it("undo bar after a receipt offers เปลี่ยนเครื่อง but never แก้ Ward", async () => {
+    useAuthStore.setState({ user: { id: "u", username: "u", full_name: "U", role: "equipment_pool_staff" } as never });
+    const user = userEvent.setup();
+    renderPage();
+    await addBcm(user, "BCM001");
+    await screen.findByRole("button", { name: "แก้ไข BCM001" });
+    await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
+    await screen.findByRole("button", { name: "บันทึกแล้ว · เลิกทำ (0:30)" });
+    expect(screen.getByRole("button", { name: "เปลี่ยนเครื่อง" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "แก้ Ward" })).toBeNull();
+    useAuthStore.setState({ user: null });
   });
 
   it("shows a 0:30 undo toast, reports a failed undo with the server message", async () => {

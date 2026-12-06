@@ -46,12 +46,12 @@ const tx = (id: string) => ({
   status: "open",
 });
 
-function setup(ids: string[], labels?: string[]) {
+function setup(ids: string[], labels?: string[], kind?: "dispatch" | "receipt") {
   const onEdited = vi.fn();
   const qc = new QueryClient();
   render(
     <QueryClientProvider client={qc}>
-      <UndoEditActions ids={ids} labels={labels} onEdited={onEdited} />
+      <UndoEditActions ids={ids} labels={labels} kind={kind} onEdited={onEdited} />
     </QueryClientProvider>,
   );
   return onEdited;
@@ -105,5 +105,13 @@ describe("UndoEditActions", () => {
     expect(getTransaction).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "BCM-B" }));
     await waitFor(() => expect(getTransaction).toHaveBeenCalledWith("b"));
+  });
+});
+
+describe("UndoEditActions kind", () => {
+  it("hides แก้ Ward for a receipt but keeps เปลี่ยนเครื่อง", () => {
+    setup(["a"], undefined, "receipt");
+    expect(screen.queryByRole("button", { name: "แก้ Ward" })).toBeNull();
+    expect(screen.getByRole("button", { name: "เปลี่ยนเครื่อง" })).toBeInTheDocument();
   });
 });

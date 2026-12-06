@@ -303,7 +303,7 @@ export function ReturnPage() {
           bumpWardUsage(wardId);
         }
         setNote("");
-        if (okIds.length > 0) setUndo({ ids: okIds, labels: okLabels, seconds: UNDO_WINDOW_SECONDS.receipt });
+        if (okIds.length > 0) setUndo({ ids: okIds, labels: okLabels, seconds: UNDO_WINDOW_SECONDS.receipt, kind: "receipt" });
         void queryClient.invalidateQueries({ queryKey: ["active-borrows"] });
       }
       setDone(ok);
