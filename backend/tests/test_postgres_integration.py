@@ -7584,8 +7584,8 @@ async def test_migration_0013_fresh_database_all_foreign_keys_are_restrict():
                 # .voided_by_user_id -> users (3). 93 + 3 = 96, + app_settings.updated_by = 97.
                 # + 2 added by migration 0045 (D34): keyed_status.event_id -> export_events,
                 # .reported_by_key_id -> export_api_keys (2). 97 + 2 = 99.
-                # + 1 added by migration 0046 (D35): nsmart_type_counts.reported_by_key_id -> export_api_keys. 99 + 1 = 100.
-                assert len(rows) == 100, f"expected exactly 100 foreign keys, found {len(rows)}: {rows}"
+                # + 1 added by migration 0046 (D35): nsmart_type_counts.reported_by_key_id -> export_api_keys. 99 + 1 = 100; 0047 (D37): borrow_transactions.receipt_ward_id -> wards. 100 + 1 = 101.
+                assert len(rows) == 101, f"expected exactly 101 foreign keys, found {len(rows)}: {rows}"
                 for conname, confdeltype in rows:
                     assert confdeltype == "r", f"{conname} has confdeltype={confdeltype!r}, expected 'r' (RESTRICT)"
         finally:

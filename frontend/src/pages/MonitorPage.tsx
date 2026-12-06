@@ -542,6 +542,11 @@ export function MonitorPage() {
                               {e.equipment.bcm_code ?? e.equipment.name}
                             </Link>
                             <SourceBadge source={e.equipment.equipment_source} />
+                            {e.kind === "receipt" && !e.voided && e.returned_from_ward?.name && (
+                              <span className="ml-2 text-xs" data-testid="returned-from">
+                                คืนจาก: {e.returned_from_ward.name}
+                              </span>
+                            )}
                             {!e.voided && (
                             <span className="ml-2">
                               <ChecksSummary e={e} />

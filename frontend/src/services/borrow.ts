@@ -67,6 +67,8 @@ export interface ReturnPayload {
   ward_contact_name?: string;
   receipt_checks?: Checks;
   cuffs_returned?: Partial<Cuffs>;
+  // D37: the returning ward chosen at receipt.
+  ward_id?: string | null;
 }
 
 // Roadmap PR27/PR28 (docs/api/ward-first-entry.md section 5): ward-first batch.

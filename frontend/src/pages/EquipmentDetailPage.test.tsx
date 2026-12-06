@@ -411,6 +411,32 @@ describe("EquipmentDetailPage transaction history pagination and load state (Roa
   });
 });
 
+describe("EquipmentDetailPage D37 returned-from", () => {
+  it("shows คืนจาก only when the receipt ward differs from the dispatch ward", async () => {
+    listTransactions.mockResolvedValue(
+      page([
+        openTransaction,
+        { ...closedTransaction, receipt_ward_id: "ward-2" },
+      ]),
+    );
+    renderPage();
+    await waitForHistoryLoaded();
+    const notes = screen.getAllByTestId("tx-returned-from");
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toHaveTextContent("คืนจาก: Ward B");
+    expect(rowFor("TX-CLOSED-1")).toContainElement(notes[0]);
+  });
+
+  it("hides it when the receipt ward equals the dispatch ward or is not recorded", async () => {
+    listTransactions.mockResolvedValue(
+      page([openTransaction, { ...closedTransaction, receipt_ward_id: "ward-1" }]),
+    );
+    renderPage();
+    await waitForHistoryLoaded();
+    expect(screen.queryByTestId("tx-returned-from")).not.toBeInTheDocument();
+  });
+});
+
 describe("EquipmentDetailPage history filters and dispatch-type/days-since display (Roadmap PR13)", () => {
   it("shows the first-ward qualifier and the enable-event hint", async () => {
     renderPage();

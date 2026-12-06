@@ -53,6 +53,9 @@ class MonitorEvent(BaseModel):
     business_date: date
     shift: Literal["day", "night"]
     ward: MonitorWard
+    # D37: receipt events only -- the ward the device was returned from, set only
+    # when it differs from the dispatch ward. Not transfer tracking.
+    returned_from_ward: MonitorWard | None = None
     operator: MonitorOperator
     equipment: MonitorEquipment
     receipt_outcome: Literal["usable", "defective"] | None = None

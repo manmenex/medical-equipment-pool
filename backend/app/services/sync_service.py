@@ -301,6 +301,7 @@ async def _execute(
         ward_contact_name=r.ward_contact_name,
         receipt_checks=r.receipt_checks,
         cuffs_returned=r.cuffs_returned,
+        receipt_ward_id=r.ward_id,
     )
 
 

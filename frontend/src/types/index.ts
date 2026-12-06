@@ -154,6 +154,8 @@ export interface TransactionOut {
   // Roadmap PR27/PR28: ward contact names, checklist snapshot (docs/api/ward-first-entry.md).
   dispatch_contact_name?: string | null;
   receipt_contact_name?: string | null;
+  // D37: the ward the device was returned from (null = not recorded; dispatch ward applies).
+  receipt_ward_id?: string | null;
   checklist_kind?: ChecklistKind | null;
   dispatch_checks?: Checks | null;
   receipt_checks?: Checks | null;

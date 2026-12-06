@@ -21,6 +21,9 @@ export interface MonitorEvent {
   business_date: string;
   shift: "day" | "night";
   ward: { id: string | null; name: string | null };
+  // D37: receipt events only; the ward the device was returned from, present only
+  // when it differs from the dispatch ward.
+  returned_from_ward?: { id: string | null; name: string | null } | null;
   operator: { id: string | null; full_name: string | null };
   equipment: {
     id: string;

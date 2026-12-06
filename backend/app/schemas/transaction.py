@@ -135,6 +135,9 @@ class ReturnRequest(BaseModel):
     ward_contact_name: ContactName = None
     receipt_checks: Checks | None = None
     cuffs_returned: CuffCounts | None = None
+    # D37: the ward the device is returned from (optional). Stored as
+    # ``receipt_ward_id``; not a transfer, the dispatch ward is unchanged.
+    ward_id: UUID | None = None
 
     model_config = {"extra": "forbid"}
 
@@ -273,6 +276,7 @@ class TransactionOut(BaseModel):
     # (D4/D10). All NULL for historical rows / when not recorded.
     dispatch_contact_name: str | None = None
     receipt_contact_name: str | None = None
+    receipt_ward_id: UUIDStr | None = None
     checklist_kind: str | None = None
     dispatch_checks: Checks | None = None
     receipt_checks: Checks | None = None

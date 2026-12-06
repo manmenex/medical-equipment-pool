@@ -423,8 +423,10 @@ async def return_equipment(
     ward_contact_name: str | None = None,
     receipt_checks: StandardChecks | CryoCuffChecks | None = None,
     cuffs_returned: CuffCounts | None = None,
+    receipt_ward_id: uuid.UUID | None = None,
     _commit: bool = True,
 ) -> BorrowTransaction:
+    # D37: ``receipt_ward_id`` = the ward chosen at return (optional, validated).
     # See borrow(): ``_commit=False`` is for the D28 correction services only.
     # See borrow(): ``received_by_user_id`` is the recorded operator,
     # ``actor_user_id`` (default: the operator) the audit/status-history actor.
@@ -465,6 +467,7 @@ async def return_equipment(
     # Roadmap PR28 (D4/D10/D11), validated before any write: the checklist must
     # match the transaction's kind (historical rows fall back to the equipment's
     # category), and cuffs returned can never exceed what is outstanding.
+    await ensure_referenced_row_exists(db, Ward, receipt_ward_id, field_name="ward_id")
     checklist_kind = tx.checklist_kind or await checklist_service.kind_for_equipment(db, tx.equipment)
     checklist_service.ensure_kind_matches(receipt_checks, checklist_kind)
     returned_cuffs = cuff_service.resolve_returned(receipt_checks, cuffs_returned)
@@ -484,6 +487,7 @@ async def return_equipment(
         record_save_time=user_agent != LEGACY_SYNC_USER_AGENT,
         receipt_outcome=receipt_outcome.value, notes=notes, returned_at=returned_at,
         receipt_contact_name=ward_contact_name,
+        receipt_ward_id=receipt_ward_id,
         receipt_checks=receipt_checks.model_dump(mode="json") if receipt_checks is not None else None,
     )
     if not won:
@@ -526,6 +530,7 @@ async def return_equipment(
             "received_by_user_id",
             "notes",
             "receipt_contact_name",
+            "receipt_ward_id",
             "receipt_checks",
             "receipt_saved_at",
         ],

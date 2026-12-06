@@ -581,6 +581,7 @@ async def apply_now(
                 ward_contact_name=body.ward_contact_name,
                 receipt_checks=body.receipt_checks,
                 cuffs_returned=body.cuffs_returned,
+                receipt_ward_id=body.ward_id,
             )
     except (ClientOpAlreadyProcessedError, ClientOpLedgerConflictError) as exc:
         # The service rolled back: another resolver (or the client's retry)

@@ -117,6 +117,38 @@ describe("groupEvents", () => {
   });
 });
 
+describe("MonitorPage D37 returned-from", () => {
+  it("shows คืนจาก only on receipts whose returning ward differs from the dispatch ward", async () => {
+    fetchMonitorEvents.mockImplementation(async ({ kind }: { kind: string }) => {
+      if (kind === "receipt") {
+        const items = [
+          ev("RA", { kind: "receipt", returned_from_ward: { id: "w2", name: "Ward 4B" } }),
+          ev("RB", { kind: "receipt", returned_from_ward: null }),
+        ];
+        return { items, next_cursor: null, total: 2 };
+      }
+      return { items: [ev("1")], next_cursor: null, total: 1 };
+    });
+    listWards.mockResolvedValue([{ id: "w1", code: "W1", name: "ICU", department_id: null }]);
+    getKeyingStatus.mockResolvedValue({});
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <MonitorPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await userEvent.click(await screen.findByRole("tab", { name: "รับ (2)" }));
+    await userEvent.click(await screen.findByRole("button", { name: /ICU/ }));
+    expect(screen.getByText("BCM-RA")).toBeInTheDocument();
+    expect(screen.getByText("BCM-RB")).toBeInTheDocument();
+    const notes = screen.getAllByTestId("returned-from");
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toHaveTextContent("คืนจาก: Ward 4B");
+  });
+});
+
 describe("MonitorPage", () => {
   it("D34: shows a read-only keying badge per dispatch and per receipt row", async () => {
     setup();

@@ -56,6 +56,7 @@ async def list_events(
 
     tx = BorrowTransaction
     op = aliased(User)
+    rw = aliased(Ward)  # D37: ward chosen at return
     is_dispatch = kind == "dispatch"
     event_col = tx.borrowed_at if is_dispatch else tx.returned_at
     op_id_col = tx.borrower_user_id if is_dispatch else tx.received_by_user_id
@@ -90,10 +91,11 @@ async def list_events(
         )
 
     base = (
-        select(tx, Equipment, EquipmentCategory.name, Ward.name, op)
+        select(tx, Equipment, EquipmentCategory.name, Ward.name, op, rw.name)
         .join(Equipment, Equipment.id == tx.equipment_id)
         .outerjoin(EquipmentCategory, EquipmentCategory.id == Equipment.category_id)
         .outerjoin(Ward, Ward.id == tx.ward_id)
+        .outerjoin(rw, rw.id == tx.receipt_ward_id)
         .outerjoin(op, op.id == op_id_col)
         .where(and_(*filters))
     )
@@ -120,7 +122,7 @@ async def list_events(
     balances = await cuff_crud.balances_for_transactions(db, [r[0].id for r in rows])
     links_to, links_from = await _correction_links(db, [r[0] for r in rows])
     items = []
-    for t, eq, cat_name, ward_name, operator in rows:
+    for t, eq, cat_name, ward_name, operator, receipt_ward_name in rows:
         at = t.borrowed_at if is_dispatch else t.returned_at
         bd, shift = business_date_and_shift(at)
         outcome = None
@@ -137,6 +139,12 @@ async def list_events(
                 business_date=bd,
                 shift=shift.value,
                 ward=MonitorWard(id=t.ward_id, name=ward_name),
+                # D37: shown as "คืนจาก" only on receipt events, only when it differs.
+                returned_from_ward=(
+                    MonitorWard(id=t.receipt_ward_id, name=receipt_ward_name)
+                    if not is_dispatch and t.receipt_ward_id is not None and t.receipt_ward_id != t.ward_id
+                    else None
+                ),
                 operator=MonitorOperator(
                     id=operator.id if operator else None, full_name=operator.full_name if operator else None
                 ),
