@@ -841,12 +841,72 @@ async def test_copy_text_honours_admin_excluded_wards_but_not_summary_or_excel(c
     admin = await _auth_headers(client)
     before = (await _get(client, staff, "night", "/text")).text
     assert "W5 = 2 เครื่อง" in before
-    r = await client.put("/api/v1/settings/standby-line-wards", headers=admin, json={"excluded_ward_ids": ["ward:Ward 5"]})
+    r = await client.put(
+        "/api/v1/settings/standby-line-wards", headers=admin, json={"cutoff": "night", "excluded_ward_ids": ["ward:Ward 5"]}
+    )
     assert r.status_code == 200, r.text
     after = (await _get(client, staff, "night", "/text")).text
     assert "W5 =" not in after and "W5 B = - เครื่อง" in after
+    # D40: the Night selection does not touch the Day text.
+    day_text = (await _get(client, staff, "day", "/text")).text
+    assert "W5A =" in day_text
+    # ... and a Day selection does not touch the Night text.
+    r = await client.put(
+        "/api/v1/settings/standby-line-wards", headers=admin, json={"cutoff": "day", "excluded_ward_ids": ["ward:Ward 6"]}
+    )
+    assert r.status_code == 200, r.text
+    assert "W6A =" not in (await _get(client, staff, "day", "/text")).text
+    night_again = (await _get(client, staff, "night", "/text")).text
+    assert "W6 =" in night_again and "W5 =" not in night_again
     # The summary JSON (and so the Excel source values) still carry the excluded ward.
     assert "Ward 5" in _wards((await _get(client, staff, "night")).json())
+
+
+async def test_excel_line_sheet_uses_the_selected_cutoffs_line_selection(client, seeded_users, db_session):
+    """D40: the Excel "ข้อความ LINE" sheet of a cut-off follows that cut-off's selection only."""
+    await _scenario(db_session)
+    await _baseline(db_session)
+    staff = await _auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF)
+    # Hide Ward 5 for Night only.
+    r = await client.put(
+        "/api/v1/settings/standby-line-wards", headers=staff, json={"cutoff": "night", "excluded_ward_ids": ["ward:Ward 5"]}
+    )
+    assert r.status_code == 200, r.text
+
+    async def line_sheet(cutoff):
+        r = await client.get(
+            "/api/v1/reports/daily-summary.xlsx", headers=staff, params={"date": "2026-07-28", "cutoff": cutoff}
+        )
+        assert r.status_code == 200, r.text
+        return [row[0].value or "" for row in load_workbook(io.BytesIO(r.content))["ข้อความ LINE"].iter_rows()]
+
+    night, day = await line_sheet("night"), await line_sheet("day")
+    assert not any(l.startswith("W5 =") for l in night)
+    assert any(l.startswith("W5A =") for l in day)
+    assert night == (await _get(client, staff, "night", "/text")).text.split("\n")
+    assert day == (await _get(client, staff, "day", "/text")).text.split("\n")
+
+
+async def test_count_overrides_are_stored_separately_per_cutoff(client, seeded_users, db_session):
+    """D40: edited counts are independent for Night and Day (same date, same field)."""
+    await _scenario(db_session)
+    await _baseline(db_session)
+    staff = await _auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF)
+    url = "/api/v1/standby-summary/overrides"
+    for cutoff, value in (("night", 7), ("day", 3)):
+        r = await client.put(
+            url, headers=staff, json={"date": "2026-07-28", "cutoff": cutoff, "field_key": "ward:Ward 5", "value": value}
+        )
+        assert r.status_code == 200, r.text
+    rows = (await db_session.execute(select(StandbySummaryOverride).where(StandbySummaryOverride.field_key == "ward:Ward 5"))).scalars().all()
+    assert {(o.cutoff, o.value) for o in rows} == {("night", 7), ("day", 3)}
+    # Removing the Day edit leaves the Night edit in place.
+    r = await client.put(
+        url, headers=staff, json={"date": "2026-07-28", "cutoff": "day", "field_key": "ward:Ward 5", "value": None}
+    )
+    assert r.status_code == 200, r.text
+    assert _wards((await _get(client, staff, "night")).json())["Ward 5"]["override_value"] == 7
+    assert _wards((await _get(client, staff, "day")).json())["Ward 5"]["override_value"] is None
 
 
 def _synthetic_summary(cutoff):

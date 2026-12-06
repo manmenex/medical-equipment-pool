@@ -14,7 +14,14 @@ JSONType = JSONB().with_variant(JSON(), "sqlite")
 
 SETTING_WARD_QUICK_PICKS = "ward_quick_picks"
 SETTING_CORRECTION_REASONS = "correction_reasons"
-SETTING_STANDBY_LINE_EXCLUDED = "standby_line_excluded_ward_ids"
+# D40 (2026-12-06): LINE ward selection is kept separately per cut-off. The pre-D40 shared key is
+# only read by migration 0048 (which copies it into both and removes it).
+SETTING_STANDBY_LINE_EXCLUDED_NIGHT = "standby_line_excluded_night"
+SETTING_STANDBY_LINE_EXCLUDED_DAY = "standby_line_excluded_day"
+SETTING_STANDBY_LINE_EXCLUDED = {
+    "night": SETTING_STANDBY_LINE_EXCLUDED_NIGHT,
+    "day": SETTING_STANDBY_LINE_EXCLUDED_DAY,
+}
 
 
 class AppSetting(Base):

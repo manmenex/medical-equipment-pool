@@ -1,4 +1,5 @@
 import uuid
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
@@ -55,14 +56,16 @@ WARD_ROW_KEY_PREFIX = "ward:"
 
 
 class StandbyLineWards(BaseModel):
-    """Standby summary ward rows (field keys, "ward:<label>") hidden from the LINE text."""
+    """Standby summary ward rows (field keys, "ward:<label>") hidden from one cut-off's LINE text (D40)."""
 
+    cutoff: Literal["night", "day"]
     excluded_ward_ids: list[str]
 
 
 class StandbyLineWardsUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    cutoff: Literal["night", "day"]
     excluded_ward_ids: list[str]
 
     @field_validator("excluded_ward_ids")

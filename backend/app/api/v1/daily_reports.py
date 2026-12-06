@@ -68,7 +68,7 @@ async def get_daily_summary_xlsx(
         # (edited values, admin-excluded wards left out of the text only).
         summary = await standby_summary_service.build_summary(db, report.report_date, cutoff)
         standby, system = standby_summary_service.standby_columns(summary)
-        excluded = set(await load_standby_line_excluded(db))
+        excluded = set(await load_standby_line_excluded(db, cutoff))
         line_text = standby_summary_service.render_text(summary, excluded)
         content = await daily_report_xlsx_service.build_daily_workbook_bounded(
             report, standby, system, line_text,

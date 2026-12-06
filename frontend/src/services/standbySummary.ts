@@ -81,15 +81,19 @@ export async function saveStandbyBaseline(chargers: number, clamps: number): Pro
   return resp.data;
 }
 
-/** Ward row keys hidden from the LINE text (shared admin setting; Excel unaffected). */
-export async function fetchStandbyLineWards(): Promise<string[]> {
-  const resp = await api.get<{ excluded_ward_ids: string[] }>("/settings/standby-line-wards");
+/**
+ * Ward row keys hidden from one cut-off's LINE text (D40: Night and Day keep separate
+ * selections; Excel values unaffected).
+ */
+export async function fetchStandbyLineWards(cutoff: StandbyCutoff): Promise<string[]> {
+  const resp = await api.get<{ excluded_ward_ids: string[] }>("/settings/standby-line-wards", { params: { cutoff } });
   return resp.data.excluded_ward_ids;
 }
 
-/** Admin only. */
-export async function saveStandbyLineWards(excluded: string[]): Promise<string[]> {
+/** Pool staff and administrators. Saves the selection of this cut-off only. */
+export async function saveStandbyLineWards(cutoff: StandbyCutoff, excluded: string[]): Promise<string[]> {
   const resp = await api.put<{ excluded_ward_ids: string[] }>("/settings/standby-line-wards", {
+    cutoff,
     excluded_ward_ids: excluded,
   });
   return resp.data.excluded_ward_ids;

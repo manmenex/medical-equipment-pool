@@ -75,36 +75,69 @@ async def test_unknown_ward_and_duplicates_rejected(client, seeded_users, db_ses
 LINE_URL = "/api/v1/settings/standby-line-wards"
 
 
+def _body(ids, cutoff="night"):
+    return {"cutoff": cutoff, "excluded_ward_ids": ids}
+
+
 async def test_line_wards_defaults_auth_and_roundtrip(client, seeded_users, db_session):
-    assert (await client.get(LINE_URL)).status_code in (401, 403)
+    assert (await client.get(LINE_URL, params={"cutoff": "night"})).status_code in (401, 403)
     staff = await auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF)
-    assert (await client.get(LINE_URL, headers=staff)).json() == {"excluded_ward_ids": []}
+    r = await client.get(LINE_URL, headers=staff, params={"cutoff": "night"})
+    assert r.json() == {"cutoff": "night", "excluded_ward_ids": []}
     ro = await auth_headers(client, ROLE_READ_ONLY)
-    assert (await client.put(LINE_URL, headers=ro, json={"excluded_ward_ids": ["ward:W5A"]})).status_code == 403
+    assert (await client.put(LINE_URL, headers=ro, json=_body(["ward:W5A"]))).status_code == 403
     # Pool staff may write this key (audited); other settings keys stay admin-only.
-    assert (await client.put(LINE_URL, headers=staff, json={"excluded_ward_ids": ["ward:W5C"]})).status_code == 200
+    assert (await client.put(LINE_URL, headers=staff, json=_body(["ward:W5C"]))).status_code == 200
     assert (await client.put(URL, headers=staff, json={"correction_reasons": ["x"]})).status_code == 403
     assert len(await _logs(db_session)) == 1
     await db_session.rollback()
-    assert (await client.put(LINE_URL, json={"excluded_ward_ids": []})).status_code in (401, 403)
+    assert (await client.put(LINE_URL, json=_body([]))).status_code in (401, 403)
     admin = await auth_headers(client)
-    r = await client.put(LINE_URL, headers=admin, json={"excluded_ward_ids": ["ward:W5A", "ward:W5B"]})
+    r = await client.put(LINE_URL, headers=admin, json=_body(["ward:W5A", "ward:W5B"]))
     assert r.status_code == 200, r.text
-    assert (await client.get(LINE_URL, headers=staff)).json() == {"excluded_ward_ids": ["ward:W5A", "ward:W5B"]}
+    got = await client.get(LINE_URL, headers=staff, params={"cutoff": "night"})
+    assert got.json() == {"cutoff": "night", "excluded_ward_ids": ["ward:W5A", "ward:W5B"]}
     logs = await _logs(db_session)
     assert len(logs) == 2 and logs[-1].action == "update"
-    assert any(l.after_data == {"standby_line_excluded_ward_ids": ["ward:W5A", "ward:W5B"]} for l in logs)
+    assert any(
+        l.after_data == {"standby_line_excluded_ward_ids": ["ward:W5A", "ward:W5B"], "cutoff": "night"} for l in logs
+    )
+
+
+async def test_line_wards_night_and_day_are_independent(client, seeded_users):
+    """D40: each cut-off keeps its own selection; writing one never changes the other."""
+    staff = await auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF)
+    assert (await client.put(LINE_URL, headers=staff, json=_body(["ward:W5A"], "night"))).status_code == 200
+    day = await client.get(LINE_URL, headers=staff, params={"cutoff": "day"})
+    assert day.json() == {"cutoff": "day", "excluded_ward_ids": []}
+    assert (await client.put(LINE_URL, headers=staff, json=_body(["ward:W6A", "ward:W7A"], "day"))).status_code == 200
+    night = await client.get(LINE_URL, headers=staff, params={"cutoff": "night"})
+    assert night.json()["excluded_ward_ids"] == ["ward:W5A"]
+    day = await client.get(LINE_URL, headers=staff, params={"cutoff": "day"})
+    assert day.json()["excluded_ward_ids"] == ["ward:W6A", "ward:W7A"]
+    # Clearing Day leaves Night as it was.
+    assert (await client.put(LINE_URL, headers=staff, json=_body([], "day"))).status_code == 200
+    night = await client.get(LINE_URL, headers=staff, params={"cutoff": "night"})
+    assert night.json()["excluded_ward_ids"] == ["ward:W5A"]
+
+
+@pytest.mark.parametrize("params", [{}, {"cutoff": "noon"}])
+async def test_line_wards_get_requires_valid_cutoff(client, seeded_users, params):
+    staff = await auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF)
+    assert (await client.get(LINE_URL, headers=staff, params=params)).status_code == 422
 
 
 @pytest.mark.parametrize(
     "body",
     [
-        {"excluded_ward_ids": ["W5A"]},
-        {"excluded_ward_ids": ["ward:"]},
-        {"excluded_ward_ids": ["ward:a", "ward:a"]},
-        {"excluded_ward_ids": [f"ward:{i}" for i in range(201)]},
-        {"excluded_ward_ids": ["ward:" + "x" * 120]},
-        {"excluded_ward_ids": "ward:a"},
+        {"excluded_ward_ids": ["ward:W5A"]},
+        {"cutoff": "noon", "excluded_ward_ids": []},
+        {"cutoff": "night", "excluded_ward_ids": ["W5A"]},
+        {"cutoff": "night", "excluded_ward_ids": ["ward:"]},
+        {"cutoff": "night", "excluded_ward_ids": ["ward:a", "ward:a"]},
+        {"cutoff": "night", "excluded_ward_ids": [f"ward:{i}" for i in range(201)]},
+        {"cutoff": "night", "excluded_ward_ids": ["ward:" + "x" * 120]},
+        {"cutoff": "night", "excluded_ward_ids": "ward:a"},
         {"other": 1},
     ],
 )
@@ -117,7 +150,7 @@ async def test_line_wards_validation(client, seeded_users, db_session, body):
 async def test_line_wards_boundary_200_allowed(client, seeded_users):
     admin = await auth_headers(client)
     ids = [f"ward:{i}" for i in range(200)]
-    assert (await client.put(LINE_URL, headers=admin, json={"excluded_ward_ids": ids})).status_code == 200
+    assert (await client.put(LINE_URL, headers=admin, json=_body(ids))).status_code == 200
 
 
 async def test_render_text_hides_excluded_rows_even_when_positive():

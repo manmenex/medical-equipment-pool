@@ -100,7 +100,7 @@ export const EditableNumber = memo(function EditableNumber({
           />
         </span>
         {edited && (
-          <span className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+          <span className="flex max-w-full flex-wrap items-center justify-end gap-2 text-xs text-[var(--text-muted)]">
             <span data-testid={`m-hint-${field.key}`}>ระบบ: {field.system_value ?? "-"}</span>
             <button
               type="button"
@@ -139,25 +139,45 @@ export const EditableNumber = memo(function EditableNumber({
           edited ? "border-amber-500" : "border-[var(--border)]"
         }`}
       />
-      {edited && (
-        <>
-          <span className="text-xs text-[var(--text-muted)]" data-testid={`hint-${field.key}`}>
-            ระบบ: {field.system_value ?? "-"}
-          </span>
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => onSave(field.key, null)}
-            aria-label={`คืนค่าระบบ ${name}`}
-            className="rounded-md border border-[var(--border)] px-2 py-0.5 text-xs disabled:opacity-60"
-          >
-            คืนค่าระบบ
-          </button>
-        </>
-      )}
+      {edited && !dense && <SystemHint field={field} name={name} disabled={disabled} onSave={onSave} />}
     </span>
   );
 });
+
+/**
+ * "ระบบ: N" + "คืนค่าระบบ" for an edited number. In the desktop table it lives in its own column
+ * after the LINE checkbox so the count inputs stay in one aligned column (Owner 2026-12-06, D40).
+ */
+export function SystemHint({
+  field,
+  name,
+  disabled,
+  onSave,
+}: {
+  field: StandbyField;
+  name?: string;
+  disabled: boolean;
+  onSave: (key: string, value: number | null) => void;
+}) {
+  if (field.override_value === null) return null;
+  const label = name ?? field.label;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <span className="text-xs text-[var(--text-muted)]" data-testid={`hint-${field.key}`}>
+        ระบบ: {field.system_value ?? "-"}
+      </span>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => onSave(field.key, null)}
+        aria-label={`คืนค่าระบบ ${label}`}
+        className="rounded-md border border-[var(--border)] px-2 py-0.5 text-xs disabled:opacity-60"
+      >
+        คืนค่าระบบ
+      </button>
+    </span>
+  );
+}
 
 function groupWards(wards: StandbyField[]) {
   const groups: { id: string; title: string; wards: StandbyField[] }[] = [];
@@ -259,17 +279,18 @@ export function StandbySummaryPage() {
     },
   });
   const canEditLine = canDispatchOrReceiveEquipment(user);
+  // D40: Night and Day keep their own LINE ward selection; the page shows the chosen cut-off's.
   const lineWards = useQuery({
-    queryKey: ["standby-line-wards"],
-    queryFn: fetchStandbyLineWards,
+    queryKey: ["standby-line-wards", cutoff],
+    queryFn: () => fetchStandbyLineWards(cutoff),
     enabled: allowed,
     staleTime: STALE_MS,
   });
   const excluded = useMemo(() => new Set(lineWards.data ?? []), [lineWards.data]);
   const saveLine = useMutation({
-    mutationFn: (ids: string[]) => saveStandbyLineWards(ids),
-    onSuccess: (ids) => {
-      queryClient.setQueryData(["standby-line-wards"], ids);
+    mutationFn: ({ cutoff: c, ids }: { cutoff: StandbyCutoff; ids: string[] }) => saveStandbyLineWards(c, ids),
+    onSuccess: (ids, { cutoff: c }) => {
+      queryClient.setQueryData(["standby-line-wards", c], ids);
       void queryClient.invalidateQueries({ queryKey: ["standby-text"] });
     },
   });
@@ -400,13 +421,15 @@ export function StandbySummaryPage() {
                   <th className={cell}>แผนก</th>
                   <th className={`${cell} text-right`}>จำนวน (เครื่อง)</th>
                   <th className={`${cell} text-center`}>
-                    <span className="block">LINE</span>
+                    <span className="block" data-testid="standby-line-shift">
+                      LINE ({cutoff === "night" ? "Night" : "Day"})
+                    </span>
                     <span className="flex items-center justify-center gap-1 whitespace-nowrap font-normal">
                       <button
                         type="button"
                         disabled={!canEditLine || saveLine.isPending}
                         title={canEditLine ? undefined : LINE_ADMIN_ONLY}
-                        onClick={() => saveLine.mutate([])}
+                        onClick={() => saveLine.mutate({ cutoff, ids: [] })}
                         className="underline disabled:no-underline disabled:opacity-50"
                       >
                         เลือกทั้งหมด
@@ -416,19 +439,20 @@ export function StandbySummaryPage() {
                         type="button"
                         disabled={!canEditLine || saveLine.isPending}
                         title={canEditLine ? undefined : LINE_ADMIN_ONLY}
-                        onClick={() => saveLine.mutate(data.infusion.wards.map((w) => w.key))}
+                        onClick={() => saveLine.mutate({ cutoff, ids: data.infusion.wards.map((w) => w.key) })}
                         className="underline disabled:no-underline disabled:opacity-50"
                       >
                         ล้าง
                       </button>
                     </span>
                   </th>
+                  <th className={`${cell} text-left`} aria-label="ค่าระบบ" />
                 </tr>
               </thead>
               <tbody>
                 {data.infusion.wards.length === 0 && (
                   <tr>
-                    <td className={cell} colSpan={3}>
+                    <td className={cell} colSpan={4}>
                       ไม่มีเครื่อง Stand By ที่หอผู้ป่วย
                     </td>
                   </tr>
@@ -437,7 +461,7 @@ export function StandbySummaryPage() {
                   <Fragment key={g.id}>
                     <tr data-testid="standby-group-row">
                       <th
-                        colSpan={3}
+                        colSpan={4}
                         scope="colgroup"
                         className="border-t border-[var(--border)] px-2 pb-0.5 pt-2 text-left text-xs font-semibold text-[var(--text-muted)]"
                       >
@@ -460,12 +484,16 @@ export function StandbySummaryPage() {
                             disabled={!canEditLine || saveLine.isPending}
                             title={canEditLine ? undefined : LINE_ADMIN_ONLY}
                             onChange={(e) =>
-                              saveLine.mutate(
-                                e.target.checked ? [...excluded].filter((k) => k !== w.key) : [...excluded, w.key],
-                              )
+                              saveLine.mutate({
+                                cutoff,
+                                ids: e.target.checked ? [...excluded].filter((k) => k !== w.key) : [...excluded, w.key],
+                              })
                             }
                             className="h-4 w-4"
                           />
+                        </td>
+                        <td className={`${cell} whitespace-nowrap text-left`}>
+                          <SystemHint field={w} name={`Stand By ${w.label}`} disabled={disabled} onSave={onSave} />
                         </td>
                       </tr>
                     ))}
