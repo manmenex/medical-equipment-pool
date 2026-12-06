@@ -5,6 +5,25 @@ import { QRScanner } from "@/components/QRScanner";
 
 export type ScanStatus = "idle" | "searching" | "found" | "problem";
 
+/**
+ * Optional rich handler result (Owner request 2026-12-06): names the scanned device so the status line can read
+ * "✓ พบเครื่อง <code> · <detail>" or "✗ <code> <problem>". `problem` makes it a problem; `message` is the longer
+ * reason handed back to callers that expect the legacy reason string (e.g. the image-scan review list).
+ */
+export interface ScanOutcome {
+  /** Empty when no code is known (the generic status label is shown). */
+  code: string;
+  /** Found: the device status label. */
+  detail?: string;
+  /** Problem: short reason, e.g. "สแกนซ้ำ" / "ไม่พบ". */
+  problem?: string;
+  message?: string;
+}
+
+export function isScanOutcome(r: unknown): r is ScanOutcome {
+  return typeof r === "object" && r !== null && typeof (r as ScanOutcome).code === "string";
+}
+
 // Owner request (2026-12-06): a status light on the scan input. Colour is never
 // the only cue -- each state has its own glyph and Thai label.
 const STATUS_VIEW: Record<Exclude<ScanStatus, "idle">, { label: string; glyph: string; cls: string }> = {
@@ -18,13 +37,13 @@ export function isScanProblem(result: unknown): boolean {
   return typeof result === "string" || result === false;
 }
 
-export function ScanStatusIndicator({ status }: { status: ScanStatus }) {
+export function ScanStatusIndicator({ status, text }: { status: ScanStatus; text?: string }) {
   if (status === "idle") return null;
   const v = STATUS_VIEW[status];
   return (
     <p aria-live="polite" data-testid="scan-status" data-status={status} className={`flex items-center gap-1.5 text-sm font-medium ${v.cls}`}>
       <span aria-hidden="true">{v.glyph}</span>
-      {v.label}
+      {text ?? v.label}
     </p>
   );
 }
@@ -39,14 +58,18 @@ interface ScanBarProps {
   offline?: boolean;
   /** Show the green / orange / red status line (default on). */
   showStatus?: boolean;
+  /** Told when the camera opens/closes (the dispatch screen folds its ward card while it is open). */
+  onScanningChange?: (scanning: boolean) => void;
 }
 
 // Roadmap PR27/PR28: BCM text input + "สแกน QR" toggle (reuses the existing
 // QRScanner). The scanner reports the same code on every frame, so repeats of
 // one raw value inside a short window are dropped here.
-export function ScanBar({ onBcm, onQr, busy, offline, showStatus = true }: ScanBarProps) {
+export function ScanBar({ onBcm, onQr, busy, offline, showStatus = true, onScanningChange }: ScanBarProps) {
   const [text, setText] = useState("");
   const [status, setStatus] = useState<ScanStatus>("idle");
+  const [statusText, setStatusText] = useState<string | undefined>(undefined);
+  const rootRef = useRef<HTMLDivElement>(null);
   const seq = useRef(0);
   const mounted = useRef(true);
   useEffect(() => {
@@ -59,10 +82,16 @@ export function ScanBar({ onBcm, onQr, busy, offline, showStatus = true }: ScanB
   /** Runs a lookup handler and mirrors its outcome in the status line (latest lookup wins). */
   const track = useCallback((run: () => unknown): unknown => {
     const id = ++seq.current;
-    const settle = (s: ScanStatus) => {
-      if (mounted.current && id === seq.current) setStatus(s);
+    const settle = (s: ScanStatus, r?: unknown) => {
+      if (!mounted.current || id !== seq.current) return;
+      setStatus(s);
+      if (isScanOutcome(r) && r.code) setStatusText(s === "problem" ? `${r.code} ${r.problem ?? "มีปัญหา"}` : `พบเครื่อง ${r.code}${r.detail ? ` · ${r.detail}` : ""}`);
+      else setStatusText(undefined);
     };
+    // A rich outcome is mapped back to the legacy value (reason string / undefined) for callers.
+    const legacy = (r: unknown) => (isScanOutcome(r) ? (r.problem !== undefined ? (r.message ?? `${r.code} ${r.problem}`) : undefined) : r);
     setStatus("searching");
+    setStatusText(undefined);
     let out: unknown;
     try {
       out = run();
@@ -73,8 +102,8 @@ export function ScanBar({ onBcm, onQr, busy, offline, showStatus = true }: ScanB
     if (out && typeof (out as Promise<unknown>).then === "function") {
       return (out as Promise<unknown>).then(
         (r) => {
-          settle(isScanProblem(r) ? "problem" : "found");
-          return r;
+          settle(isScanProblem(legacy(r)) ? "problem" : "found", r);
+          return legacy(r);
         },
         (err: unknown) => {
           settle("problem");
@@ -82,11 +111,18 @@ export function ScanBar({ onBcm, onQr, busy, offline, showStatus = true }: ScanB
         },
       );
     }
-    settle(isScanProblem(out) ? "problem" : "found");
-    return out;
+    settle(isScanProblem(legacy(out)) ? "problem" : "found", out);
+    return legacy(out);
   }, []);
   const [scanning, setScanning] = useState(false);
   const last = useRef<{ raw: string; at: number } | null>(null);
+
+  useEffect(() => {
+    onScanningChange?.(scanning);
+    // Bring the camera near the top of the screen when it opens (jsdom has no scrollIntoView).
+    if (scanning) rootRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scanning]);
 
   const submit = () => {
     const v = text.trim();
@@ -106,7 +142,7 @@ export function ScanBar({ onBcm, onQr, busy, offline, showStatus = true }: ScanB
   );
 
   return (
-    <div className="flex flex-col gap-2">
+    <div ref={rootRef} className="flex flex-col gap-2">
       <div className="flex gap-2">
         <input
           aria-label="รหัส BCM"
@@ -141,7 +177,7 @@ export function ScanBar({ onBcm, onQr, busy, offline, showStatus = true }: ScanB
           </button>
         )}
       </div>
-      {showStatus && <ScanStatusIndicator status={status} />}
+      {showStatus && <ScanStatusIndicator status={status} text={statusText} />}
       {/* Hidden offline with the camera: the lazy zxing chunk may not be cached, and QR lookup needs the server (D1). */}
       {!offline && <ImageScanButton onScan={handleScan} />}
       {!offline && scanning && <QRScanner active onScan={handleScan} />}

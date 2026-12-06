@@ -6,7 +6,7 @@ import { ChecksEditor } from "@/components/entry/ChecksEditor";
 import { HnField, HnIndicator } from "@/components/entry/HnField";
 import { QuickReceiptModal } from "@/components/entry/InlineSwitchModals";
 import { resolveBcmText } from "@/components/entry/lookup";
-import { ScanBar } from "@/components/entry/ScanBar";
+import { ScanBar, type ScanOutcome } from "@/components/entry/ScanBar";
 import { useWardRefs } from "@/components/entry/useWardRefs";
 import { WardSection } from "@/components/entry/WardSection";
 import { OfflineStaleGate } from "@/components/OfflineStaleGate";
@@ -20,6 +20,7 @@ import { apiErrorMessage } from "@/services/api";
 import { dispatchBatch, type DispatchBatchItem } from "@/services/borrow";
 import { batchErrorText, defaultChecks } from "@/services/checks";
 import { getDispatchCheck, getEquipment, resolveEquipmentByQr, type DispatchCheck } from "@/services/equipment";
+import { STATUS_LABELS } from "@/components/StatusBadge";
 import { useUiStore } from "@/store/uiStore";
 import type { Checks, ChecklistKind, Equipment, EquipmentSource } from "@/types";
 
@@ -43,6 +44,8 @@ export interface DispatchItem {
   error?: string;
 }
 
+const problem = (code: string, reason: string, message: string): ScanOutcome => ({ code, problem: reason, message });
+
 const isWarning = (c: DispatchCheck | null) => !!c && (c.warning === "already_dispatched" || c.warning === "defective");
 
 function rowSummary(it: DispatchItem) {
@@ -65,13 +68,14 @@ export function BorrowPage() {
   const [searchParams] = useSearchParams();
   const presetEquipmentId = searchParams.get("equipment_id");
   const offline = useOfflineMode();
-  const { wards, departments } = useWardRefs(offline);
+  const { wards } = useWardRefs(offline);
   const bumpWardUsage = useUiStore((s) => s.bumpWardUsage);
   const setLastWard = useUiStore((s) => s.setLastWard);
 
   const [wardId, setWardId] = useState("");
   const [contact, setContact] = useState("");
-  const [phone, setPhone] = useState("");
+  // Owner request (2026-12-06): the ward card shrinks to one line while the camera is open.
+  const [wardCollapsed, setWardCollapsed] = useState(false);
   const [note, setNote] = useState("");
   const [items, setItems] = useState<DispatchItem[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
@@ -95,26 +99,31 @@ export function BorrowPage() {
       const label = eq.bcm_code ?? eq.asset_number ?? eq.equipment_name;
       if (itemsRef.current.some((i) => i.equipmentId === eq.id)) {
         // D28 layer 1: a device scanned twice in one batch is flagged at once, never added twice.
-        setNotice(`⚠ ${label} สแกนซ้ำ อยู่ในรายการแล้ว`);
-        return `⚠ ${label} สแกนซ้ำ อยู่ในรายการแล้ว`;
+        const m = `⚠ ${label} สแกนซ้ำ อยู่ในรายการแล้ว`;
+        setNotice(m);
+        return problem(label, "สแกนซ้ำ", m);
       }
       let check: DispatchCheck | null = null;
       if (!offline) {
         check = await getDispatchCheck(eq.id);
         if (check.warning === "returned_to_owner") {
-          setNotice(`⛔ ${label} คืนผู้ให้ยืมแล้ว ไม่ถูกเพิ่ม`);
-          return `⛔ ${label} คืนผู้ให้ยืมแล้ว ไม่ถูกเพิ่ม`;
+          const m = `⛔ ${label} คืนผู้ให้ยืมแล้ว ไม่ถูกเพิ่ม`;
+          setNotice(m);
+          return problem(label, "คืนผู้ให้ยืมแล้ว", m);
         }
         if (check.warning === "decommissioned" || !check.dispatchable) {
-          setNotice(`⛔ ${label} ปลดระวางแล้ว ไม่ถูกเพิ่ม`);
-          return `⛔ ${label} ปลดระวางแล้ว ไม่ถูกเพิ่ม`;
+          const m = `⛔ ${label} ปลดระวางแล้ว ไม่ถูกเพิ่ม`;
+          setNotice(m);
+          return problem(label, "ปลดระวางแล้ว", m);
         }
       } else if (eq.returned_to_owner_at) {
-        setNotice(`⛔ ${label} คืนผู้ให้ยืมแล้ว ไม่ถูกเพิ่ม`);
-        return `⛔ ${label} คืนผู้ให้ยืมแล้ว ไม่ถูกเพิ่ม`;
+        const m = `⛔ ${label} คืนผู้ให้ยืมแล้ว ไม่ถูกเพิ่ม`;
+        setNotice(m);
+        return problem(label, "คืนผู้ให้ยืมแล้ว", m);
       } else if (eq.status === "decommissioned") {
-        setNotice(`⛔ ${label} ปลดระวางแล้ว ไม่ถูกเพิ่ม`);
-        return `⛔ ${label} ปลดระวางแล้ว ไม่ถูกเพิ่ม`;
+        const m = `⛔ ${label} ปลดระวางแล้ว ไม่ถูกเพิ่ม`;
+        setNotice(m);
+        return problem(label, "ปลดระวางแล้ว", m);
       }
       const kind: ChecklistKind = check?.checklist_kind ?? (offline ? await cachedChecklistKind(eq.id) : "standard");
       setNotice(null);
@@ -137,6 +146,7 @@ export function BorrowPage() {
               },
             ],
       );
+      return { code: label, detail: STATUS_LABELS[check?.status ?? eq.status] } satisfies ScanOutcome;
     },
     [offline],
   );
@@ -148,9 +158,10 @@ export function BorrowPage() {
         const eq = offline ? (await effectiveCachedEquipment(id)).equipment : await getEquipment(id);
         return await addEquipment(eq);
       } catch (err) {
-        const m = `⛔ ${err instanceof LocalOpError ? err.message : apiErrorMessage(err, "ไม่พบเครื่องมือ")} ไม่ถูกเพิ่ม`;
+        const reason = err instanceof LocalOpError ? err.message : apiErrorMessage(err, "ไม่พบเครื่องมือ");
+        const m = `⛔ ${reason} ไม่ถูกเพิ่ม`;
         setNotice(m);
-        return m;
+        return problem("", reason, m);
       } finally {
         setAdding(false);
       }
@@ -166,14 +177,15 @@ export function BorrowPage() {
         if (!s) {
           const m = `⛔ ไม่พบเครื่อง ${text} ไม่ถูกเพิ่ม`;
           setNotice(m);
-          return m;
+          return problem(text, "ไม่พบ", m);
         }
         const eq = offline ? (await effectiveCachedEquipment(s.id)).equipment : await getEquipment(s.id);
         return await addEquipment(eq);
       } catch (err) {
-        const m = `⛔ ${err instanceof LocalOpError ? err.message : apiErrorMessage(err, `ไม่พบเครื่อง ${text}`)} ไม่ถูกเพิ่ม`;
+        const reason = err instanceof LocalOpError ? err.message : apiErrorMessage(err, `ไม่พบเครื่อง ${text}`);
+        const m = `⛔ ${reason} ไม่ถูกเพิ่ม`;
         setNotice(m);
-        return m;
+        return problem(text, "ไม่พบ", m);
       } finally {
         setAdding(false);
       }
@@ -189,7 +201,7 @@ export function BorrowPage() {
       } catch (err) {
         const m = `⛔ ${apiErrorMessage(err, "ไม่พบเครื่องมือจาก QR ที่สแกน")} ไม่ถูกเพิ่ม`;
         setNotice(m);
-        return m;
+        return problem("", "ไม่พบ", m);
       }
     },
     [addEquipment],
@@ -253,7 +265,6 @@ export function BorrowPage() {
             await enqueueOfflineDispatch({
               equipment_id: it.equipmentId,
               ward_id: wardId,
-              phone_number: phone || undefined,
               notes: note || undefined,
               ward_contact_name: contact.trim() || undefined,
               dispatch_checks: it.checks,
@@ -290,7 +301,6 @@ export function BorrowPage() {
       const resp = await dispatchBatch({
         ward_id: wardId,
         ward_contact_name: contact.trim() || null,
-        phone: phone.trim() || null,
         note: note.trim() || null,
         items: payloadItems,
       });
@@ -360,18 +370,23 @@ export function BorrowPage() {
         title="หอผู้ป่วย"
         contactLabel="ชื่อผู้รับ"
         wards={wards}
-        departments={departments}
         wardId={wardId}
         onWardChange={setWardId}
         contact={contact}
         onContact={setContact}
-        phone={phone}
-        onPhone={setPhone}
+        collapsed={wardCollapsed}
+        onExpand={() => setWardCollapsed(false)}
       />
 
       <section className="surface rounded-xl border p-3" aria-label="สแกนเครื่อง">
-        <h2 className="mb-2 text-sm font-semibold">สแกนเครื่อง ({items.length} เครื่อง)</h2>
-        <ScanBar onBcm={addByBcm} onQr={(r) => addByQr(r)} busy={adding} offline={offline} />
+        <h2 className="mb-2 text-sm font-semibold" aria-label={`สแกนเครื่อง (${items.length} เครื่อง)`}>
+          สแกนเครื่อง (
+          <span data-testid="scan-count" className="rounded-full bg-green-600/15 px-2 py-0.5 font-bold text-green-700 dark:text-green-400">
+            {items.length}
+          </span>{" "}
+          เครื่อง)
+        </h2>
+        <ScanBar onBcm={addByBcm} onQr={(r) => addByQr(r)} busy={adding} offline={offline} onScanningChange={setWardCollapsed} />
         {notice && (
           <p role="alert" className="mt-2 rounded-lg bg-status-repair/10 px-3 py-2 text-sm text-status-repair">
             {notice}

@@ -47,6 +47,34 @@ describe("ScanBar status light", () => {
     await waitFor(() => expect(screen.getByTestId("scan-status")).toHaveAttribute("data-status", "problem"));
   });
 
+  it("uses a rich outcome for the status line and returns the legacy reason", async () => {
+    const onBcm = vi
+      .fn()
+      .mockResolvedValueOnce({ code: "BCM-1", detail: "ไม่พร้อมใช้งาน" })
+      .mockResolvedValueOnce({ code: "BCM-2", problem: "สแกนซ้ำ", message: "long reason" })
+      .mockResolvedValueOnce({ code: "", problem: "ไม่พบ" });
+    const user = userEvent.setup();
+    render(<ScanBar onBcm={onBcm} onQr={vi.fn()} />);
+    await user.type(screen.getByLabelText("รหัส BCM"), "a{Enter}");
+    await waitFor(() => expect(screen.getByTestId("scan-status")).toHaveTextContent("✓พบเครื่อง BCM-1 · ไม่พร้อมใช้งาน"));
+    await user.type(screen.getByLabelText("รหัส BCM"), "b{Enter}");
+    await waitFor(() => expect(screen.getByTestId("scan-status")).toHaveTextContent("✗BCM-2 สแกนซ้ำ"));
+    expect(screen.getByTestId("scan-status")).toHaveAttribute("data-status", "problem");
+    // No code known: generic label.
+    await user.type(screen.getByLabelText("รหัส BCM"), "c{Enter}");
+    await waitFor(() => expect(screen.getByTestId("scan-status")).toHaveTextContent("ไม่พบ / มีปัญหา"));
+  });
+
+  it("reports the camera opening and closing", async () => {
+    const onScanningChange = vi.fn();
+    const user = userEvent.setup();
+    render(<ScanBar onBcm={vi.fn()} onQr={vi.fn()} onScanningChange={onScanningChange} />);
+    await user.click(screen.getByRole("button", { name: "สแกน QR" }));
+    expect(onScanningChange).toHaveBeenLastCalledWith(true);
+    await user.click(screen.getByRole("button", { name: "ปิดกล้อง" }));
+    expect(onScanningChange).toHaveBeenLastCalledWith(false);
+  });
+
   it("can be turned off", async () => {
     const user = userEvent.setup();
     render(<ScanBar onBcm={vi.fn()} onQr={vi.fn()} showStatus={false} />);

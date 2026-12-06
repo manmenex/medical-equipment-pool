@@ -5,24 +5,22 @@ import { useQuickPresets } from "@/hooks/useQuickPresets";
 import { rankWards, SCORE, scoreWard } from "@/lib/wardMatch";
 import { ShiftChip } from "@/components/entry/ShiftChip";
 import { useUiStore } from "@/store/uiStore";
-import { resolveWardPhone } from "@/utils/wardPhone";
-import type { Department, Ward } from "@/types";
+import type { Ward } from "@/types";
 
 interface WardSectionProps {
   title: string;
   contactLabel: string;
   wards: Ward[];
-  departments: Department[];
   wardId: string;
   onWardChange: (id: string) => void;
   contact: string;
   onContact: (v: string) => void;
-  phone: string;
-  onPhone: (v: string) => void;
   /** Receipt may accept equipment from any ward, so the ward is optional there. */
   required?: boolean;
-  /** The receipt API takes no phone, so the receipt screen hides the field. */
-  showPhone?: boolean;
+  /** Owner request (2026-12-06): while the camera is open the filled card shrinks to one line. */
+  collapsed?: boolean;
+  /** Tapping the compact line asks the parent to expand the card again. */
+  onExpand?: () => void;
 }
 
 const inputCls = "min-h-11 w-full rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 text-sm";
@@ -34,14 +32,12 @@ export function WardSection({
   title,
   contactLabel,
   wards,
-  departments,
   wardId,
   onWardChange,
   contact,
   onContact,
-  phone,
-  onPhone,
-  showPhone = true,
+  collapsed = false,
+  onExpand,
 }: WardSectionProps) {
   const wardUsage = useUiStore((s) => s.wardUsage);
   const lastWard = useUiStore((s) => s.lastWard);
@@ -112,8 +108,27 @@ export function WardSection({
     onWardChange(w.id);
     setText(w.name);
     setOpen(false);
-    onPhone(resolveWardPhone(w, departments));
   };
+
+  // Collapse only once a ward is selected; without one the card stays open.
+  if (collapsed && selected) {
+    return (
+      <section className="surface rounded-xl border px-3 py-1" aria-label={title}>
+        <button
+          type="button"
+          onClick={onExpand}
+          aria-label={`แก้ไข${title}`}
+          className="flex min-h-11 w-full items-center gap-2 text-left text-xs"
+        >
+          <span data-testid="ward-compact" className="min-w-0 flex-1 truncate">
+            {selected.name}
+            {contact.trim() ? ` · ${contact.trim()}` : ""}
+          </span>
+          <span className="shrink-0 font-medium text-status-borrowed">[แก้ไข]</span>
+        </button>
+      </section>
+    );
+  }
 
   return (
     <section className="surface rounded-xl border p-3" aria-label={title}>
@@ -203,7 +218,7 @@ export function WardSection({
           ))}
         </div>
       )}
-      <div className={`mt-2 grid gap-2 ${showPhone ? "grid-cols-2" : "grid-cols-1"}`}>
+      <div className="mt-2 grid grid-cols-1 gap-2">
         <input
           aria-label={contactLabel}
           placeholder={contactLabel}
@@ -212,17 +227,6 @@ export function WardSection({
           onChange={(e) => onContact(e.target.value)}
           className={inputCls}
         />
-        {showPhone && (
-          <input
-            aria-label="เบอร์โทร"
-            placeholder="เบอร์โทร"
-            inputMode="tel"
-            value={phone}
-            maxLength={20}
-            onChange={(e) => onPhone(e.target.value)}
-            className={inputCls}
-          />
-        )}
       </div>
     </section>
   );

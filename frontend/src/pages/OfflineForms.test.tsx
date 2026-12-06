@@ -108,7 +108,7 @@ describe("offline dispatch (Roadmap PR27/PR28)", () => {
 
     expect(screen.queryByRole("button", { name: "สแกน QR" })).not.toBeInTheDocument(); // QR is online only
     await pickWard(user, "Ward B");
-    await waitFor(() => expect(screen.getByLabelText("เบอร์โทร")).toHaveValue("0222"));
+    expect(screen.queryByLabelText("เบอร์โทร")).not.toBeInTheDocument();
     await user.type(screen.getByLabelText("ชื่อผู้รับ"), "คุณสมศรี");
     await addBcm(user, "BCM001");
     await addBcm(user, "BCM002");
@@ -128,7 +128,6 @@ describe("offline dispatch (Roadmap PR27/PR28)", () => {
         op_type: "dispatch",
         dispatch: {
           ward_id: "w2",
-          phone_number: "0222",
           ward_contact_name: "คุณสมศรี",
           dispatch_checks: { kind: "standard", screen_ok: true, charger_ok: true, clamp_ok: true },
         },
