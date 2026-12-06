@@ -476,6 +476,22 @@ export function EquipmentDetailPage() {
                     <strong>
                       {tx.status === "open" ? "อยู่ระหว่างเบิก" : tx.status === "voided" ? "ยกเลิกแล้ว" : "รับคืนแล้ว"}
                     </strong>
+                    {tx.status === "closed" && tx.receipt_outcome === "defective" && (
+                      <span
+                        data-testid="tx-outcome-badge"
+                        className="ml-2 rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white no-underline"
+                      >
+                        ชำรุด
+                      </span>
+                    )}
+                    {tx.status === "closed" && tx.receipt_outcome === "usable" && (
+                      <span
+                        data-testid="tx-outcome-badge"
+                        className="ml-2 rounded-full bg-green-700 px-2 py-0.5 text-xs font-semibold text-white"
+                      >
+                        ใช้งานได้
+                      </span>
+                    )}
                   </div>
                   {tx.status === "voided" && (
                     <div className="text-xs font-medium text-status-repair">
@@ -491,9 +507,9 @@ export function EquipmentDetailPage() {
                     </div>
                   )}
                   <div className="text-[var(--text-muted)]">Ward ที่รับ (ณ วันเบิก): {wardName(tx.ward_id)}</div>
-                  {tx.receipt_ward_id && tx.receipt_ward_id !== tx.ward_id && (
+                  {tx.status === "closed" && tx.returned_at && (
                     <div className="text-[var(--text-muted)]" data-testid="tx-returned-from">
-                      คืนจาก: {wardName(tx.receipt_ward_id)}
+                      Ward ที่คืน: {tx.receipt_ward_id ? wardName(tx.receipt_ward_id) : "-"}
                     </div>
                   )}
                   <div className="text-xs text-[var(--text-muted)]">
