@@ -12,7 +12,7 @@ The consolidated, current rule list is the "Current rules at a glance (as of
 identifiers (D14/D27), HN (D1/D15/D29), dispatch/receipt (D8, D28 corrections
 and the `voided` transaction status), Standby (D16/D25), daily reports and
 forms, legacy sheet sync (D19-D22) and the export API. Per-decision history is
-`docs/DECISION_LOG.md` (D1-D36 merged; D36 the Standby LINE text is one of two different fixed templates by cut-off (Day / Night: own ward lists and order, date `dd/mm/yyyy` vs `d/m/yyyy`, Night has a blank line before BME, both end with BME / พร้อมใช้งาน / สายชาร์จ-Clamp / Pneumatic), zero shows "-", no Bed Alarms or source line in the LINE text (replaces the D35/#326 "same lines" wording); D35 the same tool may report N Smart per-type loan counts (`POST /export/type-counts`, `keying_report` scope; latest snapshot kept; Standby uses N Smart "ถูกยืม" for PNEUMATIC PUMP and the single type "ALARMS, OCCUPANCY, BED" ("Bed Alarms") in Excel + page (LINE text: only the pneumatic in-use number, D36), falls back to own count when older than 1 h) and amends D25 (Excel Stand By follows edits, system values in "ค่าระบบ", LINE text in sheet "ข้อความ LINE"); D34 the external keying tool may report keying status back (export-key scope `keying_report`, `POST /export/keying-status`), shown read-only per dispatch/receipt in Monitor and history, this system never calls N Smart; D30 long-outstanding read-only report,
+`docs/DECISION_LOG.md` (D1-D37 merged; D37 the returning ward is stored as receipt_ward_id and used for the export receipt event, not transfer tracking; D36 the Standby LINE text is one of two different fixed templates by cut-off (Day / Night: own ward lists and order, date `dd/mm/yyyy` vs `d/m/yyyy`, Night has a blank line before BME, both end with BME / พร้อมใช้งาน / สายชาร์จ-Clamp / Pneumatic), zero shows "-", no Bed Alarms or source line in the LINE text (replaces the D35/#326 "same lines" wording); D35 the same tool may report N Smart per-type loan counts (`POST /export/type-counts`, `keying_report` scope; latest snapshot kept; Standby uses N Smart "ถูกยืม" for PNEUMATIC PUMP and the single type "ALARMS, OCCUPANCY, BED" ("Bed Alarms") in Excel + page (LINE text: only the pneumatic in-use number, D36), falls back to own count when older than 1 h) and amends D25 (Excel Stand By follows edits, system values in "ค่าระบบ", LINE text in sheet "ข้อความ LINE"); D34 the external keying tool may report keying status back (export-key scope `keying_report`, `POST /export/keying-status`), shown read-only per dispatch/receipt in Monitor and history, this system never calls N Smart; D30 long-outstanding read-only report,
 D31 HN retention and monthly backups; D33 ward correction emits export events (compensating correction + new dispatch) once the dispatch is visible; D32 Item No QR also accepts the one hospital N Smart asset-page URL form, strict parse, URL never stored/logged/fetched). The sections below that predate
 those decisions are history; where they conflict, the summary controls.
 
@@ -65,7 +65,9 @@ Sources: `AGENTS.md`, `docs/BUSINESS_RULES.md`,
   roles. Existing hospital Item Number QR codes are preserved (they encode the hospital asset-page URL; D32). Asset Number is
   optional (unique when present, never fabricated; Governance 2026-10-21).
 - The first receiving ward is recorded; later physical movements are not
-  tracked.
+  tracked. (D37: the ward chosen at return is also stored as `receipt_ward_id`,
+  used for the export receipt event and display; return-time only, not transfer
+  tracking.)
 - The backend is authoritative for business rules and authorization.
 
 Sources: `docs/BUSINESS_RULES.md`, `docs/HOSPITAL_DOMAIN_MODEL.md`,

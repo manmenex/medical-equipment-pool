@@ -9932,3 +9932,30 @@ opening-balance transactions are created.
   messages as examples. Docs-only Governance PR; the implementation PR follows
   (stacked on #328).
 - **Status:** Approved; implementation follows.
+
+## 2026-12-06 — The returning ward is recorded at receipt and used for the export receipt event (D37)
+
+- **Facts (Owner bug report, 2026-12-03/06):** at receipt the staff choose the
+  returning ward ("หอผู้ป่วยที่ส่งคืน") on the Return page, but that choice was
+  discarded and the export receipt event carried the original dispatch ward.
+  The external keying tool therefore keyed the return against the wrong ward in
+  N Smart (e.g. dispatched to ER, returned from Ward 4B).
+- **Decision (Owner, 2026-12-03/06):** **D37**, the ward selected at return is
+  stored on the transaction as `receipt_ward_id` (nullable; the returning
+  ward / contact point). It is used for the export `receipt` event (`ward` =
+  receipt ward if present, else the dispatch ward) and shown in the UI
+  ("คืนจาก: <ward>" when it differs from the dispatch ward). Unknown ward ids are
+  rejected. It applies to single, batch and offline-synced receipts.
+- **What it is not:** it records where the device came back from at return time
+  only. It is NOT ward-to-ward transfer tracking: no intermediate moves, no
+  current-location tracking, the dispatch ward is unchanged, and the "first
+  receiving ward" rule is otherwise unchanged (the ward correction of PR9A still
+  corrects only the dispatch ward). Corrections and D33 compensation events are
+  unchanged.
+- **Amends:** the first-ward rule in `AGENTS.md`, `docs/BUSINESS_RULES.md`
+  ("Receipt from a different ward"), `docs/ARCHITECTURE_GUARDRAILS.md` and
+  `docs/api/export.md` (receipt `ward`). Not changed: four identifiers, four
+  states, no cleaning, no patient tracking, no HN exposure, no N Smart calls.
+- **Source:** Owner bug report in chat, 2026-12-03/06. Docs-only Governance PR;
+  the implementation PR follows.
+- **Status:** Approved; implementation follows.
