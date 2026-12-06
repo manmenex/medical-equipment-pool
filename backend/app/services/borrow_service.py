@@ -1046,6 +1046,7 @@ async def change_device(
         "receipt_note": _split_return_note(tx.notes)[1] if tx.returned_at else None,
         "dispatch_contact_name": tx.dispatch_contact_name,
         "receipt_contact_name": tx.receipt_contact_name,
+        "receipt_ward_id": tx.receipt_ward_id,
         "dispatch_keyer_label": tx.dispatch_keyer_label,
         "receipt_keyer_label": tx.receipt_keyer_label,
         "dispatch_checks": tx.dispatch_checks,
@@ -1110,6 +1111,7 @@ async def change_device(
                 actor_user_id=user.id,
                 returned_at=old["returned_at"],
                 ward_contact_name=old["receipt_contact_name"],
+                receipt_ward_id=old["receipt_ward_id"],
                 receipt_checks=_parse_checks(old["receipt_checks"]),
                 _commit=False,
             )
@@ -1193,6 +1195,8 @@ async def switch_action(
                 actor_user_id=user.id,
                 returned_at=old_borrowed_at,
                 ward_contact_name=old_dispatch_contact,
+                # D37: the mistaken dispatch's ward is where the device came back from.
+                receipt_ward_id=tx.ward_id,
                 _commit=False,
             )
             result_tx.receipt_keyer_label = old_dispatch_label

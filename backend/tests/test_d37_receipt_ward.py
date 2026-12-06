@@ -131,3 +131,37 @@ async def test_void_receipt_clears_receipt_ward(client, ctx, db_session):
     r = await client.post(f"/api/v1/transactions/{tx['id']}/void", headers=ctx["admin"], json={"reason": "oops"})
     assert r.status_code == 200, r.text
     assert (await _row(db_session, tx["id"])).receipt_ward_id is None
+
+
+async def test_change_device_on_receipt_keeps_receipt_ward_and_export(client, ctx, db_session):
+    _, key = await _key(client, ctx["admin"])
+    t1 = await _dispatch(client, ctx, "eq1")
+    t2 = await _dispatch(client, ctx, "eq2")
+    assert (await _return(client, ctx, t1["id"], ward_id=ctx["ward_b"])).status_code == 200
+    r = await client.post(
+        f"/api/v1/transactions/{t1['id']}/change-device",
+        headers=ctx["staff"],
+        json={"reason": "wrong pump", "equipment_id": ctx["eq2"]},
+    )
+    assert r.status_code == 200, r.text
+    new = await _row(db_session, r.json()["new_transaction"]["id"])
+    assert str(new.id) == t2["id"] and str(new.ward_id) == ctx["ward_a"] and str(new.receipt_ward_id) == ctx["ward_b"]
+    await _age_all(db_session)
+    evs = [e for e in await _events(client, key) if e["transaction_id"] == t2["id"] and e["event_type"] == "receipt" and not e["correction"]]
+    assert evs and evs[-1]["ward"]["id"] == ctx["ward_b"]
+
+
+async def test_switch_action_dispatch_to_receipt_sets_receipt_ward_to_mistaken_dispatch_ward(client, ctx, db_session):
+    first = await _dispatch(client, ctx, "eq1")  # ward_a
+    wrong = await client.post(
+        "/api/v1/borrow",
+        headers=ctx["staff"],
+        json={"equipment_id": ctx["eq1"], "ward_id": ctx["ward_b"], "dispatch_type": "on_demand", "acknowledge_status_warning": True},
+    )
+    assert wrong.status_code == 201, wrong.text
+    r = await client.post(
+        f"/api/v1/transactions/{wrong.json()['id']}/switch-action", headers=ctx["staff"], json={"reason": "was a return"}
+    )
+    assert r.status_code == 200, r.text
+    row = await _row(db_session, first["id"])
+    assert str(row.ward_id) == ctx["ward_a"] and str(row.receipt_ward_id) == ctx["ward_b"]
