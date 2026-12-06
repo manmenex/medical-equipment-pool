@@ -1,7 +1,8 @@
 from datetime import date, datetime
+from typing import Annotated, ClassVar
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, Field, field_validator, model_validator
 
 from app.core.reporting_time import Shift
 from app.models.equipment import EquipmentStatus
@@ -21,6 +22,21 @@ from app.schemas.hn import HN_FIELD, HnInput
 # than left open-ended, since a mandatory reason is exactly the kind of
 # field an operator could paste unbounded text into.
 WARD_CORRECTION_REASON_MAX_LENGTH = 500
+# Governance D41: reason a device is received as defective / marked defective.
+DEFECT_REASON_MAX_LENGTH = 500
+
+
+def clean_defect_reason(value):
+    """Trim; empty -> None. Length is enforced by the field constraint."""
+    if isinstance(value, str):
+        value = value.strip()
+        return value or None
+    return value
+
+
+DefectReason = Annotated[
+    Annotated[str, Field(max_length=DEFECT_REASON_MAX_LENGTH)] | None, BeforeValidator(clean_defect_reason)
+]
 CORRECTION_REASON_MAX_LENGTH = 500
 
 
@@ -126,6 +142,9 @@ class ReturnRequest(BaseModel):
 
     receipt_outcome: ReceiptOutcome
     notes: str | None = None
+    # D41: required for a defective receipt on the live API; the offline replay
+    # body (SyncReceiptBody) relaxes this so older queued receipts still apply.
+    defect_reason: DefectReason = None
     # Roadmap PR27/PR28 (D7, D4/D10, D11). `ward_contact_name` is stored as
     # `receipt_contact_name`. `receipt_checks` must match the transaction's
     # checklist kind (omitted = NULL). `cuffs_returned` (Cryo-Cuff only) is
@@ -140,6 +159,14 @@ class ReturnRequest(BaseModel):
     ward_id: UUID | None = None
 
     model_config = {"extra": "forbid"}
+
+    _defect_reason_required: ClassVar[bool] = True
+
+    @model_validator(mode="after")
+    def _check_defect_reason(self) -> "ReturnRequest":
+        if self._defect_reason_required and self.receipt_outcome == ReceiptOutcome.DEFECTIVE and not self.defect_reason:
+            raise ValueError("defect_reason is required when receipt_outcome is 'defective'")
+        return self
 
 
 class WardCorrectionRequest(BaseModel):
@@ -211,10 +238,18 @@ class ChangeDeviceRequest(CorrectionReasonMixin):
 class SwitchActionRequest(CorrectionReasonMixin):
     # dispatch -> receipt: the receipt outcome (default usable).
     outcome: ReceiptOutcome = ReceiptOutcome.USABLE
+    # D41: required when the outcome is defective.
+    defect_reason: DefectReason = None
     # receipt -> dispatch: the ward to dispatch to (required for that switch).
     ward_id: UUID | None = None
 
     model_config = {"extra": "forbid"}
+
+    @model_validator(mode="after")
+    def _check_defect_reason(self) -> "SwitchActionRequest":
+        if self.outcome == ReceiptOutcome.DEFECTIVE and not self.defect_reason:
+            raise ValueError("defect_reason is required when outcome is 'defective'")
+        return self
 
 
 class EquipmentSummary(BaseModel):
@@ -277,6 +312,7 @@ class TransactionOut(BaseModel):
     dispatch_contact_name: str | None = None
     receipt_contact_name: str | None = None
     receipt_ward_id: UUIDStr | None = None
+    defect_reason: str | None = None
     checklist_kind: str | None = None
     dispatch_checks: Checks | None = None
     receipt_checks: Checks | None = None

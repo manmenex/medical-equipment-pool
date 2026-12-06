@@ -13,6 +13,7 @@ from app.models.equipment import EquipmentStatus
 from app.models.transaction import ReceiptOutcome
 from app.schemas.checklist import Checks, ContactName, CuffCounts
 from app.schemas.hn import HN_FIELD, HnInput
+from app.schemas.transaction import DefectReason
 
 MAX_BATCH_ITEMS = 50
 
@@ -51,6 +52,8 @@ class ReceiptBatchItem(BaseModel):
     transaction_id: UUID | None = None
     equipment_id: UUID | None = None
     receipt_outcome: ReceiptOutcome
+    # D41: required when this item is received as defective.
+    defect_reason: DefectReason = None
     checks: Checks | None = None
     cuffs_returned: CuffCounts | None = None
 
@@ -60,6 +63,8 @@ class ReceiptBatchItem(BaseModel):
     def _exactly_one_target(self) -> "ReceiptBatchItem":
         if (self.transaction_id is None) == (self.equipment_id is None):
             raise ValueError("provide exactly one of transaction_id or equipment_id")
+        if self.receipt_outcome == ReceiptOutcome.DEFECTIVE and not self.defect_reason:
+            raise ValueError("defect_reason is required when receipt_outcome is 'defective'")
         return self
 
 

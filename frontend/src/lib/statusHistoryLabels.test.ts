@@ -32,5 +32,7 @@ describe("statusHistoryLabels", () => {
     expect(statusHistoryReasonLabel("Correction: receipt voided")).toBe("แก้ไข: ยกเลิกการรับคืน");
     expect(statusHistoryReasonLabel("Re-dispatched")).toBe("เบิกจ่ายซ้ำ");
     expect(statusHistoryReasonLabel("something else")).toBe("something else");
+    // D41: a defective receipt carries its reason after the fixed prefix.
+    expect(statusHistoryReasonLabel("Returned as defective: จอแตก/หน้าจอเสีย")).toBe("รับคืน (ชำรุด): จอแตก/หน้าจอเสีย");
   });
 });

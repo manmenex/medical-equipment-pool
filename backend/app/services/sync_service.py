@@ -291,6 +291,7 @@ async def _execute(
         db,
         transaction_id=r.transaction_id,
         receipt_outcome=r.receipt_outcome,
+        defect_reason=r.defect_reason,
         notes=r.notes,
         received_by_user_id=ctx.user_id,
         ip_address=ip,

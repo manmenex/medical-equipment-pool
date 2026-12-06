@@ -278,6 +278,8 @@ export interface OfflineReceiptInput {
   transaction_id: string;
   receipt_outcome: ReceiptOutcome;
   notes?: string;
+  /** D41: why the device is defective (new offline receipts carry it). */
+  defect_reason?: string;
   ward_contact_name?: string;
   receipt_checks?: Checks;
   cuffs_returned?: Partial<Cuffs>;
@@ -297,6 +299,7 @@ export async function enqueueOfflineReceipt(input: OfflineReceiptInput): Promise
     receipt_outcome: input.receipt_outcome,
   };
   if (input.notes) receipt.notes = input.notes;
+  if (input.defect_reason && input.receipt_outcome === "defective") receipt.defect_reason = input.defect_reason;
   if (input.ward_contact_name) receipt.ward_contact_name = input.ward_contact_name;
   if (input.ward_id) receipt.ward_id = input.ward_id;
   if (input.receipt_checks) receipt.receipt_checks = input.receipt_checks;

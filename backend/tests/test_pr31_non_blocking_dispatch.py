@@ -30,7 +30,7 @@ async def _equipment(client, admin, n):
 
 
 async def _set_status(client, admin, equipment_id, status):
-    resp = await client.post(f"/api/v1/equipment/{equipment_id}/status", headers=admin, json={"status": status})
+    resp = await client.post(f"/api/v1/equipment/{equipment_id}/status", headers=admin, json={"status": status, "reason": "test defect"})
     assert resp.status_code == 200, resp.text
 
 
@@ -272,7 +272,7 @@ async def test_dispatch_check_endpoint(client, ctx):
     assert d["warning"] == "already_dispatched" and d["requires_acknowledgement"] is True
     assert d["current_ward_name"] == "Ward Alpha" and d["open_transaction_id"] == tx["id"] and d["dispatched_at"]
 
-    await client.post(f"/api/v1/return/{tx['id']}", headers=ctx["staff"], json={"receipt_outcome": "defective"})
+    await client.post(f"/api/v1/return/{tx['id']}", headers=ctx["staff"], json={"receipt_outcome": "defective", "defect_reason": "test defect"})
     d = (await client.get(f"/api/v1/equipment/{eq}/dispatch-check", headers=ctx["staff"])).json()
     assert d["warning"] == "defective" and d["dispatchable"] is True and d["requires_acknowledgement"] is True
 

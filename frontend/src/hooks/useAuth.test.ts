@@ -56,7 +56,6 @@ describe("capability layer (EQUIPMENT_POOL_OPERATION_ROLES: administrator + equi
 describe("capability layer (ADMINISTRATOR_ONLY_ROLES: administrator only)", () => {
   const cases: [string, (u: typeof ADMIN | null | undefined) => boolean][] = [
     ["canManageEquipmentMasterData", canManageEquipmentMasterData],
-    ["canReactivateEquipment", canReactivateEquipment],
     ["canDecommissionEquipment", canDecommissionEquipment],
     ["canManageUsers", canManageUsers],
     ["canImportInventory", canImportInventory],
@@ -74,6 +73,17 @@ describe("capability layer (ADMINISTRATOR_ONLY_ROLES: administrator only)", () =
       expect(fn(undefined)).toBe(false);
     });
   }
+});
+
+// D41 (2026-12-06): pool staff may also mark a defective device usable again;
+// decommissioning stays administrator-only (checked above).
+describe("canReactivateEquipment (D41)", () => {
+  it("administrator and equipment_pool_staff yes, read_only and none no", () => {
+    expect(canReactivateEquipment(ADMIN)).toBe(true);
+    expect(canReactivateEquipment(STAFF)).toBe(true);
+    expect(canReactivateEquipment(READ_ONLY)).toBe(false);
+    expect(canReactivateEquipment(null)).toBe(false);
+  });
 });
 
 // Roadmap PR22F (Reconciliation Frontend Integration): mirrors backend

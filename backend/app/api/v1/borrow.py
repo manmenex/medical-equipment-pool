@@ -81,6 +81,7 @@ async def create_return(
         db,
         transaction_id=transaction_id,
         receipt_outcome=payload.receipt_outcome,
+        defect_reason=payload.defect_reason,
         notes=payload.notes,
         received_by_user_id=user.id,
         ip_address=ip,

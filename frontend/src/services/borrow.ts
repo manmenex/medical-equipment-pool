@@ -69,6 +69,8 @@ export interface ReturnPayload {
   cuffs_returned?: Partial<Cuffs>;
   // D37: the returning ward chosen at receipt.
   ward_id?: string | null;
+  // D41: required when receipt_outcome is "defective".
+  defect_reason?: string;
 }
 
 // Roadmap PR27/PR28 (docs/api/ward-first-entry.md section 5): ward-first batch.
@@ -118,6 +120,8 @@ export interface ReceiptBatchItem {
   transaction_id?: string;
   equipment_id?: string;
   receipt_outcome: ReceiptOutcome;
+  // D41: required when receipt_outcome is "defective".
+  defect_reason?: string;
   checks: Checks | null;
   cuffs_returned?: Partial<Cuffs> | null;
 }
@@ -269,7 +273,7 @@ export async function changeTransactionDevice(
 
 export async function switchTransactionAction(
   transactionId: string,
-  payload: { reason: string; outcome?: ReceiptOutcome; ward_id?: string }
+  payload: { reason: string; outcome?: ReceiptOutcome; defect_reason?: string; ward_id?: string }
 ): Promise<CorrectionOut> {
   const data = (await api.post<CorrectionOut>(`/transactions/${transactionId}/switch-action`, payload)).data;
   void invalidateOperationalData();

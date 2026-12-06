@@ -619,13 +619,18 @@ describe("D28 prevention and undo (dispatch)", () => {
     const dlg = screen.getByRole("dialog", { name: "รับคืนเครื่อง" });
     expect(within(dlg).getByRole("button", { name: "ใช้งานได้" })).toHaveAttribute("aria-pressed", "true");
     await user.click(within(dlg).getByRole("button", { name: "เสีย" }));
+    // D41: the reason is required before the receipt is sent.
+    await user.click(within(dlg).getByRole("button", { name: "ยืนยันการรับคืน" }));
+    expect(receiptBatch).not.toHaveBeenCalled();
+    expect(within(dlg).getByRole("alert")).toHaveTextContent("กรุณาระบุเหตุผลที่เสีย");
+    await user.click(within(dlg).getByRole("button", { name: "จอแตก/หน้าจอเสีย" }));
     await user.type(within(dlg).getByLabelText("ชื่อผู้ส่งคืน"), "Nurse N");
     await user.click(within(dlg).getByRole("button", { name: "ยืนยันการรับคืน" }));
     await waitFor(() => expect(receiptBatch).toHaveBeenCalledTimes(1));
     const payload = receiptBatch.mock.calls[0][0];
     expect(payload.ward_contact_name).toBe("Nurse N");
     expect(payload.items).toHaveLength(1);
-    expect(payload.items[0]).toMatchObject({ transaction_id: "tx-open", receipt_outcome: "defective" });
+    expect(payload.items[0]).toMatchObject({ transaction_id: "tx-open", receipt_outcome: "defective", defect_reason: "จอแตก/หน้าจอเสีย" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     // State kept; the device stays listed, no longer flagged as out at a ward.
     expect(screen.getByTestId("loc")).toHaveTextContent("/borrow");
