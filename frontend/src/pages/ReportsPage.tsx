@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
+import { canMarkEquipmentDefective, useAuth } from "@/hooks/useAuth";
 import { DailyExcelPanel, ShiftFormsPanel } from "@/components/DailyReportPanel";
 import { api } from "@/services/api";
 import { fetchBorrowTrend } from "@/services/dashboard";
@@ -68,6 +69,7 @@ const RAW_CARD: CardDef = {
 };
 
 export function ReportsPage() {
+  const { user } = useAuth();
   const [range, setRange] = useState(30);
   const [open, setOpen] = useState<CardKey | null>(null);
   const [grace, setGrace] = useState(String(DEFAULT_GRACE_MINUTES));
@@ -149,6 +151,11 @@ export function ReportsPage() {
           <Link to="/reports/outstanding" className={cardClass}>
             <CardBody icon="⏰" title="เครื่องค้างนาน" desc="เครื่องที่อยู่ Ward นานเกินกำหนด" />
           </Link>
+          {canMarkEquipmentDefective(user) && (
+            <Link to="/reports/defective" className={cardClass}>
+              <CardBody icon="🛠️" title="เครื่องชำรุด" desc="เครื่องที่ไม่พร้อมใช้งานอยู่ตอนนี้ พร้อมการรับคืนที่แจ้งชำรุด" />
+            </Link>
+          )}
           {renderCard(RAW_CARD)}
         </div>
         {open && panels[open]}

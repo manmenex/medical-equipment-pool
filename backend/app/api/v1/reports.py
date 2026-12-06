@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import PlainTextResponse, Response
 
-from app.api.v1.deps import VIEW_AND_REPORT_ROLES, require_roles
+from app.api.v1.deps import EQUIPMENT_POOL_OPERATION_ROLES, VIEW_AND_REPORT_ROLES, require_roles
 from app.api.v1.equipment import _serialize as _serialize_equipment
 from app.core.exceptions import ExportTooLargeError, InvalidInputError, PdfRenderTimeoutError, XlsxRenderTimeoutError
 from app.core.reporting_time import Shift
@@ -18,6 +18,7 @@ from app.schemas.equipment import EquipmentOut
 from app.schemas.report_export import PrintDocumentOut, ReportIdentity, to_print_document_out
 from app.schemas.transaction import ReportTransactionOut
 from app.services import (
+    defective_report_service,
     outstanding_report_service,
     report_export_service,
     report_pdf_service,
@@ -129,6 +130,42 @@ async def outstanding_report(
         for g in groups
     ]
     return OutstandingOut(days=days, total=sum(w.count for w in wards), wards=wards)
+
+
+class DefectiveRowOut(BaseModel):
+    equipment_id: str
+    bcm_code: str | None
+    equipment_name: str
+    category: str | None
+    brand: str | None
+    model: str | None
+    source_badge: str | None
+    transaction_no: str | None
+    received_at: datetime | None
+    receipt_ward: str | None
+    dispatch_ward: str | None
+    receiver: str | None
+    notes: str | None
+    days_since: int | None
+
+
+class DefectiveOut(BaseModel):
+    total: int
+    items: list[DefectiveRowOut]
+
+
+@router.get("/defective", response_model=DefectiveOut)
+async def defective_report(
+    category_id: str | None = None,
+    db: AsyncSession = Depends(get_db),
+    _user=Depends(require_roles(*EQUIPMENT_POOL_OPERATION_ROLES)),
+):
+    """Read-only list of devices currently defective, newest receipt first. No HN."""
+    rows = await defective_report_service.build_report(
+        db, parse_uuid(category_id, "category_id") if category_id else None
+    )
+    items = [DefectiveRowOut(**{**r.__dict__, "equipment_id": str(r.equipment_id)}) for r in rows]
+    return DefectiveOut(total=len(items), items=items)
 
 
 @router.get("/outstanding/line-text", response_class=PlainTextResponse)
