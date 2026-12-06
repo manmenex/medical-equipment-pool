@@ -156,6 +156,8 @@ export interface TransactionOut {
   receipt_contact_name?: string | null;
   // D37: the ward the device was returned from (null = not recorded; dispatch ward applies).
   receipt_ward_id?: string | null;
+  // D41: why the device was received as defective (null = none recorded).
+  defect_reason?: string | null;
   checklist_kind?: ChecklistKind | null;
   dispatch_checks?: Checks | null;
   receipt_checks?: Checks | null;

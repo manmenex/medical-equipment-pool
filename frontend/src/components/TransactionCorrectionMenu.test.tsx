@@ -142,9 +142,16 @@ describe("TransactionCorrectionMenu (D28 layer 3)", () => {
     expect(screen.getByRole("button", { name: "ใช้งานได้" })).toHaveAttribute("aria-pressed", "true");
     await user.click(screen.getAllByRole("button", { name: "เสีย" })[0]);
     await user.type(screen.getByLabelText("อื่นๆ (ระบุ)"), "ที่จริงคือรับคืน");
+    // D41: a defective receipt needs its own reason; confirm stays disabled until given.
+    expect(screen.getByRole("button", { name: "ยืนยัน" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Alarm/Error" }));
     await user.click(screen.getByRole("button", { name: "ยืนยัน" }));
     await waitFor(() =>
-      expect(switchTransactionAction).toHaveBeenCalledWith("tx1", { reason: "ที่จริงคือรับคืน", outcome: "defective" }),
+      expect(switchTransactionAction).toHaveBeenCalledWith("tx1", {
+        reason: "ที่จริงคือรับคืน",
+        outcome: "defective",
+        defect_reason: "Alarm/Error",
+      }),
     );
   });
 

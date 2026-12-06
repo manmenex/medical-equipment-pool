@@ -1024,7 +1024,7 @@ async def test_receipt_creates_audit_and_history_rows_with_consistent_response(c
     return_resp = await client.post(
         f"/api/v1/return/{tx_id}",
         headers=admin_headers,
-        json={"receipt_outcome": "defective", "notes": "cracked housing"},
+        json={"receipt_outcome": "defective", "defect_reason": "จอแตก/หน้าจอเสีย", "notes": "cracked housing"},
     )
     assert return_resp.status_code == 200, return_resp.text
     body = return_resp.json()
@@ -1069,7 +1069,7 @@ async def test_receipt_creates_audit_and_history_rows_with_consistent_response(c
         .all()
     )
     assert len(audit_rows) == 1
-    assert audit_rows[0].after_data == {"receipt_outcome": "defective"}
+    assert audit_rows[0].after_data == {"receipt_outcome": "defective", "defect_reason": "จอแตก/หน้าจอเสีย"}
 
 
 # ---------------------------------------------------------------------------

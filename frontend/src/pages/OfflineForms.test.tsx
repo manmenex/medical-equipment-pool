@@ -205,6 +205,7 @@ describe("offline receipt (Roadmap PR27/PR28)", () => {
     await addBcm(user, "BCM777");
     await user.click(await screen.findByRole("button", { name: "แก้ไข BCM777" }));
     await user.click(screen.getByRole("button", { name: "เสีย" }));
+    await user.click(screen.getByRole("button", { name: "Alarm/Error" }));
     await user.click(screen.getByRole("button", { name: "เสร็จ" }));
     await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
 
@@ -218,6 +219,7 @@ describe("offline receipt (Roadmap PR27/PR28)", () => {
       receipt: {
         transaction_id: "t3",
         receipt_outcome: "defective",
+        defect_reason: "Alarm/Error",
         ward_contact_name: "คุณมาลี",
         receipt_checks: { kind: "standard", screen_ok: true, charger_ok: true, clamp_ok: true },
       },

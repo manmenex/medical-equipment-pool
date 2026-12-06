@@ -571,6 +571,7 @@ async def apply_now(
                 db,
                 transaction_id=body.transaction_id,
                 receipt_outcome=body.receipt_outcome,
+                defect_reason=body.defect_reason,
                 notes=body.notes,
                 received_by_user_id=operator_id,
                 ip_address=ip_address,

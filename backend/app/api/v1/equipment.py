@@ -525,16 +525,15 @@ async def update_equipment(
 # capabilities depending on payload.status (see
 # app.models.equipment.MANUAL_LIFECYCLE_TRANSITIONS) -- marking defective
 # (target UNAVAILABLE_DEFECTIVE, from AVAILABLE_AT_POOL) is allowed to
-# Equipment Pool Staff, but reactivating (target AVAILABLE_AT_POOL, from
-# UNAVAILABLE_DEFECTIVE) and decommissioning (target DECOMMISSIONED, from
-# UNAVAILABLE_DEFECTIVE) are Administrator-only per the confirmed matrix.
+# Equipment Pool Staff, and so (D41, 2026-12-06) is reactivating (target
+# AVAILABLE_AT_POOL, from UNAVAILABLE_DEFECTIVE: a status correction with an
+# optional note); only decommissioning (target DECOMMISSIONED, from
+# UNAVAILABLE_DEFECTIVE) stays Administrator-only per the confirmed matrix.
 # A single static `require_roles(...)` dependency cannot express a
 # per-payload-value distinction, so the entry gate below only proves the
 # caller is Administrator or Equipment Pool Staff; the finer distinction is
 # enforced in the body, before any side effect or audit write.
-EQUIPMENT_STATUS_ADMINISTRATOR_ONLY_TARGETS = frozenset(
-    {EquipmentStatus.AVAILABLE_AT_POOL, EquipmentStatus.DECOMMISSIONED}
-)
+EQUIPMENT_STATUS_ADMINISTRATOR_ONLY_TARGETS = frozenset({EquipmentStatus.DECOMMISSIONED})
 
 
 @router.post("/{equipment_id}/status", response_model=EquipmentOut)

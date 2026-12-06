@@ -172,6 +172,18 @@ describe("offline receipt", () => {
     expect(requestSync).toHaveBeenCalledTimes(1);
   });
 
+  it("D41: a defective offline receipt carries defect_reason", async () => {
+    await seed();
+    const rec = await enqueueOfflineReceipt({ transaction_id: "t3", receipt_outcome: "defective", defect_reason: "Alarm/Error" });
+    expect((rec.envelope as { receipt: Record<string, unknown> }).receipt).toMatchObject({ receipt_outcome: "defective", defect_reason: "Alarm/Error" });
+  });
+
+  it("D41: a usable offline receipt never carries a defect_reason", async () => {
+    await seed();
+    const rec = await enqueueOfflineReceipt({ transaction_id: "t3", receipt_outcome: "usable", defect_reason: "stale" });
+    expect((rec.envelope as { receipt: Record<string, unknown> }).receipt).not.toHaveProperty("defect_reason");
+  });
+
   it("blocks a second unsent receipt for the same transaction (generic message)", async () => {
     await seed();
     await enqueueOfflineReceipt({ transaction_id: "t3", receipt_outcome: "usable" });

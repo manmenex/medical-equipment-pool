@@ -402,7 +402,7 @@ async def test_ordinary_request_still_succeeds_after_update_and_status_change(cl
     status_resp = await client.post(
         f"/api/v1/equipment/{equipment_id}/status",
         headers=headers,
-        json={"status": "unavailable_defective"},
+        json={"status": "unavailable_defective", "reason": "test defect"},
     )
     assert status_resp.status_code == 200, status_resp.text
 
@@ -1260,7 +1260,9 @@ _MANUAL_STATUS_PATH: dict[str, list[str]] = {
 async def _reach_status_via_manual_endpoint(client, headers, equipment_id, target_status):
     for step_status in _MANUAL_STATUS_PATH[target_status]:
         step_resp = await client.post(
-            f"/api/v1/equipment/{equipment_id}/status", headers=headers, json={"status": step_status}
+            f"/api/v1/equipment/{equipment_id}/status",
+            headers=headers,
+            json={"status": step_status, "reason": "setup"},
         )
         assert step_resp.status_code == 200, step_resp.text
 
@@ -1281,7 +1283,9 @@ async def test_allowed_status_transitions_succeed(client, seeded_users, from_sta
     await _reach_status_via_manual_endpoint(client, headers, equipment["id"], from_status)
 
     resp = await client.post(
-        f"/api/v1/equipment/{equipment['id']}/status", headers=headers, json={"status": to_status}
+        f"/api/v1/equipment/{equipment['id']}/status",
+        headers=headers,
+        json={"status": to_status, "reason": "test transition"},
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["status"] == to_status
@@ -1305,7 +1309,9 @@ async def test_invalid_status_transitions_are_rejected(client, seeded_users, fro
     await _reach_status_via_manual_endpoint(client, headers, equipment["id"], from_status)
 
     resp = await client.post(
-        f"/api/v1/equipment/{equipment['id']}/status", headers=headers, json={"status": to_status}
+        f"/api/v1/equipment/{equipment['id']}/status",
+        headers=headers,
+        json={"status": to_status, "reason": "test transition"},
     )
     assert resp.status_code == 409, resp.text
     assert resp.json()["code"] == "INVALID_STATUS_TRANSITION"
@@ -1367,7 +1373,7 @@ async def test_defective_receipt_transitions_to_unavailable_defective(client, se
     tx = borrow_resp.json()
 
     return_resp = await client.post(
-        f"/api/v1/return/{tx['id']}", headers=nurse_headers, json={"receipt_outcome": "defective"}
+        f"/api/v1/return/{tx['id']}", headers=nurse_headers, json={"receipt_outcome": "defective", "defect_reason": "จอแตก"}
     )
     assert return_resp.status_code == 200, return_resp.text
     assert return_resp.json()["equipment"]["status"] == "unavailable_defective"

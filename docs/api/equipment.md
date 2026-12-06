@@ -195,7 +195,7 @@ Same as `POST /equipment`, plus `404 EQUIPMENT_NOT_FOUND` if `equipment_id` does
 
 Authorized maintenance-lifecycle transitions only. **This endpoint can never perform a dispatch or receipt transition** — those are exclusively `POST /borrow` and `POST /return/{transaction_id}` (`docs/api/dispatch.md`, `docs/api/receipt.md`), since only those endpoints keep the corresponding `BorrowTransaction` atomically in sync.
 
-**Auth:** Roles `administrator` or `equipment_pool_staff` may call this endpoint at all (`app.api.v1.deps.EQUIPMENT_POOL_OPERATION_ROLES`), but this single endpoint covers three distinct capabilities distinguished by the requested `status` target — Roadmap PR10's confirmed matrix grants marking equipment defective (target `unavailable_defective`) to both roles, but reactivating (target `available_at_pool`) and decommissioning (target `decommissioned`) to `administrator` only. A non-administrator request targeting either administrator-only status is rejected with `403 FORBIDDEN` in the request body, before any database read or side effect (`EQUIPMENT_STATUS_ADMINISTRATOR_ONLY_TARGETS`, `backend/app/api/v1/equipment.py`).
+**Auth:** Roles `administrator` or `equipment_pool_staff` may call this endpoint at all (`app.api.v1.deps.EQUIPMENT_POOL_OPERATION_ROLES`), but this single endpoint covers three distinct capabilities distinguished by the requested `status` target — Roadmap PR10's confirmed matrix grants marking equipment defective (target `unavailable_defective`) to both roles, and, since Governance D41 (2026-12-06), also reactivating (target `available_at_pool`, a status correction with an optional note, not a repair workflow); only decommissioning (target `decommissioned`) stays `administrator` only. A non-administrator request targeting the administrator-only status is rejected with `403 FORBIDDEN` in the request body, before any database read or side effect (`EQUIPMENT_STATUS_ADMINISTRATOR_ONLY_TARGETS`, `backend/app/api/v1/equipment.py`).
 
 ### Request body (`EquipmentStatusChange`)
 
@@ -206,7 +206,7 @@ Authorized maintenance-lifecycle transitions only. **This endpoint can never per
 | Field | Type | Required |
 |---|---|---|
 | `status` | `EquipmentStatus` | Yes |
-| `reason` | string or `null` | No |
+| `reason` | string or `null` | **Required (non-blank, at most 500 characters, no HN/patient name) when `status` is `unavailable_defective`** (D41; else `422`); optional note (at most 500 characters) otherwise |
 
 ### Allowed transitions (`MANUAL_LIFECYCLE_TRANSITIONS`, `backend/app/models/equipment.py`)
 

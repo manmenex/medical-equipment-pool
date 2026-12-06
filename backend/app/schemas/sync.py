@@ -10,7 +10,7 @@ validation is not duplicated.
 """
 import json
 from datetime import datetime, timezone
-from typing import Literal
+from typing import ClassVar, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -52,6 +52,10 @@ class SyncReceiptBody(ReturnRequest):
     for an offline dispatch equals that dispatch's ``op_id``."""
 
     transaction_id: UUID
+
+    # D41: an offline receipt queued before the reason existed has none; it
+    # still replays (stored as NULL). New offline receipts carry it.
+    _defect_reason_required: ClassVar[bool] = False
 
 
 class SyncOperation(BaseModel):
