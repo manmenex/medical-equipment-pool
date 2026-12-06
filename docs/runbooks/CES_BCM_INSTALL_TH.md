@@ -423,3 +423,95 @@ cd C:\MEP\medical-equipment-pool\deployment\local-staging
 - เพดานการลองซ้ำ: แต่ละเดือนรันอัตโนมัติได้ไม่เกิน 5 ครั้ง ทุกครั้งที่ไม่ผ่านจะถูกบันทึกในรายการ `attempts` ของไฟล์ JSON (พร้อมจำนวน `failures`) และลบฐานข้อมูลชั่วคราวที่ค้างอยู่ทิ้งทุกครั้ง หลังไม่ผ่านครั้งที่ 5 งานอัตโนมัติจะไม่ลองอีกจนถึงเดือนถัดไป (บรรทัด log "Restore drill skipped") และแอปจะแสดงแถบแจ้งเตือน "ระบบทดสอบกู้คืนรายเดือนมีปัญหา: ไม่ผ่านครบ 5 ครั้ง" ให้ผู้ดูแลระบบเห็นในหน้า ตั้งค่า และ แดชบอร์ด (ระบบรายงานผ่านคำสั่ง `python -m app.scripts.record_ops_status` ในคอนเทนเนอร์ backend ถ้ารายงานไม่สำเร็จจะมีคำเตือนใน log แต่ผลทดสอบไม่เปลี่ยน) เมื่อทดสอบผ่านภายหลัง (เช่นสั่ง `-RunNow` ด้วยมือหลังแก้ปัญหา) แถบจะหายเอง แถบเตือนอีกแบบจะขึ้นถ้าไม่มีผลที่ผ่านเกิน 40 วัน (หลังเคยผ่านอย่างน้อยหนึ่งครั้ง)
 
 ยังไม่ได้ตรวจบนเครื่องจริง (Windows/Task Scheduler)
+
+## 14. รันเครื่องมือคีย์ N Smart (NsmartReserve) เป็น container (D38, ไม่บังคับ)
+
+เครื่องมือคีย์ N Smart เป็นโปรแกรมของ Owner **ไม่อยู่ใน repository นี้** ปกติรันเป็นโปรแกรม Windows ข้างๆ ระบบ ถ้าต้องการ จะรันเป็น container แยกอีกตัวในชุด compose เดียวกันได้ (Governance D38 ใน `docs/DECISION_LOG.md`) โดย**ไม่เปลี่ยนเส้นแบ่ง**: backend ของระบบนี้ไม่เรียก N Smart เด็ดขาด container นี้เป็นโปรแกรมแยก คุยกับระบบทาง export API เท่านั้น ใช้คีย์ของตัวเอง และเป็นผู้ดูแลการเชื่อม N Smart ทั้งหมด
+
+- ปิดเป็นค่าเริ่มต้น: อยู่ใน profile `nsmart` ของ `compose.yml` (service ชื่อ `nsmart-keyer`) `start.ps1`/`update.ps1`/`install.ps1` ไม่สร้างและไม่เริ่มมัน ต้องสั่งเอง และ `stop.ps1` ก็**ไม่หยุด**มัน (ต้องหยุดเอง ดูข้อ 14.6)
+- ต้องใช้ NsmartReserve **3.0.0 ขึ้นไป** (เลิกใช้ Google Sheet แล้ว มีโหมด headless ตั้งค่าผ่าน environment)
+- ต่อกับ backend ผ่านเครือข่ายภายใน `nsmart_export` ที่มีเฉพาะ backend กับ container นี้ (เข้า PostgreSQL / Redis / frontend ไม่ได้) ที่อยู่ `http://backend:8000` ไม่เปิดพอร์ตใดๆ ออกเครื่องโฮสต์
+- ความลับอยู่ใน `.env` เท่านั้น (ชื่อตัวแปรอยู่ใน `.env.example` ไม่มีค่า) ห้าม commit ห้ามส่งในแชท
+
+### 14.1 เตรียมโฟลเดอร์ของเครื่องมือ (`NSMART_DIR`)
+
+1. วางโฟลเดอร์เครื่องมือ NsmartReserve 3.0.0+ ที่เครื่องโฮสต์ เช่น `C:\MEP\nsmart` ต้องมี `requirements.txt` และโฟลเดอร์ `src\`
+2. ก๊อป `deployment\nsmart\Dockerfile.template` ไปไว้ในโฟลเดอร์นั้นเป็นชื่อ `Dockerfile` และก๊อป `deployment\nsmart\dockerignore.template` เป็น `.dockerignore` (กันไฟล์ config/ข้อมูล/คีย์หลุดเข้า build; image ไม่มีความลับฝังอยู่)
+
+```powershell
+Copy-Item <repo>\deployment\nsmart\Dockerfile.template   C:\MEP\nsmart\Dockerfile
+Copy-Item <repo>\deployment\nsmart\dockerignore.template C:\MEP\nsmart\.dockerignore
+```
+
+### 14.2 เตรียมโฟลเดอร์ config (`NSMART_CONFIG_DIR`)
+
+โฟลเดอร์ที่ใส่ไฟล์ตั้งค่าของเครื่องมือ (เมานต์แบบอ่านอย่างเดียว) เช่น `C:\MEP\nsmart\config` ต้องมี `departments.json` (บัญชีแผนก มีรหัสผ่าน ปกป้องสิทธิ์ไฟล์), `ward_map.json`, `equipment.json`, `data_1.xlsx` (รายการเครื่อง Pool) และ `realtime.json` (ไม่บังคับ ห้ามใส่คีย์/รหัสผ่านในไฟล์นี้) ไม่ต้องใส่ `mep_url` (compose กำหนดให้)
+
+### 14.3 สร้างคีย์ export ของเครื่องมือเอง
+
+ผู้ดูแลระบบเข้าแอป > ตั้งค่า > คีย์ export สร้างคีย์ใหม่ **สำหรับ container นี้โดยเฉพาะ** ติ๊กสิทธิ์ `keying_report` (ให้แจ้งสถานะคีย์กลับ) **ห้ามติ๊ก `hn`** คัดลอกค่า (`mepx_...`) เก็บไว้ใช้ในข้อ 14.4 ค่าแสดงครั้งเดียว ถ้าหายให้สร้างใหม่และเพิกถอนอันเดิม
+
+### 14.4 ตั้งค่า `.env` (ที่ `deployment\local-staging\.env`)
+
+เพิ่มบรรทัด (ชื่อตัวแปรเท่านั้นที่อยู่ใน `.env.example` ส่วนค่าจริงใส่เองในเครื่อง):
+
+```
+NSMART_DIR=C:\MEP\nsmart
+NSMART_CONFIG_DIR=C:\MEP\nsmart\config
+NSMART_MEP_EXPORT_KEY=<คีย์ mepx_ จากข้อ 14.3>
+NSMART_BME_USERNAME=<บัญชี BME>
+NSMART_BME_PASSWORD=<รหัสผ่าน BME>
+NSMART_MODE=shadow
+```
+
+เริ่มที่ `NSMART_MODE=shadow` เสมอ (วางแผนอย่างเดียว ไม่คีย์อะไรใน N Smart) ตัวแปรอื่น: `NSMART_START_FROM`, `NSMART_LIVE_START_FROM`, `NSMART_ASSUME_KEYED_BEFORE`, `NSMART_LIVE_RETURNS`, `NSMART_LIVE_ISSUE_EQUIPMENT`, `NSMART_CHECK` (ดูรายละเอียดใน README ของเครื่องมือ)
+
+### 14.5 เริ่ม ตรวจ และเปลี่ยนเป็นโหมดคีย์จริง
+
+คำสั่งทั้งหมดรันที่ `deployment\local-staging` (ใช้ชื่อโปรเจกต์เดียวกับสคริปต์) และต้องมี `--profile nsmart` ทุกครั้ง:
+
+```powershell
+$dc = @('compose','-p','mep-local-staging','--env-file','.env','--profile','nsmart')
+docker @dc config --services                      # ต้องเห็น nsmart-keyer
+docker @dc up -d --build nsmart-keyer             # สร้าง image + เริ่ม
+docker @dc ps nsmart-keyer                        # สถานะ (ควรเป็น healthy ภายใน ~2 นาที)
+docker @dc logs --tail 50 nsmart-keyer            # ต้องเห็น "NsmartReserve v3.0.0 ... (headless)"
+docker @dc exec nsmart-keyer python src/nsmart_realtime.py check
+docker @dc exec nsmart-keyer python src/nsmart_realtime.py status
+```
+
+ถ้าเคยรันเครื่องมือเป็นโปรแกรม Windows มาก่อน:
+1. **ปิดตัว Windows ให้หมดก่อน** (`uninstall-task.cmd` หรือปิดหน้าต่าง แล้วตรวจว่าไม่มีโปรเซสค้าง) **ห้ามรันสองตัวพร้อมกันกับ N Smart บัญชีเดียวกัน** จะคีย์ซ้ำทุกรายการ
+2. ถ้าต้องการให้ container จำว่าเคยคีย์อะไรไปแล้ว ก๊อปไฟล์คิวเดิมเข้า volume `nsmart_data` (ทำหลังข้อ 1 ก่อนเปลี่ยนเป็น live; ไฟล์ `realtime_live.db` ของโหมด live):
+
+```powershell
+docker @dc run --rm --no-deps -v "C:\MEP\nsmart\data:/import:ro" --entrypoint sh nsmart-keyer -c "cp /import/realtime_live.db* /app/data/"
+```
+
+3. ช่วงที่เจ้าหน้าที่คีย์ N Smart ด้วยมือ ใส่ `NSMART_ASSUME_KEYED_BEFORE` เป็นเวลาที่เริ่มให้เครื่องมือคีย์ต่อ (เวลาไทย เช่น `2026-12-07 08:00`) รายการก่อนเวลานั้นจะไม่ถูกคีย์ซ้ำ และเครื่องมือแจ้งระบบว่า "คีย์แล้ว" ให้ ก่อนคีย์ใบยืมทุกครั้งเครื่องมือยังตรวจรายการ "ยังไม่คืน" ใน N Smart (`reserve_hn.php`) เครื่องที่ถูกยืมให้แผนกเดียวกันแล้วจะข้าม ถ้าอ่านหน้านั้นไม่ได้จะรอลองใหม่ ไม่คีย์โดยไม่ตรวจ
+
+เปลี่ยนเป็นโหมดคีย์จริง (Owner เป็นผู้ตัดสินใจ): ดู log โหมด shadow ว่าแผนถูกต้องก่อน แล้วแก้ `.env` เป็น `NSMART_MODE=live`, ตั้ง `NSMART_LIVE_START_FROM` และ `NSMART_ASSUME_KEYED_BEFORE` เปิดทีละส่วน (`NSMART_LIVE_RETURNS=true` และ/หรือ `NSMART_LIVE_ISSUE_EQUIPMENT=INFUSION PUMPS`) แล้วสั่ง `docker @dc up -d nsmart-keyer` อีกครั้ง (สร้าง container ใหม่ด้วยค่าใหม่) เปิดทีละชนิดและตรวจ N Smart ด้วยตาทุกครั้ง
+
+### 14.6 หยุด อัปเดต ถอด
+
+```powershell
+docker @dc stop nsmart-keyer            # หยุด (restart: unless-stopped จะไม่เริ่มเองหลังรีบูต Docker จนกว่าจะสั่ง up)
+docker @dc rm -sf nsmart-keyer          # ถอด container (volume nsmart_data ยังอยู่)
+docker @dc up -d --build nsmart-keyer   # อัปเดตเมื่อวาง src ของเครื่องมือเวอร์ชันใหม่ใน NSMART_DIR
+```
+
+- ก่อนอัปเดต/กู้คืนฐานข้อมูลของระบบ (`update.ps1`, `restore.ps1`, `stop.ps1` หรือ `docker compose down`) ให้หยุดและถอด `nsmart-keyer` (`stop` แล้ว `rm -sf`) ก่อน เพราะสคริปต์เหล่านั้นไม่รู้จัก profile นี้ และเครือข่าย `nsmart_export` ที่มันใช้อยู่จะถอดไม่ได้ขณะมันยังรัน
+- **อย่าลบ volume `nsmart_data`** (เช่น `docker compose down -v`): เครื่องมือจะลืมว่าเคยคีย์อะไรไปแล้ว ถ้าจำเป็นต้องลบ ให้ตั้ง `NSMART_ASSUME_KEYED_BEFORE` เป็นเวลาปัจจุบันก่อนเริ่มใหม่ (เครื่องมือไม่ยอมเริ่มถ้าคิวว่างแต่เวลาเริ่มเก่า) และให้สำรอง volume นี้พร้อมการสำรองอื่นของ Owner (ระบบสำรองอัตโนมัติของชุดนี้ไม่ครอบคลุม)
+- ปิดใช้งานถาวร: ลบตัวแปร `NSMART_*` ออกจาก `.env` และ `rm -sf` ตามข้างบน ระบบหลักไม่ได้รับผลกระทบ
+
+### 14.7 แก้ปัญหาเบื้องต้น
+
+| อาการ | ตรวจและแก้ |
+|---|---|
+| container รีสตาร์ทวน / `Exited (2)` | `logs nsmart-keyer` ดูข้อความ: ไม่มีคีย์ (`NSMART_MEP_EXPORT_KEY`), ไม่มีบัญชี BME, ไม่พบ `departments.json` ใน `NSMART_CONFIG_DIR` |
+| log ขึ้น "ต่อระบบ Equipment Pool ยังไม่ได้" ซ้ำ | backend ยังไม่พร้อมหรือคีย์ถูกเพิกถอน (401) สร้างคีย์ใหม่ตามข้อ 14.3 แล้วแก้ `.env` + `up -d nsmart-keyer` |
+| `unhealthy` | `exec nsmart-keyer python src/nsmart_realtime.py health` ดูรายการที่ต้องดู (เช่น ไม่ได้อ่านระบบนานเกิน, งานรอลองใหม่ค้าง) |
+| build ไม่ผ่าน "not found" | `NSMART_DIR` ไม่ถูกต้อง หรือโฟลเดอร์ไม่มี `Dockerfile` / `requirements.txt` / `src\` (ข้อ 14.1) |
+| ไม่คีย์อะไรเลย | ยังเป็น `NSMART_MODE=shadow` (ค่าเริ่มต้น) หรือ `NSMART_LIVE_RETURNS` / `NSMART_LIVE_ISSUE_EQUIPMENT` ยังไม่เปิด |
+
+ยังไม่ได้ตรวจบนเครื่องจริง: ตรวจแล้วเฉพาะ `docker compose config` (ทั้งแบบมีและไม่มี profile) และการทดสอบเครื่องมือด้วยตัวจำลอง ยังไม่เคย build/รัน container นี้บน Docker Desktop จริง ให้ตรวจผลแต่ละขั้นด้วยตา
