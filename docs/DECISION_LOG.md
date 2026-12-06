@@ -10001,3 +10001,41 @@ opening-balance transactions are created.
 - **Source:** Owner direction, 2026-12-06. Docs and deployment configuration
   only (compose profile, Dockerfile template, runbook); no backend code.
 - **Status:** Approved; implemented as deployment configuration only.
+## 2026-12-06 — An administrator may switch a device between pool and demo/loan (D39)
+
+- **Facts (Owner request, 2026-12-06):** a device is registered as `pool` or
+  `demo`/`loan` (D14/D27) and the source could not be corrected afterwards, for
+  example a demo device the hospital later bought, or a pool device that was in
+  fact a loan.
+- **Decision (Owner, 2026-12-06):** **D39**, an administrator can switch a
+  device's `equipment_source` between `pool` and `demo`/`loan`, in both
+  directions, in any equipment state, including while dispatched. Open
+  transactions are not changed or rewritten. The change goes through the
+  existing administrator equipment update (`PATCH /equipment/{id}`) and is
+  audited by the existing equipment update audit event (old and new values).
+- **What changes:** only the classification (the `equipment_source` value and,
+  for demo/loan, the owner company / due-back date fields that classification
+  carries). The four identifiers and their roles are unchanged (D14/D27): for
+  demo/loan the BCM Code field holds the serial / lending-hospital asset code,
+  for pool it holds a real BCM Code. Switching does NOT rewrite the BCM Code
+  field; the administrator corrects it separately (existing edit) when needed.
+- **Export effects while dispatched (Owner chose "any state"):** the export API
+  filters by the current source and nothing is back-filled or compensated.
+  Pool to demo/loan with an open dispatch: the export stops serving that device,
+  so the keying tool never gets the receipt, and staff fix N Smart by hand.
+  Demo/loan to pool with an open dispatch: no dispatch event exists for it, so
+  the later receipt reaches the tool unmatched; demo/loan devices are not in
+  N Smart, so there is nothing to fix there. The Owner chose no warning or
+  confirmation in the UI in either direction.
+- **What it is not:** no new equipment state (still exactly four, no cleaning
+  state), no transaction or history rewrite, no change to dispatch/receipt
+  ownership. Reports, counts and the export API filter by the current source, so
+  they follow the new classification from then on (a device switched to
+  demo/loan leaves the export API, a device switched to pool enters it).
+  A device already returned to its owner (D14) stays non-editable.
+- **Amends:** `docs/BUSINESS_RULES.md` (Demo/loan equipment). Not changed: four
+  identifiers, four states, no cleaning, no patient tracking, no HN exposure,
+  no N Smart calls.
+- **Source:** Owner request in chat, 2026-12-06. Docs-only Governance PR; the
+  implementation PR follows.
+- **Status:** Approved; implementation follows.
