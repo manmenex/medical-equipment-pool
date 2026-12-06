@@ -51,7 +51,7 @@ serve.
 - Exactly four equipment states; no cleaning state exists or may be added.
 - Equipment receipt is one atomic usable/defective operation; cleaning is never tracked. (Owner Governance 2026-11-26, D17: the verbatim paper "Equipment Verify Checklist" may be printed for hand completion, pre-printed with ticks per D23 (2026-11-27); nothing from it is recorded.)
 - Dispatch/receipt services own the transaction lifecycle; do not bypass them via manual status maintenance. (Owner Governance 2026-11-27, D28: audited undo/void/change-device/switch-action corrections add a `voided` transaction status, through those services only; see `docs/BUSINESS_RULES.md`.)
-- Only the first receiving ward is recorded — no ward-to-ward transfer tracking.
+- Only the first receiving ward is recorded — no ward-to-ward transfer tracking. (Owner Governance 2026-12-06, D37: the ward chosen at return is also stored as `receipt_ward_id` and used for the export receipt event; it records where the device came back from at return time only, not transfers; see `docs/BUSINESS_RULES.md`.)
 - No patient tracking beyond one optional dispatch field: Equipment Pool staff
   MAY record a patient HN on a dispatch, or add it later to an open dispatch
   (Owner Governance 2026-11-26, D15), under the mandatory safeguards below

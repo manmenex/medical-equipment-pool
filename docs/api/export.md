@@ -67,7 +67,7 @@ Events are ordered by `seq` ascending — a total, deterministic order. The same
 | `event_time` | When it happened (`borrowed_at` / `returned_at`), UTC. |
 | `transaction_id`, `transaction_no` | Groups a dispatch with its receipt. |
 | `equipment` | Opaque `id`, `bcm_code` (may be null for unmigrated rows), `name`, `category`. |
-| `ward` | `id`, `code`, `name` as of the response (null only on pre-PR7b history). |
+| `ward` | `id`, `code`, `name` as of the response (null only on pre-PR7b history). On a `receipt` event it is the ward the device was returned from (`receipt_ward`, D37) if one was recorded, otherwise the dispatch ward; on `dispatch` events it is always the dispatch ward. |
 | `dispatch_type`, `routine_round` | From the dispatch; `null` on unclassified history. |
 | `receipt_outcome` | `usable` / `defective` on `receipt` events; `null` on `dispatch` and on pre-PR8B receipts with a legacy condition. |
 | `operator_name` | Display name of the Equipment Pool staff member who recorded this event. |
