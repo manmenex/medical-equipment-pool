@@ -8,6 +8,7 @@ import type {
   ReconciliationFindingErrorCode,
 } from "@/types/reconciliation";
 import { RECONCILIATION_DISPOSITION_LABELS, reconciliationFindingCodeLabel } from "@/utils/reconciliationLabels";
+import { ModalBackdrop } from "@/components/ModalBackdrop";
 
 interface ReconciliationDispositionDialogProps {
   finding: ReconciliationFindingDetail;
@@ -158,10 +159,7 @@ export function ReconciliationDispositionDialog({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
-      onClick={() => !submitting && onClose()}
-    >
+    <ModalBackdrop onClick={() => !submitting && onClose()}>
       <div
         ref={panelRef}
         role="dialog"
@@ -257,6 +255,6 @@ export function ReconciliationDispositionDialog({
           </div>
         </form>
       </div>
-    </div>
+    </ModalBackdrop>
   );
 }

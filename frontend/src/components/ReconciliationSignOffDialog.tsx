@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { apiErrorCode, apiErrorMessage } from "@/services/api";
 import { createReconciliationSignoff } from "@/services/reconciliation";
 import type { ReconciliationRunDetail, ReconciliationSignOffErrorCode } from "@/types/reconciliation";
+import { ModalBackdrop } from "@/components/ModalBackdrop";
 
 interface ReconciliationSignOffDialogProps {
   run: ReconciliationRunDetail;
@@ -130,10 +131,7 @@ export function ReconciliationSignOffDialog({ run, onClose, onSettled, triggerRe
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
-      onClick={() => !submitting && onClose()}
-    >
+    <ModalBackdrop onClick={() => !submitting && onClose()}>
       <div
         ref={panelRef}
         role="dialog"
@@ -177,6 +175,6 @@ export function ReconciliationSignOffDialog({ run, onClose, onSettled, triggerRe
           </button>
         </div>
       </div>
-    </div>
+    </ModalBackdrop>
   );
 }

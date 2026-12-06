@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { DryRunPlanSummaryOut } from "@/types/legacyImportApi";
+import { ModalBackdrop } from "@/components/ModalBackdrop";
 
 interface EquipmentMasterExecuteActionProps {
   summary: DryRunPlanSummaryOut;
@@ -34,13 +35,7 @@ export function EquipmentMasterExecuteAction({ summary, onExecute, executing }: 
       )}
 
       {dialogOpen && (
-        <div
-          role="alertdialog"
-          aria-modal="true"
-          aria-labelledby="execute-dialog-title"
-          aria-describedby="execute-dialog-body"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-        >
+        <ModalBackdrop role="alertdialog" aria-modal="true" aria-labelledby="execute-dialog-title">
           <div className="surface w-full max-w-md rounded-xl border p-4">
             <h4 id="execute-dialog-title" className="text-base font-semibold">
               ยืนยันการนำเข้าข้อมูลจริง
@@ -70,7 +65,7 @@ export function EquipmentMasterExecuteAction({ summary, onExecute, executing }: 
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </div>
   );

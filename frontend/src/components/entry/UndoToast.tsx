@@ -17,8 +17,8 @@ export interface UndoTarget {
   /** Optional display label per id (same order), used to name failures. */
   labels?: string[];
   seconds: number;
-  /** Which save this undo bar follows; receipts get no "แก้ Ward". Defaults to dispatch. */
-  kind?: "dispatch" | "receipt";
+  /** Which save this undo bar follows; receipts get no "แก้ Ward". Required so no caller silently defaults to dispatch. */
+  kind: "dispatch" | "receipt";
 }
 
 interface Props extends UndoTarget {

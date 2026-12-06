@@ -4,6 +4,7 @@ import { useState } from "react";
 import { apiErrorCode, apiErrorMessage } from "@/services/api";
 import { applySequence, fetchEquipmentTimeline, type TimelineEvent } from "@/services/syncSequence";
 import { opTypeLabel, resultCodeLabel } from "@/utils/syncReviewLabels";
+import { ModalBackdrop } from "@/components/ModalBackdrop";
 
 function fmt(iso: string): string {
   const d = new Date(iso);
@@ -139,12 +140,7 @@ export function SyncTimelinePanel({ equipmentId, onClose, onChanged }: Props) {
       </button>
 
       {confirming && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="ยืนยัน Apply sequence"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-        >
+        <ModalBackdrop role="dialog" aria-modal="true" aria-label="ยืนยัน Apply sequence">
           <div className="surface w-full max-w-md space-y-3 rounded-xl border p-4 text-sm">
             <h3 className="font-semibold">บันทึกตามลำดับต่อไปนี้</h3>
             <ol className="list-decimal space-y-1 pl-5">
@@ -173,7 +169,7 @@ export function SyncTimelinePanel({ equipmentId, onClose, onChanged }: Props) {
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </section>
   );

@@ -12,6 +12,7 @@ import {
 } from "@/offline/adoption";
 import { apiErrorMessage } from "@/services/api";
 import { opTypeLabel } from "@/utils/syncReviewLabels";
+import { ModalBackdrop } from "@/components/ModalBackdrop";
 
 // PR25E S5b (design 8.3): shown only to pool staff / administrators, only when
 // this device's outbox holds ops of users other than the logged-in one.
@@ -127,12 +128,7 @@ export function OtherUsersOutboxPanel() {
       )}
 
       {target && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="ยืนยันการส่งแทน"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-        >
+        <ModalBackdrop role="dialog" aria-modal="true" aria-label="ยืนยันการส่งแทน">
           <div className="surface w-full max-w-md space-y-3 rounded-xl border p-4">
             <h3 className="font-semibold">ส่งแทน</h3>
             <p>
@@ -166,7 +162,7 @@ export function OtherUsersOutboxPanel() {
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </section>
   );

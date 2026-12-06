@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { LegacyHistoryDryRunPlanSummaryOut } from "@/types/legacyImportApi";
+import { ModalBackdrop } from "@/components/ModalBackdrop";
 
 interface LegacyHistoryExecuteActionProps {
   summary: LegacyHistoryDryRunPlanSummaryOut;
@@ -34,13 +35,7 @@ export function LegacyHistoryExecuteAction({ summary, onExecute, executing }: Le
       )}
 
       {dialogOpen && (
-        <div
-          role="alertdialog"
-          aria-modal="true"
-          aria-labelledby="execute-legacy-history-dialog-title"
-          aria-describedby="execute-legacy-history-dialog-body"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-        >
+        <ModalBackdrop role="alertdialog" aria-modal="true" aria-labelledby="execute-legacy-history-dialog-title">
           <div className="surface w-full max-w-md rounded-xl border p-4">
             <h4 id="execute-legacy-history-dialog-title" className="text-base font-semibold">
               ยืนยันการนำเข้าข้อมูลประวัติเดิมจริง
@@ -70,7 +65,7 @@ export function LegacyHistoryExecuteAction({ summary, onExecute, executing }: Le
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </div>
   );

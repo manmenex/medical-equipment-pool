@@ -8,6 +8,7 @@ import {
   subscribeStaleAck,
   type Staleness,
 } from "@/offline/staleness";
+import { ModalBackdrop } from "@/components/ModalBackdrop";
 
 const HOURS = STALE_THRESHOLD_MS / 3_600_000;
 
@@ -37,12 +38,7 @@ export function OfflineStaleGate() {
     );
   }
   return (
-    <div
-      role="alertdialog"
-      aria-modal="true"
-      aria-labelledby="stale-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-    >
+    <ModalBackdrop role="alertdialog" aria-modal="true" aria-labelledby="stale-title">
       <div className="surface max-w-sm rounded-xl border p-6">
         <h2 id="stale-title" className="mb-2 text-lg font-semibold">
           ข้อมูลในเครื่องอาจล้าสมัย
@@ -56,6 +52,6 @@ export function OfflineStaleGate() {
           รับทราบและดำเนินการต่อ
         </button>
       </div>
-    </div>
+    </ModalBackdrop>
   );
 }

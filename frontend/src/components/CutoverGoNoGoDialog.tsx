@@ -8,6 +8,7 @@ import type {
   CutoverReadinessErrorCode,
   CutoverReadinessRunDetail,
 } from "@/types/cutoverReadiness";
+import { ModalBackdrop } from "@/components/ModalBackdrop";
 
 interface CutoverGoNoGoDialogProps {
   run: CutoverReadinessRunDetail;
@@ -205,10 +206,7 @@ export function CutoverGoNoGoDialog({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
-      onClick={() => !submitting && onClose()}
-    >
+    <ModalBackdrop onClick={() => !submitting && onClose()}>
       <div
         ref={panelRef}
         role="dialog"
@@ -306,6 +304,6 @@ export function CutoverGoNoGoDialog({
           </button>
         </div>
       </div>
-    </div>
+    </ModalBackdrop>
   );
 }

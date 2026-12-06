@@ -33,6 +33,7 @@ import {
   RECONCILIATION_SEVERITY_LABELS,
   reconciliationFindingCodeLabel,
 } from "@/utils/reconciliationLabels";
+import { ModalBackdrop } from "@/components/ModalBackdrop";
 
 const SEVERITY_FILTER_OPTIONS: ReconciliationSeverity[] = ["high", "medium", "low"];
 const DISPOSITION_FILTER_OPTIONS: Array<"open" | ReconciliationDisposition> = [
@@ -472,10 +473,7 @@ export function ReconciliationRunDetailPage() {
       </section>
 
       {selectedFindingId && (
-        <div
-          className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 p-4 sm:items-center"
-          onClick={() => setSelectedFindingId(null)}
-        >
+        <ModalBackdrop onClick={() => setSelectedFindingId(null)}>
           <div
             role="dialog"
             aria-modal="true"
@@ -498,7 +496,7 @@ export function ReconciliationRunDetailPage() {
               />
             )}
           </div>
-        </div>
+        </ModalBackdrop>
       )}
 
       {dispositionTarget && dispositionFinding.data && (

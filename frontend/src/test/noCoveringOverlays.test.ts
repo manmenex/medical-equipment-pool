@@ -51,4 +51,19 @@ describe("UI rule: no overlay covers a button", () => {
     }
     expect(offenders).toEqual([]);
   });
+
+  it("writes the `fixed inset-0` backdrop only inside ModalBackdrop", () => {
+    // Hand-rolled backdrops skip the body portal, the z-[60] layer and the ref-counted scroll lock.
+    const offenders: string[] = [];
+    for (const file of files(SRC)) {
+      const rel = relative(SRC, file).replace(/\\/g, "/");
+      if (rel === "components/ModalBackdrop.tsx") continue;
+      readFileSync(file, "utf8")
+        .split("\n")
+        .forEach((line, i) => {
+          if (/\bfixed\b[^"'`]*\binset-0\b|\binset-0\b[^"'`]*\bfixed\b/.test(line)) offenders.push(`${rel}:${i + 1}: use <ModalBackdrop>`);
+        });
+    }
+    expect(offenders).toEqual([]);
+  });
 });

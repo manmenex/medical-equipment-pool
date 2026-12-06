@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import type { LegacyHistoryDryRunPlanOut } from "@/types/legacyImportApi";
 import { formatDateTimeInTimezone } from "@/utils/printFormat";
+import { ModalBackdrop } from "@/components/ModalBackdrop";
 
 interface LegacyHistoryDryRunPlanSummaryProps {
   plan: LegacyHistoryDryRunPlanOut;
@@ -80,13 +81,7 @@ export function LegacyHistoryDryRunPlanSummary({
       )}
 
       {dialogOpen && (
-        <div
-          role="alertdialog"
-          aria-modal="true"
-          aria-labelledby="confirm-legacy-history-plan-dialog-title"
-          aria-describedby="confirm-legacy-history-plan-dialog-body"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-        >
+        <ModalBackdrop role="alertdialog" aria-modal="true" aria-labelledby="confirm-legacy-history-plan-dialog-title">
           <div className="surface w-full max-w-md rounded-xl border p-4">
             <h4 id="confirm-legacy-history-plan-dialog-title" className="text-base font-semibold">
               ยืนยันแผนการนำเข้าข้อมูลประวัติเดิม
@@ -116,7 +111,7 @@ export function LegacyHistoryDryRunPlanSummary({
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </div>
   );

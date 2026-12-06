@@ -22,14 +22,14 @@ interface Props {
   ids: string[];
   labels?: string[];
   /** Receipts never offer "แก้ Ward" (a wrong receipt ward needs no correction, Owner rule). */
-  kind?: "dispatch" | "receipt";
+  kind: "dispatch" | "receipt";
   /** Called after a correction succeeded (the undo window no longer applies). */
   onEdited: (message: string) => void;
   /** Reports whether a dialog is open, so the host can pause its countdown. */
   onOpenChange?: (open: boolean) => void;
 }
 
-export function UndoEditActions({ ids, labels, kind = "dispatch", onEdited, onOpenChange }: Props) {
+export function UndoEditActions({ ids, labels, kind, onEdited, onOpenChange }: Props) {
   const user = useAuthStore((s) => s.user);
   const [action, setAction] = useState<Action | null>(null);
   const [targetId, setTargetId] = useState<string | null>(null);

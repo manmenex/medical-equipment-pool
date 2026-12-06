@@ -6,6 +6,7 @@ import { BLOCK_TEXT } from "@/components/UpdateNotice";
 import { forceUpdateApp, getUpdateState, unsentOpsCount, type UpdateBlock } from "@/offline/appUpdate";
 import { getSyncState } from "@/offline/syncWorker";
 import { fetchServerVersion } from "@/services/system";
+import { ModalBackdrop } from "@/components/ModalBackdrop";
 
 const shortSha = (v: string) => (/^[0-9a-f]{7,40}$/i.test(v) ? v.slice(0, 7) : v);
 
@@ -95,7 +96,7 @@ export function VersionCard({
         </div>
       )}
       {confirmOps && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+        <ModalBackdrop role="dialog" aria-modal="true">
           <div className="surface flex max-w-sm flex-col gap-3 rounded-xl border p-4 text-sm">
             <p>ยังมีรายการรอส่ง รายการเหล่านี้จะไม่หาย และจะถูกส่งต่อหลังรีโหลด</p>
             <div className="flex justify-end gap-2">
@@ -107,7 +108,7 @@ export function VersionCard({
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </section>
   );
