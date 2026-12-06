@@ -5,10 +5,17 @@ import { ModalBackdrop, MODAL_PANEL_SCROLL_CLASS, useModalPanel } from "@/compon
 import { N_SMART_VOID_WARNING, composeReason } from "@/components/TransactionCorrectionMenu";
 import { useQuickPresets } from "@/hooks/useQuickPresets";
 import { apiErrorMessage } from "@/services/api";
-import { WARD_CORRECTION_REASON_MAX_LENGTH, switchTransactionAction, voidTransaction } from "@/services/borrow";
+import { EquipmentAutocomplete } from "@/components/EquipmentAutocomplete";
+import {
+  WARD_CORRECTION_REASON_MAX_LENGTH,
+  addDeviceToJob,
+  moveJobWard,
+  switchTransactionAction,
+  voidTransaction,
+} from "@/services/borrow";
 import { listWards } from "@/services/masterData";
 import type { MonitorEvent, MonitorKind } from "@/services/monitor";
-import type { ReceiptOutcome } from "@/types";
+import type { Equipment, ReceiptOutcome } from "@/types";
 
 // "แก้ไขงานนี้": whole-slip D28 corrections. Each action runs the existing
 // per-transaction void / switch-action endpoints one after another (never a
@@ -41,7 +48,13 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
   const running = useRef(false); // synchronous guard against a fast double tap
   const [lockedFor, setLockedFor] = useState<MonitorEvent[] | null>(null);
   const [progress, setProgress] = useState<Record<string, Progress>>({});
-  const { data: wards } = useQuery({ queryKey: ["wards"], queryFn: listWards, enabled: kind === "receipt" });
+  const { data: wards } = useQuery({ queryKey: ["wards"], queryFn: listWards });
+  // "เพิ่มเครื่องเข้าชุด" / "ย้ายทั้งงานไปหอผู้ป่วยอื่น": open dispatch jobs only.
+  const openItems = events.filter((e) => e.kind === "dispatch" && !!e.is_open && !e.voided);
+  const [addEquipment, setAddEquipment] = useState<Equipment | null>(null);
+  const [moveWardId, setMoveWardId] = useState("");
+  const [jobBusy, setJobBusy] = useState(false);
+  const [jobNote, setJobNote] = useState<{ ok: boolean; text: string } | null>(null);
 
   const reason = composeReason(preset, other);
   const reasonOk = reason.length > 0 && reason.length <= WARD_CORRECTION_REASON_MAX_LENGTH;
@@ -86,6 +99,46 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
     setLockedFor(events);
     running.current = false;
     onFinished(focus);
+  };
+
+  const addDevice = async () => {
+    if (running.current || !addEquipment || openItems.length === 0) return;
+    running.current = true;
+    setJobBusy(true);
+    setJobNote(null);
+    try {
+      await addDeviceToJob(openItems[0].id, addEquipment.id);
+      setJobNote({ ok: true, text: `เพิ่ม ${addEquipment.bcm_code ?? addEquipment.equipment_name} เข้าชุดแล้ว` });
+      setAddEquipment(null);
+      onFinished(null);
+    } catch (err) {
+      setJobNote({ ok: false, text: apiErrorMessage(err, "เพิ่มเครื่องเข้าชุดไม่สำเร็จ") });
+    } finally {
+      setJobBusy(false);
+      running.current = false;
+    }
+  };
+
+  const moveWard = async () => {
+    if (running.current || !moveWardId || !reasonOk || openItems.length === 0) return;
+    running.current = true;
+    setJobBusy(true);
+    setJobNote(null);
+    try {
+      await moveJobWard(
+        openItems.map((e) => e.id),
+        moveWardId,
+        reason,
+      );
+      setJobNote({ ok: true, text: `ย้าย ${openItems.length} เครื่องไปหอผู้ป่วยใหม่แล้ว` });
+      setLockedFor(events);
+      onFinished(null);
+    } catch (err) {
+      setJobNote({ ok: false, text: apiErrorMessage(err, "ย้ายหอผู้ป่วยไม่สำเร็จ (ไม่มีรายการใดถูกเปลี่ยน)") });
+    } finally {
+      setJobBusy(false);
+      running.current = false;
+    }
   };
 
   const values = Object.values(progress);
@@ -200,6 +253,52 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
               </option>
             ))}
           </select>
+        )}
+
+        {openItems.length > 0 && (
+          <>
+            <section aria-label="เพิ่มเครื่องเข้าชุด" className="flex flex-col gap-2">
+              <p className="text-sm font-medium">เพิ่มเครื่องเข้าชุด (หอผู้ป่วยเดียวกัน)</p>
+              <EquipmentAutocomplete label="เครื่องที่จะเพิ่ม" value={addEquipment} onChange={setAddEquipment} />
+              <button
+                type="button"
+                disabled={!addEquipment || busy || jobBusy}
+                onClick={() => void addDevice()}
+                className="min-h-11 rounded-lg bg-status-borrowed font-medium text-white disabled:opacity-60"
+              >
+                เพิ่มเครื่องเข้าชุด
+              </button>
+            </section>
+            <section aria-label="ย้ายทั้งงานไปหอผู้ป่วยอื่น" className="flex flex-col gap-2">
+              <p className="text-sm font-medium">ย้ายทั้งงานไปหอผู้ป่วยอื่น (เฉพาะเครื่องที่ยังไม่รับคืน, ใช้เหตุผลด้านบน)</p>
+              <select
+                aria-label="หอผู้ป่วยใหม่ของทั้งงาน"
+                value={moveWardId}
+                onChange={(e) => setMoveWardId(e.target.value)}
+                className="w-full rounded-lg border border-[var(--border)] bg-transparent px-3 py-3 text-base"
+              >
+                <option value="">- เลือกหอผู้ป่วย -</option>
+                {(wards ?? []).map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={!moveWardId || !reasonOk || busy || jobBusy || locked}
+                onClick={() => void moveWard()}
+                className="min-h-11 rounded-lg bg-status-borrowed font-medium text-white disabled:opacity-60"
+              >
+                ย้ายทั้งงาน
+              </button>
+            </section>
+            {jobNote && (
+              <p role={jobNote.ok ? "status" : "alert"} className={`text-sm ${jobNote.ok ? "" : "text-status-repair"}`}>
+                {jobNote.text}
+              </p>
+            )}
+          </>
         )}
 
         <div role="note" className="flex flex-col items-start gap-2 rounded-lg border border-status-repair p-3 text-sm">

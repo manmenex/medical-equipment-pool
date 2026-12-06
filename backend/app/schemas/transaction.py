@@ -328,3 +328,32 @@ class CorrectionOut(BaseModel):
 
     transaction: TransactionOut
     new_transaction: TransactionOut | None = None
+
+
+class JobMoveWardRequest(BaseModel):
+    """Move a whole open dispatch job to another ward: the existing audited
+    ward correction (D33) applied per open item, atomically. At most
+    ``MAX_JOB_ITEMS`` transactions, all of which must still be open."""
+
+    transaction_ids: list[UUID] = Field(min_length=1, max_length=50)
+    ward_id: UUID
+    reason: str = Field(min_length=1, max_length=WARD_CORRECTION_REASON_MAX_LENGTH)
+
+    model_config = {"extra": "forbid"}
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _trim_reason(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+
+class JobAddDeviceRequest(BaseModel):
+    """Add one device to an existing open dispatch job (same ward as the
+    reference transaction); an ordinary dispatch."""
+
+    reference_transaction_id: UUID
+    equipment_id: UUID
+    checks: Checks | None = None
+    hn: HnInput = HN_FIELD
+
+    model_config = {"extra": "forbid"}

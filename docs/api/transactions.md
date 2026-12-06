@@ -228,6 +228,27 @@ summary, monitor, dashboard, cuff balances). `GET /transactions?equipment_id=`
 dispatch's op_id ledger entry stays `applied`, so the legacy sheet sync never
 re-applies it. The read-only export API is unchanged by this document.
 
+## `POST /transactions/jobs/add-device` and `POST /transactions/jobs/move-ward` — open-job helpers
+
+A "job" is the Monitor's grouping of one submission (no stored job entity, no
+migration). Both endpoints are for administrator and `equipment_pool_staff` and
+introduce no business rule beyond D28/D33.
+
+- **Add device** (`{reference_transaction_id, equipment_id, checks?, hn?}`): an
+  ordinary dispatch through `borrow()` to the reference transaction's ward
+  (and its contact name / phone), which must still be `open` (409
+  `TRANSACTION_NOT_OPEN` otherwise). The device must be `available_at_pool`
+  (409 `EQUIPMENT_NOT_AVAILABLE` for any other state: no D8 re-dispatch or
+  defective acknowledgement here). Emits the normal dispatch export event. The
+  new transaction is its own entry; it is not back-dated into the job.
+- **Move ward** (`{transaction_ids[1..50], ward_id, reason}`): applies the
+  existing audited ward correction (D33) to each item, in one database
+  transaction (all or none). Every item must be `open` (items already returned
+  are refused with 409 `TRANSACTION_NOT_OPEN`; a wrong receipt ward needs no
+  fix), the ward must exist (400), and an item already in the target ward
+  rejects the whole request (409 `WARD_CORRECTION_NOOP`). One audit entry per
+  item; export events exactly as D33 per item.
+
 ## See also
 
 - `docs/api/dispatch.md` — create a transaction (`POST /borrow`), list only open ones (`GET /borrow/active`)

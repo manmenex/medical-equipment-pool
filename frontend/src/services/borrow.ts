@@ -218,6 +218,29 @@ export async function correctTransactionWard(
   return resp.data;
 }
 
+// Add a device to an existing open dispatch job (same ward as the reference
+// transaction; an ordinary dispatch through the dispatch service).
+export async function addDeviceToJob(referenceTransactionId: string, equipmentId: string): Promise<TransactionOut> {
+  const resp = await api.post<TransactionOut>("/transactions/jobs/add-device", {
+    reference_transaction_id: referenceTransactionId,
+    equipment_id: equipmentId,
+  });
+  void invalidateOperationalData();
+  return resp.data;
+}
+
+// Move a whole open job to another ward: the audited ward correction (D33)
+// applied to every given open transaction, all or none.
+export async function moveJobWard(transactionIds: string[], wardId: string, reason: string): Promise<TransactionOut[]> {
+  const resp = await api.post<TransactionOut[]>("/transactions/jobs/move-ward", {
+    transaction_ids: transactionIds,
+    ward_id: wardId,
+    reason,
+  });
+  void invalidateOperationalData();
+  return resp.data;
+}
+
 // Owner Governance 2026-11-27 (D28): audited undo / void / change-device /
 // switch-action (docs/api/transactions.md). The server is the authority for
 // permission, window and state guards; callers surface its message.

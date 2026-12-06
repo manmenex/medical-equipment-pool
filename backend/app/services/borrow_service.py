@@ -28,6 +28,7 @@ from app.core.exceptions import (
     ReceiptRaceLostError,
     TransactionAlreadyReturnedError,
     TransactionNotFoundError,
+    TransactionNotOpenError,
     TransactionVoidedError,
     WardCorrectionConflictError,
     WardCorrectionNoOpError,
@@ -594,34 +595,19 @@ async def return_equipment(
     return tx
 
 
-async def correct_ward(
+async def _apply_ward_correction(
     db: AsyncSession,
+    tx: BorrowTransaction,
     *,
-    transaction_id: uuid.UUID,
     new_ward_id: uuid.UUID,
     reason: str,
     actor_user_id: uuid.UUID,
     request: Request | None,
-) -> BorrowTransaction:
-    """Roadmap PR9A (docs/archive/audits/03-hospital-equipment-pool-workflow-audit.md
-    §7 "Ward Recording Rules"): a narrow, audited correction of a
-    transaction's recorded destination ward -- distinct from any general
-    edit capability, and explicitly NOT ward-transfer tracking (this fixes
-    an incorrect original record; the transaction never moves through a
-    "ward-to-ward transfer" concept, and no such concept exists anywhere in
-    this system). Deliberately has none of return_equipment's lifecycle
-    concerns: it never reads or writes ``status``, never touches equipment
-    state, and operates identically whether the transaction is OPEN or
-    CLOSED -- correcting historical data is valid either way.
-
-    Only ``ward_id`` changes. No other transaction field, lifecycle state,
-    dispatch_type/routine_round, or business-event timestamp is read or
-    written by this function.
-    """
-    tx = await transaction_crud.get_by_id(db, transaction_id)
-    if tx is None:
-        raise TransactionNotFoundError("Transaction not found")
-
+) -> None:
+    """The ward UPDATE, audit entry and D33 export events of ONE correction,
+    flushed but never committed: the caller commits (single correction) or
+    commits once for a whole job (``move_job_ward``). On a lost race it rolls
+    the caller's whole database transaction back before raising."""
     await ensure_referenced_row_exists(db, Ward, new_ward_id, field_name="ward_id")
 
     previous_ward_id = tx.ward_id
@@ -678,9 +664,143 @@ async def correct_ward(
     # flushed, not committed, until this single commit -- either both
     # persist or (on any exception before this point) neither does, since
     # they share the same database transaction.
+
+
+async def correct_ward(
+    db: AsyncSession,
+    *,
+    transaction_id: uuid.UUID,
+    new_ward_id: uuid.UUID,
+    reason: str,
+    actor_user_id: uuid.UUID,
+    request: Request | None,
+) -> BorrowTransaction:
+    """Roadmap PR9A (docs/archive/audits/03-hospital-equipment-pool-workflow-audit.md
+    §7 "Ward Recording Rules"): a narrow, audited correction of a
+    transaction's recorded destination ward -- distinct from any general
+    edit capability, and explicitly NOT ward-transfer tracking (this fixes
+    an incorrect original record; the transaction never moves through a
+    "ward-to-ward transfer" concept, and no such concept exists anywhere in
+    this system). Deliberately has none of return_equipment's lifecycle
+    concerns: it never reads or writes ``status``, never touches equipment
+    state, and operates identically whether the transaction is OPEN or
+    CLOSED -- correcting historical data is valid either way.
+
+    Only ``ward_id`` changes. No other transaction field, lifecycle state,
+    dispatch_type/routine_round, or business-event timestamp is read or
+    written by this function.
+    """
+    tx = await transaction_crud.get_by_id(db, transaction_id)
+    if tx is None:
+        raise TransactionNotFoundError("Transaction not found")
+    await _apply_ward_correction(
+        db, tx, new_ward_id=new_ward_id, reason=reason, actor_user_id=actor_user_id, request=request
+    )
     await db.commit()
     await db.refresh(tx, attribute_names=["equipment"])
     return tx
+
+
+async def move_job_ward(
+    db: AsyncSession,
+    *,
+    transaction_ids: list[uuid.UUID],
+    new_ward_id: uuid.UUID,
+    reason: str,
+    actor_user_id: uuid.UUID,
+    request: Request | None,
+) -> list[BorrowTransaction]:
+    """Move a whole open dispatch job to another ward in one action.
+
+    Not a new business rule: it applies the existing audited D33 ward
+    correction (``_apply_ward_correction``) once per item, so each item gets
+    its own audit entry and its own D33 export events (compensating
+    correction plus new dispatch event when the original is already visible,
+    nothing while still in hold-back). Only OPEN transactions (items not yet
+    returned) qualify -- a wrong receipt ward needs no fix, and a closed or
+    voided item is refused (409, nothing changed). Atomic: every item is
+    corrected and committed once, or none is.
+    """
+    ids = list(dict.fromkeys(transaction_ids))
+    if not ids:
+        raise InvalidInputError("transaction_ids must not be empty")
+    # Deterministic order: stable audit/export sequence and lock order.
+    ids.sort(key=lambda i: i.hex)
+    txs: list[BorrowTransaction] = []
+    for tid in ids:
+        tx = await transaction_crud.get_by_id(db, tid)
+        if tx is None:
+            raise TransactionNotFoundError(f"Transaction {tid} not found")
+        if tx.status != TransactionStatus.OPEN:
+            raise TransactionNotOpenError(
+                f"Transaction {tx.transaction_no} is not an open dispatch; only items not yet returned can be moved"
+            )
+        txs.append(tx)
+    await ensure_referenced_row_exists(db, Ward, new_ward_id, field_name="ward_id")
+    try:
+        for tx in txs:
+            await _apply_ward_correction(
+                db, tx, new_ward_id=new_ward_id, reason=reason, actor_user_id=actor_user_id, request=request
+            )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
+    for tx in txs:
+        await db.refresh(tx, attribute_names=["equipment"])
+    return txs
+
+
+async def add_device_to_job(
+    db: AsyncSession,
+    *,
+    reference_transaction_id: uuid.UUID,
+    equipment_id: uuid.UUID,
+    user,
+    checks: StandardChecks | CryoCuffChecks | None,
+    hn: str | None,
+    request: Request | None,
+) -> BorrowTransaction:
+    """Dispatch one more device to the same ward as an existing OPEN dispatch
+    (the job). It is an ordinary dispatch through ``borrow()`` -- same ward,
+    ward contact name and phone as the reference -- so it emits the normal
+    dispatch export event. The device must be ``available_at_pool``; no
+    D8 re-dispatch or defective acknowledgement is offered here."""
+    ref = await transaction_crud.get_by_id(db, reference_transaction_id)
+    if ref is None:
+        raise TransactionNotFoundError("Transaction not found")
+    if ref.status != TransactionStatus.OPEN:
+        raise TransactionNotOpenError("This job is no longer open; devices can only be added to an open dispatch")
+    if ref.ward_id is None:
+        raise InvalidInputError("The job has no recorded ward")
+    equipment = await equipment_crud.get_by_id(db, equipment_id)
+    if equipment is None:
+        raise EquipmentNotFoundError("Equipment not found")
+    assessment = await assess_dispatch(db, equipment)
+    if assessment.warning is not None:
+        raise EquipmentNotAvailableError(assessment.message())
+    ip, ua = (request.client.host if request and request.client else None), (
+        request.headers.get("user-agent") if request else None
+    )
+    return await borrow(
+        db,
+        equipment_id=str(equipment_id),
+        borrower_user_id=user.id,
+        ward_id=str(ref.ward_id),
+        dispatch_type=None,
+        routine_round=None,
+        department_id=None,
+        phone_number=ref.phone_number,
+        pickup_location_id=None,
+        dropoff_location_id=None,
+        notes=None,
+        ip_address=ip,
+        user_agent=ua,
+        ward_contact_name=ref.dispatch_contact_name,
+        dispatch_checks=checks,
+        expected_status=EquipmentStatus.AVAILABLE_AT_POOL,
+        hn=hn,
+    )
 
 
 # ---------------------------------------------------------------------------

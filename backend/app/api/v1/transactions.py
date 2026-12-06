@@ -24,6 +24,8 @@ from app.schemas.hn import HnInput
 from app.schemas.transaction import (
     ChangeDeviceRequest,
     CorrectionOut,
+    JobAddDeviceRequest,
+    JobMoveWardRequest,
     SwitchActionRequest,
     TransactionOut,
     VoidRequest,
@@ -135,6 +137,45 @@ async def receipt_batch(
     per item). Always 200 with a per-item result."""
     ip, ua = _client_meta(request)
     return await batch_service.receipt_batch(db, payload, user_id=user.id, ip_address=ip, user_agent=ua)
+
+
+@router.post("/jobs/add-device", response_model=TransactionOut)
+async def add_device_to_job(
+    payload: JobAddDeviceRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(require_roles(*EQUIPMENT_POOL_OPERATION_ROLES)),
+):
+    """Add a device to an existing open dispatch job: an ordinary dispatch to
+    the same ward through the dispatch service (device must be available)."""
+    return await borrow_service.add_device_to_job(
+        db,
+        reference_transaction_id=payload.reference_transaction_id,
+        equipment_id=payload.equipment_id,
+        user=user,
+        checks=payload.checks,
+        hn=payload.hn,
+        request=request,
+    )
+
+
+@router.post("/jobs/move-ward", response_model=list[TransactionOut])
+async def move_job_ward(
+    payload: JobMoveWardRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(require_roles(*WARD_CORRECTION_ROLES)),
+):
+    """Move all given open items to another ward atomically (D33 ward
+    correction per item, audited, export compensation events as D33)."""
+    return await borrow_service.move_job_ward(
+        db,
+        transaction_ids=payload.transaction_ids,
+        new_ward_id=payload.ward_id,
+        reason=payload.reason,
+        actor_user_id=user.id,
+        request=request,
+    )
 
 
 @router.get("/{transaction_id}", response_model=TransactionOut)
