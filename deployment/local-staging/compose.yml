@@ -165,6 +165,11 @@ services:
     # while EXPORT_HN_PORT is unset, but nothing listens on it then.
     ports:
       - "127.0.0.1:${EXPORT_HN_PORT:-18443}:${EXPORT_HN_PORT:-18443}"
+    # D38: `default` for the normal stack, plus the private `nsmart_export`
+    # network that only the optional nsmart-keyer service below can join.
+    networks:
+      - default
+      - nsmart_export
 
   frontend:
     build:
@@ -221,6 +226,83 @@ services:
       backend:
         condition: service_healthy
 
+  # OPTIONAL external N Smart keying tool (NsmartReserve), Governance D38
+  # (docs/DECISION_LOG.md). OFF by default: it sits behind the `nsmart`
+  # profile, so a plain `docker compose up` never builds or starts it and the
+  # installer/update scripts never touch it. Start it deliberately with
+  #   docker compose --profile nsmart up -d --build nsmart-keyer
+  # (steps: docs/runbooks/CES_BCM_INSTALL_TH.md section 14).
+  #
+  # Boundary (unchanged by D38): this system's backend never calls N Smart.
+  # The tool is a separate program in a separate container that
+  #   - is NOT part of this repository: it builds from NSMART_DIR, a folder
+  #     the Owner provides (its own files + the Dockerfile from
+  #     deployment/nsmart/Dockerfile.template);
+  #   - talks to this system ONLY through the read-only export API over the
+  #     private `nsmart_export` network, with its OWN export key (the key's
+  #     scopes decide what it may do; give it no `hn` scope), and cannot reach
+  #     postgres, redis or the frontend (it is not on `default`);
+  #   - owns the N Smart credentials and the whole N Smart integration.
+  # No ports are published. Secrets come only from .env (names documented in
+  # .env.example, never values here); every variable has an empty or safe
+  # default because Compose interpolates this block even while the profile is
+  # off, and a required (:?) variable would break the base stack.
+  nsmart-keyer:
+    profiles: ["nsmart"]
+    build:
+      # Folder holding the tool's Dockerfile, requirements.txt and src/.
+      context: "${NSMART_DIR:-./nsmart-dir-not-set}"
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - nsmart_export
+    environment:
+      NSR_HEADLESS: "1"
+      # Internal address of the backend on the private network (never a LAN
+      # or hospital address).
+      NSR_MEP_URL: "http://backend:8000"
+      TZ: "Asia/Bangkok"
+      # Secrets (values only in .env, which is gitignored). The tool fails fast
+      # with a clear message when a value is empty.
+      MEP_EXPORT_KEY: "${NSMART_MEP_EXPORT_KEY:-}"
+      NSMART_BME_USERNAME: "${NSMART_BME_USERNAME:-}"
+      NSMART_BME_PASSWORD: "${NSMART_BME_PASSWORD:-}"
+      # Non-secret settings. Safe default = shadow mode (plans only, never
+      # touches N Smart). Switching to live is the Owner's decision.
+      NSR_MODE: "${NSMART_MODE:-shadow}"
+      NSR_START_FROM: "${NSMART_START_FROM:-}"
+      NSR_LIVE_START_FROM: "${NSMART_LIVE_START_FROM:-}"
+      NSR_ASSUME_KEYED_BEFORE: "${NSMART_ASSUME_KEYED_BEFORE:-}"
+      NSR_LIVE_RETURNS: "${NSMART_LIVE_RETURNS:-false}"
+      NSR_LIVE_ISSUE_EQUIPMENT: "${NSMART_LIVE_ISSUE_EQUIPMENT:-}"
+      NSR_NSMART_CHECK: "${NSMART_CHECK:-report}"
+      NSR_MASTER_DATA: /app/config/data_1.xlsx
+    volumes:
+      # The tool's config files (departments.json, ward_map.json,
+      # equipment.json, optional realtime.json, data_1.xlsx), read-only.
+      - type: bind
+        source: "${NSMART_CONFIG_DIR:-./nsmart-config-not-set}"
+        target: /app/config
+        read_only: true
+      # Queue database + reference cache. A named volume (not a Windows bind
+      # mount) so SQLite WAL is safe; losing it makes the tool forget what it
+      # already keyed, so it is part of what the Owner backs up.
+      - nsmart_data:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  # Private network shared only by backend and nsmart-keyer (D38).
+  nsmart_export:
+
 volumes:
   local_staging_postgres_data:
   local_staging_redis_data:
+  nsmart_data:
