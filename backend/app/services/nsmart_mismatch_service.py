@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.equipment import Equipment
+from app.models.equipment import EQUIPMENT_SOURCE_POOL, Equipment
 from app.models.export import MISMATCH_KINDS, NsmartMismatch, NsmartMismatchSnapshot
 from app.models.master_data import Ward
 from app.models.transaction import BorrowTransaction, TransactionStatus
@@ -25,7 +25,8 @@ def _utc(dt: datetime) -> datetime:
 
 
 def _norm(code: str | None) -> str:
-    return " ".join((code or "").split()).casefold()
+    # Must match the SQL side exactly: lower(trim(bcm_code)). No internal-space collapsing.
+    return (code or "").strip().lower()
 
 
 async def replace_snapshot(db: AsyncSession, snapshot_at: datetime, items) -> int:
@@ -38,7 +39,7 @@ async def replace_snapshot(db: AsyncSession, snapshot_at: datetime, items) -> in
     await db.execute(delete(NsmartMismatchSnapshot))
     for it in latest.values():
         db.add(NsmartMismatch(
-            bcm_code=" ".join(it.bcm_code.split()), kind=it.kind, nsmart_dept=it.nsmart_dept or None,
+            bcm_code=it.bcm_code.strip(), kind=it.kind, nsmart_dept=it.nsmart_dept or None,
             nsmart_order=it.nsmart_order or None, nsmart_borrowed_at=it.nsmart_borrowed_at or None,
         ))
     db.add(NsmartMismatchSnapshot(id=1, snapshot_at=_utc(snapshot_at), item_count=len(latest)))
@@ -103,6 +104,9 @@ async def build_report(db: AsyncSession, now: datetime | None = None) -> Mismatc
         eqs = (await db.execute(
             select(Equipment).where(func.lower(func.trim(Equipment.bcm_code)).in_(codes))
         )).scalars().all()
+        # A code can collide (demo/loan devices keep a serial in the BCM field): prefer a
+        # pool device, then one not returned to its owner. There is no soft-delete column.
+        eqs = sorted(eqs, key=lambda e: (e.equipment_source != EQUIPMENT_SOURCE_POOL, e.returned_to_owner_at is not None))
         for e in eqs:
             eq_by_code.setdefault(_norm(e.bcm_code), e)
     open_ward: dict[uuid.UUID, tuple[str | None, str | None]] = {}

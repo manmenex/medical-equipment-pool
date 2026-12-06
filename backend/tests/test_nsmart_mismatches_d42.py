@@ -164,3 +164,15 @@ async def test_join_current_state_and_maybe_resolved(client, ctx, db_session):
     # display only: states and transactions untouched
     await db_session.refresh(e2)
     assert e2.status == EquipmentStatus.ISSUED_TO_WARD
+
+
+async def test_code_collision_prefers_pool_over_demo_and_trims(client, ctx, db_session):
+    demo = Equipment(equipment_name="Demo", bcm_code="SN-1", asset_number="AD-1",
+                     status=EquipmentStatus.AVAILABLE_AT_POOL, equipment_source="demo")
+    pool = Equipment(equipment_name="Pool", bcm_code="SN-1 ", asset_number="AP-1",
+                     status=EquipmentStatus.AVAILABLE_AT_POOL, equipment_source="pool")
+    db_session.add_all([demo, pool])
+    await db_session.commit()
+    await client.post(POST, headers=ctx["key"], json={"snapshot_at": _now().isoformat(), "items": [_item("  sn-1")]})
+    item = (await client.get(GET, headers=ctx["staff"])).json()["items"][0]
+    assert item["bcm_code"] == "sn-1" and item["equipment_id"] == str(pool.id)
