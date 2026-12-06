@@ -281,6 +281,8 @@ export interface OfflineReceiptInput {
   ward_contact_name?: string;
   receipt_checks?: Checks;
   cuffs_returned?: Partial<Cuffs>;
+  /** D37: the returning ward chosen at receipt (stored as receipt_ward_id on replay). */
+  ward_id?: string;
 }
 
 export async function enqueueOfflineReceipt(input: OfflineReceiptInput): Promise<OutboxRecord> {
@@ -296,6 +298,7 @@ export async function enqueueOfflineReceipt(input: OfflineReceiptInput): Promise
   };
   if (input.notes) receipt.notes = input.notes;
   if (input.ward_contact_name) receipt.ward_contact_name = input.ward_contact_name;
+  if (input.ward_id) receipt.ward_id = input.ward_id;
   if (input.receipt_checks) receipt.receipt_checks = input.receipt_checks;
   if (input.cuffs_returned) receipt.cuffs_returned = input.cuffs_returned;
   const rec = await enqueueOperation(userId, {

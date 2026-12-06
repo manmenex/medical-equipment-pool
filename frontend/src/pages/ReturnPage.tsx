@@ -257,6 +257,7 @@ export function ReturnPage() {
               receipt_outcome: it.outcome,
               notes: note || undefined,
               ward_contact_name: contactName ?? undefined,
+              ward_id: wardId || undefined,
               receipt_checks: it.checks,
               ...(cuffsOf(it.checks) ? { cuffs_returned: cuffsOf(it.checks)! } : {}),
             });

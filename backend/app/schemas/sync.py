@@ -36,6 +36,7 @@ _ADDITIVE_BODY_KEYS = (
     "receipt_checks",
     "cuffs_returned",
     "expected_status",
+    "ward_id",
 )
 
 RESULT_APPLIED = "applied"

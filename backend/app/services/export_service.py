@@ -415,7 +415,8 @@ async def query_events(
     now = now or await db_now(db)
     dispatcher = aliased(User)
     receiver = aliased(User)
-    cols = [ExportEvent, BorrowTransaction, Equipment, EquipmentCategory.name, Ward, dispatcher.full_name, receiver.full_name]
+    receipt_ward = aliased(Ward)  # D37: the ward chosen at return
+    cols = [ExportEvent, BorrowTransaction, Equipment, EquipmentCategory.name, Ward, dispatcher.full_name, receiver.full_name, receipt_ward]
     if hn_allowed:
         cols.append(BorrowTransaction.hn_ciphertext)  # deferred column: loaded only when HN may be returned
     base = (
@@ -424,6 +425,7 @@ async def query_events(
         .join(Equipment, Equipment.id == BorrowTransaction.equipment_id)
         .outerjoin(EquipmentCategory, EquipmentCategory.id == Equipment.category_id)
         .outerjoin(Ward, Ward.id == BorrowTransaction.ward_id)
+        .outerjoin(receipt_ward, receipt_ward.id == BorrowTransaction.receipt_ward_id)
         .outerjoin(dispatcher, dispatcher.id == BorrowTransaction.borrower_user_id)
         .outerjoin(receiver, receiver.id == BorrowTransaction.received_by_user_id)
         .where(Equipment.equipment_source == EQUIPMENT_SOURCE_POOL, ExportEvent.withdrawn.is_(False))
@@ -457,22 +459,22 @@ async def query_events(
     legacy_dispatch, legacy_receipt = await _legacy_sets(db, [r[1].id for r in picked])
     events, hn_count = [], 0
     for row in picked:
-        item = _serialize(*row[:7], legacy_dispatch=legacy_dispatch, legacy_receipt=legacy_receipt)
+        item = _serialize(*row[:8], legacy_dispatch=legacy_dispatch, legacy_receipt=legacy_receipt)
         if (
             hn_allowed
             and not row[0].correction
             and row[1].status != TransactionStatus.VOIDED
             and item["event_type"] != EVENT_TYPE_RECEIPT
             and row[1].has_hn
-            and row[7]
+            and row[8]
         ):
-            item["hn"] = hn_crypto.decrypt_hn(row[7])  # HnUnavailableError -> 503, nothing returned
+            item["hn"] = hn_crypto.decrypt_hn(row[8])  # HnUnavailableError -> 503, nothing returned
             hn_count += 1
         events.append(item)
     return EventsPage(events=events, next_cursor=cursor, has_more=has_more, hn_count=hn_count)
 
 
-def _serialize(event, tx, equipment, category_name, ward, dispatcher_name, receiver_name, *, legacy_dispatch=(), legacy_receipt=()) -> dict:
+def _serialize(event, tx, equipment, category_name, ward, dispatcher_name, receiver_name, receipt_ward=None, *, legacy_dispatch=(), legacy_receipt=()) -> dict:
     """Explicit allow-list. Item No, asset number, serial number, notes, phone
     and borrower_name are deliberately absent (api-information-boundaries.md;
     free-text fields could carry anything an operator typed). ``hn`` is added
@@ -482,6 +484,10 @@ def _serialize(event, tx, equipment, category_name, ward, dispatcher_name, recei
         # Voided side: the operator/contact of whichever side was recorded.
         dispatcher_name = receiver_name = dispatcher_name or receiver_name
     outcome = tx.receipt_outcome if is_receipt and not event.correction else None
+    # D37: a (non-correction) receipt event carries the ward the device came back
+    # from when one was recorded, else the dispatch ward. Corrections unchanged.
+    if is_receipt and not event.correction and receipt_ward is not None:
+        ward = receipt_ward
     legacy = not event.correction and tx.id in (legacy_receipt if is_receipt else legacy_dispatch)
     operator = receiver_name if is_receipt else dispatcher_name
     keyer = clean_label(tx.receipt_keyer_label if is_receipt else tx.dispatch_keyer_label) or operator

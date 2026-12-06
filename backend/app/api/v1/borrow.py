@@ -88,5 +88,6 @@ async def create_return(
         ward_contact_name=payload.ward_contact_name,
         receipt_checks=payload.receipt_checks,
         cuffs_returned=payload.cuffs_returned,
+        receipt_ward_id=payload.ward_id,
     )
     return tx

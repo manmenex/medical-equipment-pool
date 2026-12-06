@@ -472,6 +472,11 @@ export function EquipmentDetailPage() {
                     </div>
                   )}
                   <div className="text-[var(--text-muted)]">Ward ที่รับ (ณ วันเบิก): {wardName(tx.ward_id)}</div>
+                  {tx.receipt_ward_id && tx.receipt_ward_id !== tx.ward_id && (
+                    <div className="text-[var(--text-muted)]" data-testid="tx-returned-from">
+                      คืนจาก: {wardName(tx.receipt_ward_id)}
+                    </div>
+                  )}
                   <div className="text-xs text-[var(--text-muted)]">
                     เบิก {new Date(tx.borrowed_at).toLocaleString("th-TH")}
                     {tx.returned_at ? ` · รับคืน ${new Date(tx.returned_at).toLocaleString("th-TH")}` : ""}

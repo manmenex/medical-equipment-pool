@@ -283,6 +283,19 @@ describe("online path", () => {
     expect(requestSync).not.toHaveBeenCalled();
   });
 
+  it("D37: an offline receipt queues the selected returning ward as receipt.ward_id", async () => {
+    await seed();
+    setMarkedOffline(true);
+    const user = userEvent.setup();
+    renderPage(<ReturnPage />, "/return");
+    await pickWard(user, "Ward B");
+    await addBcm(user, "BCM777");
+    await user.click(await screen.findByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
+    await screen.findByText(/บันทึกในเครื่องแล้ว 1 เครื่อง/);
+    const [rec] = await listOutbox("u1");
+    expect(rec.envelope).toMatchObject({ receipt: { ward_id: "w2" } });
+  });
+
   it("receipt shows the QR button", async () => {
     await seed();
     renderPage(<ReturnPage />, "/return");

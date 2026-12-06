@@ -266,6 +266,12 @@ class BorrowTransaction(UUIDPKMixin, TimestampMixin, Base):
     # received (dispatch) / handed back (receipt) the equipment. Ward staff are
     # not users; never a patient name. NULL = not recorded.
     dispatch_contact_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # Governance D37: the ward the device was returned from, chosen at receipt.
+    # NULL = not recorded (fall back to ``ward_id``). Return-time fact only; NOT
+    # ward-to-ward transfer tracking and never changes ``ward_id``.
+    receipt_ward_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("wards.id", ondelete="RESTRICT"), nullable=True, index=True
+    )
     receipt_contact_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
     # Governance D22: display-only free-text label of the pool staff member who keyed the
     # row in the legacy sheet ("ชื่อ BME"). Never a user or actor; NULL = use the user's name.

@@ -424,8 +424,10 @@ async def return_equipment(
     ward_contact_name: str | None = None,
     receipt_checks: StandardChecks | CryoCuffChecks | None = None,
     cuffs_returned: CuffCounts | None = None,
+    receipt_ward_id: uuid.UUID | None = None,
     _commit: bool = True,
 ) -> BorrowTransaction:
+    # D37: ``receipt_ward_id`` = the ward chosen at return (optional, validated).
     # See borrow(): ``_commit=False`` is for the D28 correction services only.
     # See borrow(): ``received_by_user_id`` is the recorded operator,
     # ``actor_user_id`` (default: the operator) the audit/status-history actor.
@@ -466,6 +468,7 @@ async def return_equipment(
     # Roadmap PR28 (D4/D10/D11), validated before any write: the checklist must
     # match the transaction's kind (historical rows fall back to the equipment's
     # category), and cuffs returned can never exceed what is outstanding.
+    await ensure_referenced_row_exists(db, Ward, receipt_ward_id, field_name="ward_id")
     checklist_kind = tx.checklist_kind or await checklist_service.kind_for_equipment(db, tx.equipment)
     checklist_service.ensure_kind_matches(receipt_checks, checklist_kind)
     returned_cuffs = cuff_service.resolve_returned(receipt_checks, cuffs_returned)
@@ -485,6 +488,7 @@ async def return_equipment(
         record_save_time=user_agent != LEGACY_SYNC_USER_AGENT,
         receipt_outcome=receipt_outcome.value, notes=notes, returned_at=returned_at,
         receipt_contact_name=ward_contact_name,
+        receipt_ward_id=receipt_ward_id,
         receipt_checks=receipt_checks.model_dump(mode="json") if receipt_checks is not None else None,
     )
     if not won:
@@ -527,6 +531,7 @@ async def return_equipment(
             "received_by_user_id",
             "notes",
             "receipt_contact_name",
+            "receipt_ward_id",
             "receipt_checks",
             "receipt_saved_at",
         ],
@@ -1161,6 +1166,7 @@ async def change_device(
         "receipt_note": _split_return_note(tx.notes)[1] if tx.returned_at else None,
         "dispatch_contact_name": tx.dispatch_contact_name,
         "receipt_contact_name": tx.receipt_contact_name,
+        "receipt_ward_id": tx.receipt_ward_id,
         "dispatch_keyer_label": tx.dispatch_keyer_label,
         "receipt_keyer_label": tx.receipt_keyer_label,
         "dispatch_checks": tx.dispatch_checks,
@@ -1225,6 +1231,7 @@ async def change_device(
                 actor_user_id=user.id,
                 returned_at=old["returned_at"],
                 ward_contact_name=old["receipt_contact_name"],
+                receipt_ward_id=old["receipt_ward_id"],
                 receipt_checks=_parse_checks(old["receipt_checks"]),
                 _commit=False,
             )
@@ -1308,6 +1315,8 @@ async def switch_action(
                 actor_user_id=user.id,
                 returned_at=old_borrowed_at,
                 ward_contact_name=old_dispatch_contact,
+                # D37: the mistaken dispatch's ward is where the device came back from.
+                receipt_ward_id=tx.ward_id,
                 _commit=False,
             )
             result_tx.receipt_keyer_label = old_dispatch_label

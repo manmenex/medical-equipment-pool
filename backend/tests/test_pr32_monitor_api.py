@@ -21,6 +21,7 @@ ALLOWED_KEYS = {
     "business_date",
     "shift",
     "ward",
+    "returned_from_ward",  # D37
     "operator",
     "equipment",
     "receipt_outcome",
