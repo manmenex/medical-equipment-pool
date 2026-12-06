@@ -166,6 +166,20 @@ async def test_join_current_state_and_maybe_resolved(client, ctx, db_session):
     assert e2.status == EquipmentStatus.ISSUED_TO_WARD
 
 
+async def test_soft_deleted_device_is_not_matched(client, ctx, db_session):
+    gone = Equipment(equipment_name="Gone", bcm_code="SD-1", asset_number="ASD-1",
+                     status=EquipmentStatus.AVAILABLE_AT_POOL, deleted_at=_now())
+    live = Equipment(equipment_name="Live", bcm_code="SD-2", asset_number="ASD-2",
+                     status=EquipmentStatus.AVAILABLE_AT_POOL)
+    db_session.add_all([gone, live])
+    await db_session.commit()
+    await client.post(POST, headers=ctx["key"], json={
+        "snapshot_at": _now().isoformat(), "items": [_item("SD-1"), _item("SD-2")]})
+    by = {i["bcm_code"]: i for i in (await client.get(GET, headers=ctx["staff"])).json()["items"]}
+    assert by["SD-1"]["equipment_id"] is None and by["SD-1"]["mep_status"] is None
+    assert by["SD-2"]["equipment_id"] == str(live.id)
+
+
 async def test_code_collision_prefers_pool_over_demo_and_trims(client, ctx, db_session):
     demo = Equipment(equipment_name="Demo", bcm_code="SN-1", asset_number="AD-1",
                      status=EquipmentStatus.AVAILABLE_AT_POOL, equipment_source="demo")

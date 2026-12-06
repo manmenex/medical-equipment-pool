@@ -102,7 +102,9 @@ async def build_report(db: AsyncSession, now: datetime | None = None) -> Mismatc
     eq_by_code: dict[str, Equipment] = {}
     if codes:
         eqs = (await db.execute(
-            select(Equipment).where(func.lower(func.trim(Equipment.bcm_code)).in_(codes))
+            select(Equipment).where(
+                func.lower(func.trim(Equipment.bcm_code)).in_(codes), Equipment.deleted_at.is_(None)
+            )
         )).scalars().all()
         # A code can collide (demo/loan devices keep a serial in the BCM field): prefer a
         # pool device, then one not returned to its owner. There is no soft-delete column.
