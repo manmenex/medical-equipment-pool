@@ -339,29 +339,3 @@ describe("equipment detail: switch source (D39)", () => {
     expect(screen.queryByRole("button", { name: "เปลี่ยนประเภทเครื่อง" })).not.toBeInTheDocument();
   });
 });
-
-describe("equipment detail: switch source while dispatched (D39)", () => {
-  it("asks for confirmation naming the N Smart manual fix before switching", async () => {
-    getEquipment.mockResolvedValue(eq({ status: "issued_to_ward" }));
-    updateEquipment.mockResolvedValue(eq({ status: "issued_to_ward", equipment_source: "pool", owner_company: null }));
-    renderDetail();
-    await userEvent.click(await screen.findByRole("button", { name: "เปลี่ยนประเภทเครื่อง" }));
-    const group = screen.getByRole("group", { name: "เปลี่ยนประเภทเครื่อง" });
-    await userEvent.selectOptions(within(group).getByRole("combobox"), "pool");
-    await userEvent.click(within(group).getByRole("button", { name: "บันทึก" }));
-    expect(updateEquipment).not.toHaveBeenCalled();
-    expect(within(group).getByRole("alert")).toHaveTextContent("ต้องแก้ใน N Smart เอง");
-    await userEvent.click(within(group).getByRole("button", { name: "ยืนยันเปลี่ยน" }));
-    await waitFor(() => expect(updateEquipment).toHaveBeenCalledWith("eq-d1", { equipment_source: "pool" }));
-  });
-
-  it("does not ask when the device has no open dispatch", async () => {
-    getEquipment.mockResolvedValue(eq());
-    updateEquipment.mockResolvedValue(eq({ equipment_source: "loan" }));
-    renderDetail();
-    await userEvent.click(await screen.findByRole("button", { name: "เปลี่ยนประเภทเครื่อง" }));
-    const group = screen.getByRole("group", { name: "เปลี่ยนประเภทเครื่อง" });
-    await userEvent.click(within(group).getByRole("button", { name: "บันทึก" }));
-    await waitFor(() => expect(updateEquipment).toHaveBeenCalledWith("eq-d1", { equipment_source: "pool" }));
-  });
-});

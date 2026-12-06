@@ -341,7 +341,6 @@ export function EquipmentDetailPage() {
                 equipmentId={equipment.id}
                 current={equipment.equipment_source ?? "pool"}
                 currentOwner={equipment.owner_company ?? ""}
-                dispatched={equipment.status === "issued_to_ward"}
                 onDone={() => {
                   queryClient.invalidateQueries({ queryKey: ["equipment"] });
                   queryClient.invalidateQueries({ queryKey: ["dashboard"] });
@@ -630,7 +629,7 @@ function AccessoryEditor({
           setClamp(hasClamp);
           setEditing(true);
         }}
-        className="self-start rounded-lg border border-[var(--border)] px-3 py-1 text-sm"
+        className="min-h-11 self-start rounded-lg border border-[var(--border)] px-3 py-1 text-sm"
       >
         แก้ไขสายชาร์จ / Clamp
       </button>
@@ -652,11 +651,11 @@ function AccessoryEditor({
           type="button"
           onClick={() => void save()}
           disabled={busy}
-          className="self-start rounded-lg bg-status-borrowed px-3 py-1 font-medium text-white disabled:opacity-50"
+          className="min-h-11 self-start rounded-lg bg-status-borrowed px-3 py-1 font-medium text-white disabled:opacity-50"
         >
           บันทึก
         </button>
-        <button type="button" onClick={() => setEditing(false)} disabled={busy} className="self-start rounded-lg border border-[var(--border)] px-3 py-1">
+        <button type="button" onClick={() => setEditing(false)} disabled={busy} className="min-h-11 self-start rounded-lg border border-[var(--border)] px-3 py-1">
           ยกเลิก
         </button>
       </div>
@@ -724,13 +723,11 @@ function SourceSwitcher({
   equipmentId,
   current,
   currentOwner,
-  dispatched,
   onDone,
 }: {
   equipmentId: string;
   current: EquipmentSource;
   currentOwner: string;
-  dispatched: boolean;
   onDone: () => void;
 }) {
   const options = (["pool", "demo", "loan"] as EquipmentSource[]).filter((o) => o !== current);
@@ -738,7 +735,6 @@ function SourceSwitcher({
   const [target, setTarget] = useState<EquipmentSource>(options[0]);
   const [owner, setOwner] = useState(currentOwner);
   const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const needsOwner = target !== "pool" && current === "pool";
 
@@ -768,7 +764,7 @@ function SourceSwitcher({
           setError(null);
           setEditing(true);
         }}
-        className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm font-medium"
+        className="min-h-11 rounded-lg border border-[var(--border)] px-4 py-2 text-sm font-medium"
       >
         เปลี่ยนประเภทเครื่อง
       </button>
@@ -780,7 +776,7 @@ function SourceSwitcher({
         เปลี่ยนเป็น
         <select
           value={target}
-          onChange={(e) => { setConfirming(false); setTarget(e.target.value as EquipmentSource); }}
+          onChange={(e) => setTarget(e.target.value as EquipmentSource)}
           className="rounded-lg border border-[var(--border)] bg-transparent px-2 py-1.5"
         >
           {options.map((o) => (
@@ -800,25 +796,17 @@ function SourceSwitcher({
         เปลี่ยนเฉพาะประเภทเครื่อง ไม่แก้รหัส BCM และไม่แก้ธุรกรรมที่เปิดอยู่ (แก้รหัสแยกต่างหากหากจำเป็น)
         {target === "pool" ? " · จะล้างชื่อเจ้าของเครื่องและกำหนดคืน" : ""}
       </p>
-      {confirming && (
-        <p role="alert" className="rounded-lg border border-amber-500/60 p-2 text-amber-400">
-          {target === "pool"
-            ? "เครื่องนี้มีการเบิกค้างอยู่: ระบบไม่เคยส่งรายการเบิกให้เครื่องมือคีย์ ตอนรับคืนรายการรับคืนจะไปถึงเครื่องมือโดยไม่มีรายการเบิกคู่กัน"
-            : "เครื่องนี้มีการเบิกค้างอยู่: ระบบจะไม่ส่งข้อมูลเครื่องนี้ให้เครื่องมือคีย์อีก เครื่องมือจะไม่ได้รับรายการรับคืน"}{" "}
-          ต้องแก้ใน N Smart เอง
-        </p>
-      )}
       {error && <p role="alert" className="text-status-repair">{error}</p>}
       <div className="flex gap-2">
         <button
           type="button"
-          onClick={() => (dispatched && !confirming ? setConfirming(true) : void save())}
+          onClick={() => void save()}
           disabled={busy || (needsOwner && !owner.trim())}
-          className="rounded-lg bg-status-borrowed px-3 py-1.5 font-medium text-white disabled:opacity-50"
+          className="min-h-11 rounded-lg bg-status-borrowed px-3 py-1.5 font-medium text-white disabled:opacity-50"
         >
-          {confirming ? "ยืนยันเปลี่ยน" : "บันทึก"}
+          บันทึก
         </button>
-        <button type="button" onClick={() => { setConfirming(false); setEditing(false); }} disabled={busy} className="rounded-lg border border-[var(--border)] px-3 py-1.5">
+        <button type="button" onClick={() => setEditing(false)} disabled={busy} className="min-h-11 rounded-lg border border-[var(--border)] px-3 py-1.5">
           ยกเลิก
         </button>
       </div>
