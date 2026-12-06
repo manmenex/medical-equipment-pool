@@ -14,7 +14,7 @@ const fetchStandbyLineWards = vi.fn();
 const saveStandbyLineWards = vi.fn();
 const downloadDailySummary = vi.fn();
 let mockRole = "equipment_pool_staff";
-let lineExcluded: string[] = [];
+let lineByCutoff: Record<StandbyCutoff, string[]> = { night: [], day: [] };
 
 vi.mock("@/hooks/useAuth", async () => {
   const actual = await vi.importActual<typeof import("@/hooks/useAuth")>("@/hooks/useAuth");
@@ -90,15 +90,15 @@ function setup() {
 beforeEach(() => {
   nsmartState = { used: true, reported_at: "2026-07-28T13:10:00Z", stale_reported_at: null, source_text: "" };
   mockRole = "equipment_pool_staff";
-  lineExcluded = [];
-  fetchStandbyLineWards.mockImplementation(async () => lineExcluded);
-  saveStandbyLineWards.mockImplementation(async (ids: string[]) => {
-    lineExcluded = ids;
+  lineByCutoff = { night: [], day: [] };
+  fetchStandbyLineWards.mockImplementation(async (c: StandbyCutoff) => lineByCutoff[c]);
+  saveStandbyLineWards.mockImplementation(async (c: StandbyCutoff, ids: string[]) => {
+    lineByCutoff[c] = ids;
     return ids;
   });
   fetchStandbySummary.mockImplementation(async (_d: string, c: StandbyCutoff) => summary(c));
-  fetchStandbyText.mockImplementation(async () =>
-    ["Infusion pump standby", "28/07/2026", ...["W5A = 2 เครื่อง", "W5B = -"].filter((l) => !lineExcluded.includes(`ward:${l.slice(0, 3)}`))].join("\n"),
+  fetchStandbyText.mockImplementation(async (_d: string, c: StandbyCutoff) =>
+    ["Infusion pump standby", "28/07/2026", ...["W5A = 2 เครื่อง", "W5B = -"].filter((l) => !lineByCutoff[c].includes(`ward:${l.slice(0, 3)}`))].join("\n"),
   );
 });
 afterEach(() => vi.clearAllMocks());
@@ -155,8 +155,20 @@ describe("StandbySummaryPage", () => {
     await waitFor(() =>
       expect(saveStandbyOverride).toHaveBeenCalledWith(expect.any(String), "night", "ward:W5A", 5),
     );
-    expect(await screen.findByTestId("hint-ward:W5A")).toHaveTextContent("ระบบ: 2");
+    const hint = await screen.findByTestId("hint-ward:W5A");
+    expect(hint).toHaveTextContent("ระบบ: 2");
     expect(tableInput("Stand By W5A")).toHaveValue(5);
+    // Owner 2026-12-06: the hint + reset sit in their own column AFTER the LINE checkbox column, so the
+    // count inputs stay in one aligned column (the input's cell holds nothing but the input).
+    const row = hint.closest("tr") as HTMLElement;
+    const cells = Array.from(row.querySelectorAll("th, td"));
+    const inputCell = tableInput("Stand By W5A").closest("td");
+    const lineCell = within(row).getByRole("checkbox", { name: /ในข้อความ LINE/ }).closest("td");
+    const hintCell = hint.closest("td");
+    expect(cells.indexOf(inputCell as Element)).toBeLessThan(cells.indexOf(lineCell as Element));
+    expect(cells.indexOf(lineCell as Element)).toBeLessThan(cells.indexOf(hintCell as Element));
+    expect(inputCell).not.toContainElement(hint);
+    expect(within(inputCell as HTMLElement).queryByRole("button")).toBeNull();
 
     saveStandbyOverride.mockResolvedValueOnce(summary("night"));
     await user.click(within(screen.getByTestId("standby-table")).getByRole("button", { name: "คืนค่าระบบ Stand By W5A" }));
@@ -352,17 +364,17 @@ describe("StandbySummaryPage", () => {
       expect(box).toBeChecked();
       await waitFor(() => expect(screen.getByTestId("standby-text")).toHaveTextContent("W5A = 2 เครื่อง"));
       await user.click(box);
-      await waitFor(() => expect(saveStandbyLineWards).toHaveBeenCalledWith(["ward:W5A"]));
+      await waitFor(() => expect(saveStandbyLineWards).toHaveBeenCalledWith("night", ["ward:W5A"]));
       await waitFor(() => expect(screen.getByTestId("standby-text")).not.toHaveTextContent("W5A"));
       expect(screen.getByTestId("standby-text")).toHaveTextContent("W5B = -");
       expect(await lineBox("W5A")).not.toBeChecked();
       await user.click(await lineBox("W5A"));
-      await waitFor(() => expect(saveStandbyLineWards).toHaveBeenLastCalledWith([]));
+      await waitFor(() => expect(saveStandbyLineWards).toHaveBeenLastCalledWith("night", []));
       await waitFor(() => expect(screen.getByTestId("standby-text")).toHaveTextContent("W5A = 2 เครื่อง"));
     });
 
     it("loads the stored exclusions from the server", async () => {
-      lineExcluded = ["ward:W5B"];
+      lineByCutoff.night = ["ward:W5B"];
       setup();
       expect(await lineBox("W5B")).not.toBeChecked();
       expect(await lineBox("W5A")).toBeChecked();
@@ -387,16 +399,39 @@ describe("StandbySummaryPage", () => {
     it("select all / clear sets every ward on or off", async () => {
       mockRole = "administrator";
       const user = userEvent.setup();
-      lineExcluded = ["ward:W5A"];
+      lineByCutoff.night = ["ward:W5A"];
       setup();
       await lineBox("W5A");
       await user.click(screen.getByRole("button", { name: "ล้าง" }));
-      await waitFor(() => expect(saveStandbyLineWards).toHaveBeenLastCalledWith(["ward:W5A", "ward:W5B"]));
+      await waitFor(() => expect(saveStandbyLineWards).toHaveBeenLastCalledWith("night", ["ward:W5A", "ward:W5B"]));
       await waitFor(() => expect(screen.getByTestId("standby-text")).not.toHaveTextContent("W5B"));
       await user.click(screen.getByRole("button", { name: "เลือกทั้งหมด" }));
-      await waitFor(() => expect(saveStandbyLineWards).toHaveBeenLastCalledWith([]));
+      await waitFor(() => expect(saveStandbyLineWards).toHaveBeenLastCalledWith("night", []));
       await waitFor(() => expect(screen.getByTestId("standby-text")).toHaveTextContent("W5B = -"));
       expect(await lineBox("W5A")).toBeChecked();
+    });
+
+    it("keeps a separate selection for Night and Day (D40)", async () => {
+      mockRole = "administrator";
+      const user = userEvent.setup();
+      lineByCutoff = { night: ["ward:W5A"], day: ["ward:W5B"] };
+      setup();
+      expect(await screen.findByTestId("standby-line-shift")).toHaveTextContent("LINE (Night)");
+      expect(await lineBox("W5A")).not.toBeChecked();
+      expect(await lineBox("W5B")).toBeChecked();
+      await user.click(screen.getByRole("button", { name: /สรุปกะ Day/ }));
+      await waitFor(() => expect(screen.getByTestId("standby-line-shift")).toHaveTextContent("LINE (Day)"));
+      await waitFor(() => expect(fetchStandbyLineWards).toHaveBeenCalledWith("day"));
+      await waitFor(async () => expect(await lineBox("W5B")).not.toBeChecked());
+      expect(await lineBox("W5A")).toBeChecked();
+      // Day's own select-all / clear writes the Day selection only; Night stays as it was.
+      await user.click(screen.getByRole("button", { name: "ล้าง" }));
+      await waitFor(() => expect(saveStandbyLineWards).toHaveBeenLastCalledWith("day", ["ward:W5A", "ward:W5B"]));
+      expect(lineByCutoff.night).toEqual(["ward:W5A"]);
+      await user.click(screen.getByRole("button", { name: /สรุปกะ Night/ }));
+      await waitFor(() => expect(screen.getByTestId("standby-line-shift")).toHaveTextContent("LINE (Night)"));
+      await waitFor(async () => expect(await lineBox("W5B")).toBeChecked());
+      expect(await lineBox("W5A")).not.toBeChecked();
     });
   });
 });

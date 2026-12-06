@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
@@ -80,14 +81,19 @@ async def put_quick_presets(
     return after
 
 
-async def load_standby_line_excluded(db: AsyncSession) -> list[str]:
-    row = await db.get(AppSetting, SETTING_STANDBY_LINE_EXCLUDED)
+async def load_standby_line_excluded(db: AsyncSession, cutoff: Literal["night", "day"]) -> list[str]:
+    """Ward row keys hidden from the LINE text of one cut-off (D40: Night and Day are separate)."""
+    row = await db.get(AppSetting, SETTING_STANDBY_LINE_EXCLUDED[cutoff])
     return list(row.value.get("ward_ids", [])) if row else []
 
 
 @router.get("/standby-line-wards", response_model=StandbyLineWards)
-async def get_standby_line_wards(db: AsyncSession = Depends(get_db), _user=Depends(get_current_user)):
-    return StandbyLineWards(excluded_ward_ids=await load_standby_line_excluded(db))
+async def get_standby_line_wards(
+    cutoff: Literal["night", "day"],
+    db: AsyncSession = Depends(get_db),
+    _user=Depends(get_current_user),
+):
+    return StandbyLineWards(cutoff=cutoff, excluded_ward_ids=await load_standby_line_excluded(db, cutoff))
 
 
 # Per-key allow-list: only this setting is writable by pool staff; all other keys stay admin-only.
@@ -98,12 +104,14 @@ async def put_standby_line_wards(
     db: AsyncSession = Depends(get_db),
     actor=Depends(require_roles(ROLE_ADMINISTRATOR, ROLE_EQUIPMENT_POOL_STAFF)),
 ):
-    before = await load_standby_line_excluded(db)
+    cutoff = payload.cutoff
+    before = await load_standby_line_excluded(db, cutoff)
     now = datetime.now(timezone.utc)
     value = {"ward_ids": payload.excluded_ward_ids}
-    row = await db.get(AppSetting, SETTING_STANDBY_LINE_EXCLUDED)
+    key = SETTING_STANDBY_LINE_EXCLUDED[cutoff]
+    row = await db.get(AppSetting, key)
     if row is None:
-        db.add(AppSetting(key=SETTING_STANDBY_LINE_EXCLUDED, value=value, updated_at=now, updated_by=actor.id))
+        db.add(AppSetting(key=key, value=value, updated_at=now, updated_by=actor.id))
     else:
         row.value, row.updated_at, row.updated_by = value, now, actor.id
     await db.flush()
@@ -113,9 +121,9 @@ async def put_standby_line_wards(
         action=AUDIT_ACTION_UPDATE,
         entity_type=AUDIT_ENTITY_APP_SETTINGS,
         entity_id=None,
-        before={"standby_line_excluded_ward_ids": before},
-        after={"standby_line_excluded_ward_ids": payload.excluded_ward_ids},
+        before={"standby_line_excluded_ward_ids": before, "cutoff": cutoff},
+        after={"standby_line_excluded_ward_ids": payload.excluded_ward_ids, "cutoff": cutoff},
         request=request,
     )
     await db.commit()
-    return StandbyLineWards(excluded_ward_ids=payload.excluded_ward_ids)
+    return StandbyLineWards(cutoff=cutoff, excluded_ward_ids=payload.excluded_ward_ids)

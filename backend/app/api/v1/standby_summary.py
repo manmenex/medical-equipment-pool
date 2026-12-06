@@ -145,8 +145,8 @@ async def get_standby_summary_text(
 ):
     """The Owner's LINE-style message built from the effective values."""
     summary = await svc.build_summary(db, summary_date, cutoff)
-    # Shared admin setting: ward rows hidden from the LINE text only (never the Excel).
-    excluded = set(await load_standby_line_excluded(db))
+    # Per-cut-off setting (D40): ward rows hidden from this cut-off's LINE text only (never the Excel).
+    excluded = set(await load_standby_line_excluded(db, cutoff))
     return PlainTextResponse(svc.render_text(summary, excluded))
 
 
