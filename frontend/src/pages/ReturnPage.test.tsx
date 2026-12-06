@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
+import { useAuthStore } from "@/store/authStore";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,7 +27,7 @@ const EQ: Record<string, Equipment> = {
 function tx(id: string, eq: Equipment, ward = "ward-1", extra: Partial<TransactionOut> = {}): TransactionOut {
   return {
     id, transaction_no: `TX-${id}`,
-    equipment: { id: eq.id, asset_number: null, equipment_name: eq.equipment_name, status: "issued_to_ward" },
+    equipment: { id: eq.id, asset_number: null, bcm_code: eq.bcm_code, equipment_name: eq.equipment_name, status: "issued_to_ward" },
     quantity: 1, borrowed_at: "2026-11-25T01:00:00Z", returned_at: null, borrower_name: null, ward_id: ward,
     dispatch_type: null, routine_round: null, phone_number: null, receipt_outcome: null, legacy_condition_on_return: null,
     status: "open", notes: null, ...extra,
@@ -271,6 +272,8 @@ describe("receipt screen", () => {
     const toggle = await screen.findByRole("button", { name: /เครื่องที่ค้างอยู่ Ward A \(2\)/ });
     await user.click(toggle);
     expect(screen.queryByText("Ventilator")).not.toBeInTheDocument(); // Ward B's
+    // Owner 2026-12-06: each outstanding row names the BCM Code, not just the equipment type.
+    expect(screen.getAllByTestId("outstanding-bcm").map((e) => e.textContent)).toContain("BCM001");
     await user.click(screen.getByRole("button", { name: "เพิ่ม Infusion Pump" }));
     expect(await screen.findByRole("button", { name: "แก้ไข BCM001" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /เครื่องที่ค้างอยู่ Ward A \(1\)/ })).toBeInTheDocument();
@@ -375,6 +378,19 @@ describe("D28 prevention and undo (receipt)", () => {
     await addBcm(user, "BCM001");
     expect(await screen.findByRole("alert")).toHaveTextContent("BCM001 สแกนซ้ำ");
     expect(screen.getByRole("heading", { name: "สแกนเครื่อง (1 เครื่อง)" })).toBeInTheDocument();
+  });
+
+  it("undo bar after a receipt offers เปลี่ยนเครื่อง but never แก้ Ward", async () => {
+    useAuthStore.setState({ user: { id: "u", username: "u", full_name: "U", role: "equipment_pool_staff" } as never });
+    const user = userEvent.setup();
+    renderPage();
+    await addBcm(user, "BCM001");
+    await screen.findByRole("button", { name: "แก้ไข BCM001" });
+    await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
+    await screen.findByRole("button", { name: "บันทึกแล้ว · เลิกทำ (0:30)" });
+    expect(screen.getByRole("button", { name: "เปลี่ยนเครื่อง" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "แก้ Ward" })).toBeNull();
+    useAuthStore.setState({ user: null });
   });
 
   it("shows a 0:30 undo toast, reports a failed undo with the server message", async () => {

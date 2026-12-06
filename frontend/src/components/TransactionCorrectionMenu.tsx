@@ -139,7 +139,7 @@ export const N_SMART_VOID_WARNING =
 const TITLES: Record<Mode, string> = { void: "ยกเลิกรายการ", change: "เปลี่ยนเครื่อง", switch: "สลับงาน" };
 const DONE: Record<Mode, string> = { void: "ยกเลิกรายการแล้ว", change: "เปลี่ยนเครื่องแล้ว", switch: "สลับงานแล้ว" };
 
-function CorrectionDialog({
+export function CorrectionDialog({
   mode,
   transaction,
   onEditInstead,
@@ -174,23 +174,32 @@ function CorrectionDialog({
   const labelOf = (e: { bcm_code?: string | null; asset_number?: string | null; equipment_name: string }) =>
     e.bcm_code ?? e.asset_number ?? e.equipment_name;
 
-  const pickByBcm = async (text: string) => {
+  // Return the problem text (or nothing when found) so ScanBar can light its status line.
+  const pickByBcm = async (text: string): Promise<string | undefined> => {
     setError(null);
     try {
       const s = await resolveBcmText(text, false);
-      if (!s) return setError(`ไม่พบเครื่อง ${text}`);
+      if (!s) {
+        const m = `ไม่พบเครื่อง ${text}`;
+        setError(m);
+        return m;
+      }
       setTarget({ id: s.id, label: labelOf(await getEquipment(s.id)) });
     } catch (err) {
-      setError(apiErrorMessage(err, `ไม่พบเครื่อง ${text}`));
+      const m = apiErrorMessage(err, `ไม่พบเครื่อง ${text}`);
+      setError(m);
+      return m;
     }
   };
-  const pickByQr = async (raw: string) => {
+  const pickByQr = async (raw: string): Promise<string | undefined> => {
     setError(null);
     try {
       const eq = await resolveEquipmentByQr(raw);
       setTarget({ id: eq.id, label: labelOf(eq) });
     } catch (err) {
-      setError(apiErrorMessage(err, "ไม่พบเครื่องมือจาก QR ที่สแกน"));
+      const m = apiErrorMessage(err, "ไม่พบเครื่องมือจาก QR ที่สแกน");
+      setError(m);
+      return m;
     }
   };
 
@@ -225,7 +234,7 @@ function CorrectionDialog({
         aria-label={TITLES[mode]}
         onClick={(e) => e.stopPropagation()}
         onSubmit={submit}
-        className={`surface flex w-full max-w-sm flex-col gap-3 rounded-xl border p-4 ${MODAL_PANEL_SCROLL_CLASS}`}
+        className={`surface flex w-full max-w-md flex-col gap-3 rounded-xl border p-4 ${MODAL_PANEL_SCROLL_CLASS}`}
       >
         <h2 className="text-base font-semibold">{TITLES[mode]}</h2>
         <p className="text-sm text-[var(--text-muted)]">
@@ -249,7 +258,7 @@ function CorrectionDialog({
         {mode === "change" && (
           <div className="flex flex-col gap-2">
             <p className="text-sm font-medium">เครื่องที่ถูกต้อง *</p>
-            <ScanBar onBcm={(t) => void pickByBcm(t)} onQr={(r) => void pickByQr(r)} />
+            <ScanBar onBcm={pickByBcm} onQr={pickByQr} />
             {target && <p className="text-sm">เปลี่ยนเป็น <strong>{target.label}</strong></p>}
           </div>
         )}

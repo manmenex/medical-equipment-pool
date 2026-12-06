@@ -102,7 +102,7 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
         aria-modal="true"
         aria-label="แก้ไขงานนี้"
         onClick={(e) => e.stopPropagation()}
-        className={`surface flex w-full max-w-md flex-col gap-3 rounded-xl border p-4 ${MODAL_PANEL_SCROLL_CLASS}`}
+        className={`surface flex w-full max-w-md sm:max-w-lg flex-col gap-3 rounded-xl border p-4 ${MODAL_PANEL_SCROLL_CLASS}`}
       >
         <h2 className="text-base font-semibold">แก้ไขงานนี้</h2>
         <p className="text-sm text-[var(--text-muted)]">
@@ -191,7 +191,7 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
             aria-label="หอผู้ป่วย (สลับเป็นเบิกจ่าย)"
             value={wardId}
             onChange={(e) => setWardId(e.target.value)}
-            className="w-full rounded-lg border border-[var(--border)] bg-transparent px-3 py-3 text-base"
+            className="block w-full min-w-0 max-w-none rounded-lg border border-[var(--border)] bg-transparent px-3 py-3 text-base"
           >
             <option value="">- เลือกหอผู้ป่วย -</option>
             {(wards ?? []).map((w) => (
