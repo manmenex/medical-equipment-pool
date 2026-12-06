@@ -10,8 +10,15 @@ const REASON_LABELS: Record<string, string> = {
   "Correction: receipt voided": "แก้ไข: ยกเลิกการรับคืน",
 };
 
+// D41: a defective receipt writes "Returned as defective: <reason>".
+const DEFECTIVE_RECEIPT_PREFIX = "Returned as defective:";
+
 export function statusHistoryReasonLabel(reason: string): string {
-  return REASON_LABELS[reason.trim()] ?? reason;
+  const r = reason.trim();
+  if (r.startsWith(DEFECTIVE_RECEIPT_PREFIX)) {
+    return `${REASON_LABELS["Returned as defective"]}: ${r.slice(DEFECTIVE_RECEIPT_PREFIX.length).trim()}`;
+  }
+  return REASON_LABELS[r] ?? reason;
 }
 
 export function statusHistoryStatusLabel(status: string, wardName?: string | null): string {

@@ -10079,6 +10079,58 @@ opening-balance transactions are created.
   implementation PR follows (migration 0048).
 - **Status:** Approved; implementation follows.
 
+## 2026-12-06 (third set) — Defective reason, mark-defective button, pool staff may mark a device usable again (D41)
+
+- **Facts (Owner request, 2026-12-06):** the เครื่องชำรุด page (`/reports/defective`)
+  lists every device in `unavailable_defective` but not why. A device marked
+  defective without a receipt showed "-" in every receipt column, and nobody could
+  tell who marked it or when. Returning a defective device to `available_at_pool`
+  already exists (`POST /equipment/{id}/status`, audited, status history) but is
+  Administrator-only (PR10); no screen calls it, and no screen marks a device
+  defective manually either. Pool staff need to close a defective job themselves.
+- **Decision (Owner, 2026-12-06):** **D41**.
+  - **Reason for defective (required):** whenever a device becomes defective
+    through the application, a reason (เหตุผลที่เสีย) is required: at receipt with
+    outcome `defective` (single, batch, Return page, Monitor/correction dialogs) and
+    in any manual mark-defective action (new "แจ้งเสีย" button on the equipment
+    detail page, shown for `available_at_pool`; the existing status endpoint with
+    target `unavailable_defective`). Free text, trimmed, at most 500 characters,
+    entered as quick-pick chips (จอแตก/หน้าจอเสีย, สายชาร์จขาด/เสีย, Pole Clamp หัก,
+    เปิดไม่ติด/แบตเสีย, Alarm/Error, อื่นๆ) plus optional free text, stored as one
+    string. The UI says "ห้ามใส่ HN/ชื่อผู้ป่วย"; no HN, no patient name, no other
+    patient field is collected or recognised.
+  - **Receipt stays one atomic usable/defective operation:** the reason is an
+    attribute of that same receipt (`borrow_transactions.defect_reason`), written in
+    the same transaction as the close and the status change. It adds no state, no
+    second step and no cleaning step. A manual mark stores its reason in the
+    equipment status history (and the audit event), with time and operator.
+  - **Offline:** new offline receipts carry the reason. A queued receipt created
+    before this change (no reason) still replays and is stored with no reason; the
+    live API requires it, the replay/sync-review path does not reject for it.
+  - **Mark usable again ("ใช้งานได้แล้ว"):** Equipment Pool staff AND administrators
+    may move a device `unavailable_defective` -> `available_at_pool` with an
+    audited action and an optional note (at most 500 characters), from the
+    เครื่องชำรุด page and the equipment detail page. This reuses the existing
+    status endpoint and audit/status-history; it is a status correction, not a
+    repair/PM workflow: no repair tracking, no work order, no technician, no
+    cost, no parts. Decommissioning remains Administrator-only.
+  - **Reporting:** the เครื่องชำรุด page gets a "เหตุผล" column. Each row shows the
+    later of the latest defective receipt and the latest manual mark
+    (`available_at_pool` -> `unavailable_defective`) with time, who and reason;
+    soft-deleted equipment is excluded; a voided receipt is never the source.
+    Equipment history shows the reason on defective receipts and on status-change
+    entries.
+- **What it is not:** no new equipment state (still four), no cleaning state, no
+  new identifier, no patient data, no HN, no repair/PM/calibration/recall
+  workflow, no change to D8 (dispatching a defective device still needs the
+  warning and acknowledgement), no ward-to-ward tracking, no MEMS call.
+- **Amends:** `docs/BUSINESS_RULES.md` (role matrix: pool staff may reactivate;
+  Equipment receipt reason), PR10 capability-group note ("reactivate" moves out of
+  `ADMINISTRATOR_ONLY_ROLES`: the in-body check
+  `EQUIPMENT_STATUS_ADMINISTRATOR_ONLY_TARGETS` keeps only `decommissioned`).
+- **Source:** Owner request in chat, 2026-12-06. Docs-only Governance PR; the
+  implementation PR follows (migration 0049).
+
 ## 2026-12-06 (third set) — The keying tool may report N Smart vs MEP mismatches; shown as a display-only list (D42)
 
 - **Facts:** the external keying tool (NsmartReserve) can read N Smart's loan list

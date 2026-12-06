@@ -41,7 +41,7 @@ async def _dispatch(client, staff, equipment_id, ward_id, **extra):
 
 
 async def _receive(client, staff, tx_id, outcome="usable"):
-    resp = await client.post(f"/api/v1/return/{tx_id}", headers=staff, json={"receipt_outcome": outcome})
+    resp = await client.post(f"/api/v1/return/{tx_id}", headers=staff, json={"receipt_outcome": outcome, **({"defect_reason": "test defect"} if outcome == "defective" else {})})
     assert resp.status_code == 200, resp.text
 
 

@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 
+import { DefectReasonField } from "@/components/DefectReasonField";
 import { ChecksEditor } from "@/components/entry/ChecksEditor";
+import { defectReasonError } from "@/lib/defectReason";
 import { apiErrorMessage } from "@/services/api";
 import { listActiveBorrows, receiptBatch } from "@/services/borrow";
 import { batchErrorText, defaultChecks } from "@/services/checks";
@@ -59,6 +61,8 @@ export function QuickReceiptModal({
   // Same defaults as the Return page: usable, standard checks all OK, ward optional.
   const [outcome, setOutcome] = useState<ReceiptOutcome>("usable");
   const [contact, setContact] = useState("");
+  // D41: required when the outcome is defective.
+  const [defectReason, setDefectReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [checks, setChecks] = useState<Checks>(() => defaultChecks(kind));
@@ -86,6 +90,13 @@ export function QuickReceiptModal({
 
   const submit = async () => {
     if (busy || !cuffsReady) return;
+    if (outcome === "defective") {
+      const bad = defectReasonError(defectReason);
+      if (bad) {
+        setError(bad);
+        return;
+      }
+    }
     setBusy(true);
     setError(null);
     try {
@@ -105,6 +116,7 @@ export function QuickReceiptModal({
           {
             transaction_id: txId ?? undefined,
             receipt_outcome: outcome,
+            ...(outcome === "defective" ? { defect_reason: defectReason.trim() } : {}),
             checks,
             cuffs_returned: checks.kind === "cryo_cuff" ? checks.cuffs : null,
           },
@@ -145,6 +157,7 @@ export function QuickReceiptModal({
           ))}
         </div>
       </div>
+      {outcome === "defective" && <DefectReasonField value={defectReason} onChange={setDefectReason} />}
       {kind === "cryo_cuff" && cuffsReady && <ChecksEditor checks={checks} issuedCuffs={issued} onChange={setChecks} />}
       <input aria-label="ชื่อผู้ส่งคืน" placeholder="ชื่อผู้ส่งคืน" value={contact} maxLength={100} onChange={(e) => setContact(e.target.value)} className={inputCls} />
       {error && (

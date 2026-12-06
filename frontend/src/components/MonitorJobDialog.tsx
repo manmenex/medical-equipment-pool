@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState, type ReactNode } from "react";
 
+import { DefectReasonField } from "@/components/DefectReasonField";
+import { defectReasonError } from "@/lib/defectReason";
 import { ModalBackdrop, MODAL_PANEL_SCROLL_CLASS, useModalPanel } from "@/components/ModalBackdrop";
 import { N_SMART_VOID_WARNING, composeReason } from "@/components/TransactionCorrectionMenu";
 import { useQuickPresets } from "@/hooks/useQuickPresets";
@@ -40,6 +42,8 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
   const [preset, setPreset] = useState<string | null>(null);
   const [other, setOther] = useState("");
   const [outcome, setOutcome] = useState<ReceiptOutcome | null>(null);
+  // D41: one reason applies to every device received as defective in this job.
+  const [defectReason, setDefectReason] = useState("");
   const [wardId, setWardId] = useState("");
   const [busy, setBusy] = useState(false);
   const [editInstead, setEditInstead] = useState(false);
@@ -63,7 +67,9 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
   const locked = lockedFor === events;
   const eligible = events.filter((e) => !e.voided && progress[e.id]?.state !== "ok");
   const switchTo = kind === "dispatch" ? "รับคืน" : "เบิกจ่าย";
-  const switchReady = reasonOk && (kind === "dispatch" ? outcome !== null : !!wardId);
+  const switchReady =
+    reasonOk &&
+    (kind === "dispatch" ? outcome !== null && !(outcome === "defective" && defectReasonError(defectReason)) : !!wardId);
 
   const run = async (action: "void" | "switch") => {
     if (running.current || locked) return;
@@ -84,7 +90,9 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
         else {
           const res = await switchTransactionAction(
             e.id,
-            kind === "dispatch" ? { reason, outcome: outcome! } : { reason, ward_id: wardId },
+            kind === "dispatch"
+              ? { reason, outcome: outcome!, ...(outcome === "defective" ? { defect_reason: defectReason.trim() } : {}) }
+              : { reason, ward_id: wardId },
           );
           const id = res?.new_transaction?.id;
           if (!focus && id) focus = { id, kind: kind === "dispatch" ? "receipt" : "dispatch" };
@@ -238,6 +246,11 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
               </button>
             ))}
           </div>
+          {outcome === "defective" && (
+            <div className="mt-2">
+              <DefectReasonField value={defectReason} onChange={setDefectReason} />
+            </div>
+          )}
           </div>
         ) : (
           <select

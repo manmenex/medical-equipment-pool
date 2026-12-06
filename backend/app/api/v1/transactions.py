@@ -356,6 +356,7 @@ async def switch_transaction_action(
         user=user,
         reason=payload.reason,
         outcome=payload.outcome,
+        defect_reason=payload.defect_reason,
         ward_id=str(payload.ward_id) if payload.ward_id else None,
         request=request,
     )

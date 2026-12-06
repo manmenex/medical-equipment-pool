@@ -169,11 +169,14 @@ describe("Monitor job dialog (แก้ไขงานนี้)", () => {
     expect(sw).toBeDisabled();
     expect(within(dlg).getByText(/ใช้กับทุกเครื่อง/)).toBeInTheDocument();
     await user.click(within(dlg).getByRole("button", { name: "ชำรุด" }));
+    // D41: one reason applies to every device received as defective in the job.
+    expect(sw).toBeDisabled();
+    await user.click(within(dlg).getByRole("button", { name: "เปิดไม่ติด/แบตเสีย" }));
     expect(sw).toBeEnabled();
     await user.click(sw);
     await waitFor(() => expect(switchTransactionAction).toHaveBeenCalledTimes(2));
-    expect(switchTransactionAction).toHaveBeenCalledWith("1", { reason: "คีย์ผิด", outcome: "defective" });
-    expect(switchTransactionAction).toHaveBeenCalledWith("2", { reason: "คีย์ผิด", outcome: "defective" });
+    expect(switchTransactionAction).toHaveBeenCalledWith("1", { reason: "คีย์ผิด", outcome: "defective", defect_reason: "เปิดไม่ติด/แบตเสีย" });
+    expect(switchTransactionAction).toHaveBeenCalledWith("2", { reason: "คีย์ผิด", outcome: "defective", defect_reason: "เปิดไม่ติด/แบตเสีย" });
   });
 
   it("a double click runs one loop, and a re-run never resends succeeded items", async () => {

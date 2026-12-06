@@ -139,6 +139,7 @@ async def receipt_batch(
                 db,
                 transaction_id=transaction_id,
                 receipt_outcome=item.receipt_outcome,
+                defect_reason=item.defect_reason,
                 notes=payload.note,
                 received_by_user_id=user_id,
                 ip_address=ip_address,

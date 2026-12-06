@@ -425,8 +425,11 @@ async def return_equipment(
     receipt_checks: StandardChecks | CryoCuffChecks | None = None,
     cuffs_returned: CuffCounts | None = None,
     receipt_ward_id: uuid.UUID | None = None,
+    defect_reason: str | None = None,
     _commit: bool = True,
 ) -> BorrowTransaction:
+    # D41: ``defect_reason`` is stored only for a defective receipt, in the same
+    # atomic close; the live API schemas require it, replay paths may omit it.
     # D37: ``receipt_ward_id`` = the ward chosen at return (optional, validated).
     # See borrow(): ``_commit=False`` is for the D28 correction services only.
     # See borrow(): ``received_by_user_id`` is the recorded operator,
@@ -489,6 +492,7 @@ async def return_equipment(
         receipt_outcome=receipt_outcome.value, notes=notes, returned_at=returned_at,
         receipt_contact_name=ward_contact_name,
         receipt_ward_id=receipt_ward_id,
+        defect_reason=defect_reason,
         receipt_checks=receipt_checks.model_dump(mode="json") if receipt_checks is not None else None,
     )
     if not won:
@@ -532,6 +536,7 @@ async def return_equipment(
             "notes",
             "receipt_contact_name",
             "receipt_ward_id",
+            "defect_reason",
             "receipt_checks",
             "receipt_saved_at",
         ],
@@ -546,9 +551,13 @@ async def return_equipment(
         equipment,
         new_status=new_status,
         changed_by_user_id=actor_user_id,
-        reason=f"Returned as {receipt_outcome.value}",
+        # D41: the defect reason rides on the history row ("Returned as
+        # defective: <reason>"); the frontend label maps the fixed prefix.
+        reason=f"Returned as {receipt_outcome.value}" + (f": {tx.defect_reason}" if tx.defect_reason else ""),
     )
     audit_after = {"receipt_outcome": receipt_outcome.value}
+    if tx.defect_reason:
+        audit_after["defect_reason"] = tx.defect_reason
     if receipt_checks is not None:
         audit_after["checklist_kind"] = checklist_kind
     if returned_cuffs.total() > 0:
@@ -896,6 +905,7 @@ def _snapshot(tx: BorrowTransaction) -> dict:
         "receipt_contact_name": tx.receipt_contact_name,
         "receipt_keyer_label": tx.receipt_keyer_label,
         "receipt_checks": tx.receipt_checks,
+        "defect_reason": tx.defect_reason,
         "receipt_note": _split_return_note(tx.notes)[1] if tx.returned_at else None,
         "close_reason": tx.close_reason,
         "has_hn": tx.has_hn,
@@ -1167,6 +1177,7 @@ async def change_device(
         "dispatch_contact_name": tx.dispatch_contact_name,
         "receipt_contact_name": tx.receipt_contact_name,
         "receipt_ward_id": tx.receipt_ward_id,
+        "defect_reason": tx.defect_reason,
         "dispatch_keyer_label": tx.dispatch_keyer_label,
         "receipt_keyer_label": tx.receipt_keyer_label,
         "dispatch_checks": tx.dispatch_checks,
@@ -1232,6 +1243,7 @@ async def change_device(
                 returned_at=old["returned_at"],
                 ward_contact_name=old["receipt_contact_name"],
                 receipt_ward_id=old["receipt_ward_id"],
+                defect_reason=old["defect_reason"],
                 receipt_checks=_parse_checks(old["receipt_checks"]),
                 _commit=False,
             )
@@ -1258,6 +1270,7 @@ async def switch_action(
     user,
     reason: str,
     outcome: ReceiptOutcome = ReceiptOutcome.USABLE,
+    defect_reason: str | None = None,
     ward_id: str | None = None,
     request: Request | None = None,
 ) -> tuple[BorrowTransaction, BorrowTransaction]:
@@ -1317,6 +1330,7 @@ async def switch_action(
                 ward_contact_name=old_dispatch_contact,
                 # D37: the mistaken dispatch's ward is where the device came back from.
                 receipt_ward_id=tx.ward_id,
+                defect_reason=defect_reason,
                 _commit=False,
             )
             result_tx.receipt_keyer_label = old_dispatch_label

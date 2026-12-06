@@ -75,7 +75,7 @@ async def _dispatch(client, headers, eq, ward, **extra):
 
 async def _receive(client, headers, tx_id, outcome="usable", **extra):
     return await client.post(
-        f"/api/v1/return/{tx_id}", headers=headers, json={"receipt_outcome": outcome, **extra}
+        f"/api/v1/return/{tx_id}", headers=headers, json={"receipt_outcome": outcome, **({"defect_reason": "test defect"} if outcome == "defective" else {}), **extra}
     )
 
 
@@ -655,7 +655,7 @@ async def test_monitor_shows_checks_and_outstanding_cuffs(client, ctx):
 
 
 async def _set_status(client, admin, eq, status):
-    r = await client.post(f"/api/v1/equipment/{eq}/status", headers=admin, json={"status": status})
+    r = await client.post(f"/api/v1/equipment/{eq}/status", headers=admin, json={"status": status, "reason": "test defect"})
     assert r.status_code == 200, r.text
 
 
@@ -822,7 +822,7 @@ async def test_receipt_batch_mixed_targets_outcomes_and_isolation(client, ctx, d
             "note": "returned together",
             "items": [
                 {"transaction_id": ta["id"], "receipt_outcome": "usable", "checks": {**STD, "screen_ok": False}},
-                {"equipment_id": b, "receipt_outcome": "defective", "checks": CRYO, "cuffs_returned": {"knee": 1}},
+                {"equipment_id": b, "receipt_outcome": "defective", "defect_reason": "x", "checks": CRYO, "cuffs_returned": {"knee": 1}},
                 {"equipment_id": free, "receipt_outcome": "usable"},
                 {"transaction_id": tc["id"], "receipt_outcome": "usable", "checks": CRYO},
                 {"transaction_id": str(uuid.uuid4()), "receipt_outcome": "usable"},

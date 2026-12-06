@@ -17,6 +17,8 @@ import { useOfflineMode } from "@/hooks/useOfflineMode";
 import { effectiveCachedEquipment, enqueueOfflineReceipt, listReceiptCandidates, LocalOpError } from "@/offline/localOps";
 import { OfflineStoreError } from "@/offline/offlineStore";
 import { apiErrorMessage } from "@/services/api";
+import { DefectReasonField } from "@/components/DefectReasonField";
+import { defectReasonError } from "@/lib/defectReason";
 import { listActiveBorrows, receiptBatch, type ReceiptBatchItem } from "@/services/borrow";
 import { batchErrorText, defaultChecks, hasAbnormal, totalCuffs } from "@/services/checks";
 import { getDispatchCheck, getEquipment, resolveEquipmentByQr } from "@/services/equipment";
@@ -46,6 +48,8 @@ export interface ReceiptItem {
   issuedCuffs: Cuffs | null;
   checks: Checks;
   outcome: ReceiptOutcome;
+  /** D41: required when the outcome is defective. */
+  defectReason?: string;
   wardName?: string | null;
   /** Roadmap PR33 (D14): source badge (DEMO / ยืม). */
   source?: EquipmentSource;
@@ -65,7 +69,7 @@ export function ReturnPage() {
   const [searchParams] = useSearchParams();
   const presetEquipmentId = searchParams.get("equipment_id");
   const offline = useOfflineMode();
-  const { wards, departments } = useWardRefs(offline);
+  const { wards } = useWardRefs(offline);
   const bumpWardUsage = useUiStore((s) => s.bumpWardUsage);
   const setLastWard = useUiStore((s) => s.setLastWard);
 
@@ -74,7 +78,6 @@ export function ReturnPage() {
   const [tab, setTab] = useState<"receive" | "cuffs">("receive");
   const [wardId, setWardId] = useState("");
   const [contact, setContact] = useState("");
-  const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
   const [items, setItems] = useState<ReceiptItem[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
@@ -241,6 +244,17 @@ export function ReturnPage() {
 
   const submit = async () => {
     if (items.length === 0 || submittingRef.current) return;
+    // D41: every defective item needs a reason before anything is sent.
+    const missing = items.filter((i) => i.outcome === "defective" && defectReasonError(i.defectReason));
+    if (missing.length > 0) {
+      setItems((prev) =>
+        prev.map((i) =>
+          missing.includes(i) ? { ...i, error: defectReasonError(i.defectReason) ?? undefined } : { ...i, error: undefined },
+        ),
+      );
+      setEditing(missing[0].transactionId);
+      return;
+    }
     submittingRef.current = true;
     setSubmitting(true);
     setNotice(null);
@@ -255,6 +269,7 @@ export function ReturnPage() {
             await enqueueOfflineReceipt({
               transaction_id: it.transactionId,
               receipt_outcome: it.outcome,
+              ...(it.outcome === "defective" ? { defect_reason: it.defectReason?.trim() } : {}),
               notes: note || undefined,
               ward_contact_name: contactName ?? undefined,
               ward_id: wardId || undefined,
@@ -276,6 +291,7 @@ export function ReturnPage() {
       const payload: ReceiptBatchItem[] = sent.map((it) => ({
         transaction_id: it.transactionId,
         receipt_outcome: it.outcome,
+        ...(it.outcome === "defective" ? { defect_reason: it.defectReason?.trim() } : {}),
         checks: it.checks,
         cuffs_returned: cuffsOf(it.checks),
       }));
@@ -349,14 +365,10 @@ export function ReturnPage() {
             title="หอผู้ป่วยที่ส่งคืน"
             contactLabel="ชื่อผู้ส่งคืน"
             wards={wards}
-            departments={departments}
             wardId={wardId}
             onWardChange={setWardId}
             contact={contact}
             onContact={setContact}
-            phone={phone}
-            onPhone={setPhone}
-            showPhone={false}
           />
 
           {!offline && wardId && ward && (
@@ -476,6 +488,14 @@ export function ReturnPage() {
                               </button>
                             ))}
                           </div>
+                          {it.outcome === "defective" && (
+                            <div className="mt-2">
+                              <DefectReasonField
+                                value={it.defectReason ?? ""}
+                                onChange={(v) => patch(it.transactionId, { defectReason: v })}
+                              />
+                            </div>
+                          )}
                           {it.outcome === "usable" && hasAbnormal(it.checks) && (
                             <div role="alert" className="mt-2 rounded-lg border border-amber-500/60 bg-amber-500/10 p-2 text-sm">
                               <p>มีรายการไม่ปกติ – จะเปลี่ยนผลเป็น "เสีย" ไหม?</p>

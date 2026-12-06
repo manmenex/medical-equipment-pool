@@ -160,17 +160,63 @@ describe("dispatch screen layout", () => {
     expect(screen.queryByText(/HN/)).not.toBeInTheDocument();
   });
 
-  it("prefills the phone from the ward (department fallback) and keeps it editable", async () => {
+  it("has no phone input and never sends a phone (Owner 2026-12-06)", async () => {
     const user = userEvent.setup();
     renderPage();
     await pickWard(user, "Ward A");
-    expect(screen.getByLabelText("เบอร์โทร")).toHaveValue("1111");
-    await user.clear(screen.getByLabelText("เบอร์โทร"));
-    await user.type(screen.getByLabelText("เบอร์โทร"), "9999");
-    expect(screen.getByLabelText("เบอร์โทร")).toHaveValue("9999");
-    await user.clear(screen.getByLabelText("ค้นหาหอผู้ป่วย"));
-    await pickWard(user, "Ward B");
-    expect(screen.getByLabelText("เบอร์โทร")).toHaveValue("2222");
+    expect(screen.queryByLabelText("เบอร์โทร")).not.toBeInTheDocument();
+    await addBcm(user, "BCM001");
+    await screen.findByRole("button", { name: "แก้ไข BCM001" });
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" }));
+    await waitFor(() => expect(dispatchBatch).toHaveBeenCalled());
+    expect(dispatchBatch.mock.calls[0][0]).not.toHaveProperty("phone");
+  });
+
+  it("shows the item count as a bold green pill", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    expect(screen.getByTestId("scan-count")).toHaveTextContent("0");
+    await addBcm(user, "BCM001");
+    await screen.findByRole("button", { name: "แก้ไข BCM001" });
+    const pill = screen.getByTestId("scan-count");
+    expect(pill).toHaveTextContent("1");
+    expect(pill.className).toMatch(/font-bold/);
+    expect(pill.className).toMatch(/green/);
+  });
+
+  it("collapses the ward card to one line while the camera is open and expands on tap", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    // No ward selected: stays expanded even with the camera open.
+    await user.click(screen.getByRole("button", { name: "สแกน QR" }));
+    expect(screen.getByLabelText("ค้นหาหอผู้ป่วย")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "ปิดกล้อง" }));
+    await pickWard(user, "Ward A");
+    await user.type(screen.getByLabelText("ชื่อผู้รับ"), "คุณสมศรี");
+    await user.click(screen.getByRole("button", { name: "สแกน QR" }));
+    expect(screen.queryByLabelText("ค้นหาหอผู้ป่วย")).not.toBeInTheDocument();
+    expect(screen.getByTestId("ward-compact")).toHaveTextContent("Ward A · คุณสมศรี");
+    // The scan button stays reachable and the camera stays open.
+    expect(screen.getByRole("button", { name: "ปิดกล้อง" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "fake-qr-frame" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /แก้ไข/ }));
+    expect(screen.getByLabelText("ค้นหาหอผู้ป่วย")).toHaveValue("Ward A");
+    expect(screen.getByLabelText("ชื่อผู้รับ")).toHaveValue("คุณสมศรี");
+    expect(screen.getByRole("button", { name: "ปิดกล้อง" })).toBeInTheDocument();
+  });
+
+  it("scan status names the BCM and Thai device status, or the problem", async () => {
+    checkFor.e9 = { status: "decommissioned", warning: "decommissioned", dispatchable: false };
+    const user = userEvent.setup();
+    renderPage();
+    await addBcm(user, "BCM001");
+    await waitFor(() => expect(screen.getByTestId("scan-status")).toHaveTextContent("✓พบเครื่อง BCM001 · พร้อมใช้งาน"));
+    await addBcm(user, "BCM001");
+    await waitFor(() => expect(screen.getByTestId("scan-status")).toHaveTextContent("✗BCM001 สแกนซ้ำ"));
+    await addBcm(user, "NOPE");
+    await waitFor(() => expect(screen.getByTestId("scan-status")).toHaveTextContent("✗NOPE ไม่พบ"));
+    await addBcm(user, "BCM900");
+    await waitFor(() => expect(screen.getByTestId("scan-status")).toHaveTextContent("✗BCM900 ปลดระวางแล้ว"));
   });
 
   it("shows the most used wards as chips from local history", async () => {
@@ -286,7 +332,6 @@ describe("edit panel and checks", () => {
     expect(dispatchBatch.mock.calls[0][0]).toEqual({
       ward_id: "ward-1",
       ward_contact_name: "คุณสมศรี",
-      phone: "1111",
       note: "ด่วน",
       items: [{ equipment_id: "e1", checks: { kind: "standard", screen_ok: true, charger_ok: false, clamp_ok: true } }],
     });
@@ -574,13 +619,18 @@ describe("D28 prevention and undo (dispatch)", () => {
     const dlg = screen.getByRole("dialog", { name: "รับคืนเครื่อง" });
     expect(within(dlg).getByRole("button", { name: "ใช้งานได้" })).toHaveAttribute("aria-pressed", "true");
     await user.click(within(dlg).getByRole("button", { name: "เสีย" }));
+    // D41: the reason is required before the receipt is sent.
+    await user.click(within(dlg).getByRole("button", { name: "ยืนยันการรับคืน" }));
+    expect(receiptBatch).not.toHaveBeenCalled();
+    expect(within(dlg).getByRole("alert")).toHaveTextContent("กรุณาระบุเหตุผลที่เสีย");
+    await user.click(within(dlg).getByRole("button", { name: "จอแตก/หน้าจอเสีย" }));
     await user.type(within(dlg).getByLabelText("ชื่อผู้ส่งคืน"), "Nurse N");
     await user.click(within(dlg).getByRole("button", { name: "ยืนยันการรับคืน" }));
     await waitFor(() => expect(receiptBatch).toHaveBeenCalledTimes(1));
     const payload = receiptBatch.mock.calls[0][0];
     expect(payload.ward_contact_name).toBe("Nurse N");
     expect(payload.items).toHaveLength(1);
-    expect(payload.items[0]).toMatchObject({ transaction_id: "tx-open", receipt_outcome: "defective" });
+    expect(payload.items[0]).toMatchObject({ transaction_id: "tx-open", receipt_outcome: "defective", defect_reason: "จอแตก/หน้าจอเสีย" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     // State kept; the device stays listed, no longer flagged as out at a ward.
     expect(screen.getByTestId("loc")).toHaveTextContent("/borrow");

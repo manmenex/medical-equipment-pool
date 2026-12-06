@@ -78,8 +78,10 @@ export function canManageEquipmentMasterData(user: RoleLike): boolean {
   return hasRole(user, "administrator");
 }
 
+// D41: pool staff may mark a defective device usable again (audited status
+// correction); decommissioning stays administrator-only.
 export function canReactivateEquipment(user: RoleLike): boolean {
-  return hasRole(user, "administrator");
+  return hasRole(user, "administrator", "equipment_pool_staff");
 }
 
 export function canDecommissionEquipment(user: RoleLike): boolean {

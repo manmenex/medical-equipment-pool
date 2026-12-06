@@ -34,7 +34,7 @@ Equipment has exactly four states: `AVAILABLE_AT_POOL`, `ISSUED_TO_WARD`, `UNAVA
 
 ## Cleaning is not tracked
 
-Cleaning is a physical operational activity, not a digital one. It may occur before or after the receipt record is entered — the system does not require or assume any particular order. Cleaning is not represented as an equipment state and does not require a separate cleaning workflow: there is no cleaning state, cleaning-complete action, or cleaning-status field. Equipment receipt is one atomic digital operation with a binary outcome — a usable receipt ends at `AVAILABLE_AT_POOL`; a defective receipt ends at `UNAVAILABLE_DEFECTIVE`.
+Cleaning is a physical operational activity, not a digital one. It may occur before or after the receipt record is entered — the system does not require or assume any particular order. Cleaning is not represented as an equipment state and does not require a separate cleaning workflow: there is no cleaning state, cleaning-complete action, or cleaning-status field. Equipment receipt is one atomic digital operation with a binary outcome — a usable receipt ends at `AVAILABLE_AT_POOL`; a defective receipt ends at `UNAVAILABLE_DEFECTIVE` and carries a required reason (D41, an attribute of the same operation).
 
 - Printed form exception (D17, Owner Governance 2026-11-26): the daily printed forms end with the verbatim paper "Equipment Verify Checklist" (FI-CES-BCM-PO-001/2) listing devices received in the shift, with every check cell (Cleaner included) printed blank for hand completion. The system records nothing from it. D23 (2026-11-27) amends this: rows are pre-printed with ✓ in Cleaner, Function Test, Run Test, Battery Check and Pass (✓ in Fail instead of Pass when the receipt outcome was defective), as a printed template only; staff correct the paper by hand.
 - Source: `docs/ARCHITECTURE_DECISIONS.md` ("No cleaning workflow"); `AGENTS.md` (Domain Guardrails); `docs/audits/04-consolidated-implementation-plan.md` Part B.1. The binary outcome itself is now the request/response contract's own `receipt_outcome` field (Roadmap PR8B, `knowledge/adr/ADR-006-receipt-outcome-contract.md`), not only an internal mapping.
@@ -93,9 +93,11 @@ Dispatch and receipt (`backend/app/services/borrow_service.py`) are the only pat
 
 | Role | Capability |
 |---|---|
-| `administrator` | Everything below, plus: equipment master-data create/update/delete; reactivate defective equipment; decommission equipment; department/ward/location/category master-data create; user and role management; audit-log reads. |
-| `equipment_pool_staff` | Dispatch, receipt, ward correction, marking equipment defective; view/search/report surfaces. |
+| `administrator` | Everything below, plus: equipment master-data create/update/delete; decommission equipment; department/ward/location/category master-data create; user and role management; audit-log reads. |
+| `equipment_pool_staff` | Dispatch, receipt, ward correction, marking equipment defective (reason required), marking a defective device usable again (D41); view/search/report surfaces. |
 | `read_only` | View/search/report surfaces only — no write capability of any kind. |
+
+**⚠ Amended by D41 (2026-12-06): reactivating a defective device (`unavailable_defective` -> `available_at_pool`, audited, optional note) is open to Equipment Pool staff as well as administrators; decommissioning stays administrator-only. Marking a device defective requires a reason (≤500 characters, no HN/patient name), at receipt and in the manual action; the reason is an attribute of the atomic receipt. Not a repair/PM workflow.**
 
 `equipment_pool_staff` and `read_only` may both view every list/search surface (equipment, transactions, active borrows, master data) and export reports — a capability tier already available pre-PR10, preserved rather than narrowed. `backend/app/api/v1/deps.py` defines the canonical, centralized capability groups (`EQUIPMENT_POOL_OPERATION_ROLES`, `ADMINISTRATOR_ONLY_ROLES`, `VIEW_AND_REPORT_ROLES`, `WARD_CORRECTION_ROLES`) that every endpoint's role gate references — never an inline ad hoc role tuple. `frontend/src/hooks/useAuth.ts` mirrors this matrix exactly as a centralized capability layer (`canCorrectTransactionWard`, `canMarkEquipmentDefective`, `canManageEquipmentMasterData`, `canReactivateEquipment`, `canDecommissionEquipment`, `canManageUsers`, `canDispatchOrReceiveEquipment`); this is a usability-only gate, never a security boundary — the backend remains solely authoritative.
 

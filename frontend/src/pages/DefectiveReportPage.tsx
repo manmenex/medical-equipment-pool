@@ -1,13 +1,16 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
+import { MarkUsableAction } from "@/components/DefectiveStatusActions";
 import { ListSkeleton } from "@/components/Skeleton";
+import { canReactivateEquipment, useAuth } from "@/hooks/useAuth";
 import { apiErrorMessage } from "@/services/api";
 import { fetchDefective, type DefectiveRow } from "@/services/defectiveReport";
 import { listCategories } from "@/services/masterData";
 
-// Read-only list. No repair/PM workflow, no new state, no HN.
+// D41: the list is read-only apart from "ใช้งานได้แล้ว" (status correction back to
+// available_at_pool, audited, optional note). No repair/PM workflow, no new state, no HN.
 const fmt = (iso: string) =>
   new Intl.DateTimeFormat("th-TH", {
     timeZone: "Asia/Bangkok",
@@ -20,6 +23,8 @@ const fmt = (iso: string) =>
 
 const dash = (v: string | null) => v || "-";
 const name = (r: DefectiveRow) => `${r.source_badge ? `[${r.source_badge}] ` : ""}${r.equipment_name}`;
+const markedAt = (r: DefectiveRow) => r.marked_at ?? r.received_at;
+const whoMarked = (r: DefectiveRow) => r.marked_by ?? r.receiver;
 const brandModel = (r: DefectiveRow) => [r.brand, r.model].filter(Boolean).join(" ") || "-";
 
 function BcmLink({ r }: { r: DefectiveRow }) {
@@ -32,6 +37,18 @@ function BcmLink({ r }: { r: DefectiveRow }) {
 
 export function DefectiveReportPage() {
   const [categoryId, setCategoryId] = useState("");
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const canClose = canReactivateEquipment(user);
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["reports", "defective"] });
+    void queryClient.invalidateQueries({ queryKey: ["equipment"] });
+    void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+  };
+  const closeButton = (r: DefectiveRow) =>
+    canClose ? (
+      <MarkUsableAction equipmentId={r.equipment_id} label={`${r.bcm_code ?? ""} ${r.equipment_name}`.trim()} onDone={refresh} className="min-h-9 whitespace-nowrap rounded-lg border border-status-available px-3 py-1 text-xs font-medium text-status-available" />
+    ) : null;
   const categories = useQuery({ queryKey: ["categories"], queryFn: listCategories });
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ["reports", "defective", categoryId],
@@ -70,12 +87,14 @@ export function DefectiveReportPage() {
                   <th>BCM</th>
                   <th>เครื่อง</th>
                   <th>ยี่ห้อ/รุ่น</th>
-                  <th>วันที่รับคืน</th>
+                  <th>วันที่เสีย</th>
+                  <th>เหตุผล</th>
                   <th>Ward ที่คืน</th>
                   <th>Ward ที่เบิก</th>
                   <th>ผู้รับ</th>
                   <th>หมายเหตุ</th>
                   <th>ผ่านมา (วัน)</th>
+                  {canClose && <th>ปิดงานเสีย</th>}
                 </tr>
               </thead>
               <tbody>
@@ -89,12 +108,14 @@ export function DefectiveReportPage() {
                       {r.category && <div className="text-xs opacity-70">{r.category}</div>}
                     </td>
                     <td>{brandModel(r)}</td>
-                    <td>{r.received_at ? fmt(r.received_at) : "-"}</td>
+                    <td>{markedAt(r) ? fmt(markedAt(r) as string) : "-"}</td>
+                    <td className="max-w-[16rem] break-words">{dash(r.defect_reason)}</td>
                     <td>{dash(r.receipt_ward)}</td>
                     <td>{dash(r.dispatch_ward)}</td>
-                    <td>{dash(r.receiver)}</td>
+                    <td>{dash(whoMarked(r))}</td>
                     <td>{dash(r.notes)}</td>
                     <td>{r.days_since ?? "-"}</td>
+                    {canClose && <td>{closeButton(r)}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -114,17 +135,20 @@ export function DefectiveReportPage() {
                 </div>
                 <div className="opacity-70">{brandModel(r)}</div>
                 <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-                  <dt className="opacity-70">วันที่รับคืน</dt>
-                  <dd>{r.received_at ? fmt(r.received_at) : "-"}</dd>
+                  <dt className="opacity-70">วันที่เสีย</dt>
+                  <dd>{markedAt(r) ? fmt(markedAt(r) as string) : "-"}</dd>
+                  <dt className="opacity-70">เหตุผล</dt>
+                  <dd className="break-words">{dash(r.defect_reason)}</dd>
                   <dt className="opacity-70">Ward ที่คืน</dt>
                   <dd>{dash(r.receipt_ward)}</dd>
                   <dt className="opacity-70">Ward ที่เบิก</dt>
                   <dd>{dash(r.dispatch_ward)}</dd>
                   <dt className="opacity-70">ผู้รับ</dt>
-                  <dd>{dash(r.receiver)}</dd>
+                  <dd>{dash(whoMarked(r))}</dd>
                   <dt className="opacity-70">หมายเหตุ</dt>
                   <dd className="break-words">{dash(r.notes)}</dd>
                 </dl>
+                {canClose && <div className="mt-1">{closeButton(r)}</div>}
               </li>
             ))}
           </ul>

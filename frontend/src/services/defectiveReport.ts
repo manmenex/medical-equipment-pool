@@ -16,6 +16,11 @@ export interface DefectiveRow {
   receiver: string | null;
   notes: string | null;
   days_since: number | null;
+  // D41: why, when and by whom it was marked defective (receipt or manual mark).
+  defect_reason: string | null;
+  marked_at: string | null;
+  marked_by: string | null;
+  source: "receipt" | "manual" | null;
 }
 
 export interface DefectiveReport {

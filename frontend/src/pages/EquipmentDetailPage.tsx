@@ -4,6 +4,7 @@ import { KeyingBadge, useKeyingStatus } from "@/components/KeyingBadge";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
+import { MarkDefectiveAction, MarkUsableAction } from "@/components/DefectiveStatusActions";
 import { SOURCE_FILTER_LABELS, SourceBadge } from "@/components/SourceBadge";
 import { StatusBadge } from "@/components/StatusBadge";
 import { TransactionCorrectionMenu } from "@/components/TransactionCorrectionMenu";
@@ -13,7 +14,13 @@ import { apiErrorMessage } from "@/services/api";
 import { AddHnAction } from "@/components/entry/AddHnAction";
 import { HnReveal } from "@/components/entry/HnField";
 import { listTransactions } from "@/services/borrow";
-import { canDispatchOrReceiveEquipment, canManageEquipmentMasterData, useAuth } from "@/hooks/useAuth";
+import {
+  canDispatchOrReceiveEquipment,
+  canManageEquipmentMasterData,
+  canMarkEquipmentDefective,
+  canReactivateEquipment,
+  useAuth,
+} from "@/hooks/useAuth";
 import { getEquipment, getEquipmentHistory, returnToOwner, updateEquipment } from "@/services/equipment";
 import { listWards } from "@/services/masterData";
 import type { EquipmentSource, Shift,TransactionEventBasis, TransactionOut } from "@/types";
@@ -236,6 +243,12 @@ export function EquipmentDetailPage() {
     return <p className="text-sm text-[var(--text-muted)]">กำลังโหลด...</p>;
   }
 
+  const refreshAfterStatus = () => {
+    queryClient.invalidateQueries({ queryKey: ["equipment"] });
+    queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    queryClient.invalidateQueries({ queryKey: ["reports", "defective"] });
+  };
+
   const isDemoLoan = !!equipment.equipment_source && equipment.equipment_source !== "pool";
   const returned = !!equipment.returned_to_owner_at;
   // Roadmap PR33 (D14): administrator-only "คืนผู้ให้ยืม", only while available at the pool
@@ -323,6 +336,13 @@ export function EquipmentDetailPage() {
               >
                 เบิกเครื่องนี้
               </Link>
+            )}
+            {/* D41: manual mark-defective (reason required) and mark-usable-again (optional note). */}
+            {equipment.status === "available_at_pool" && !returned && canMarkEquipmentDefective(user) && (
+              <MarkDefectiveAction equipmentId={equipment.id} label={equipment.equipment_name} onDone={refreshAfterStatus} />
+            )}
+            {equipment.status === "unavailable_defective" && !returned && canReactivateEquipment(user) && (
+              <MarkUsableAction equipmentId={equipment.id} label={equipment.equipment_name} onDone={refreshAfterStatus} />
             )}
             {equipment.status === "issued_to_ward" && (
               <Link
@@ -510,6 +530,11 @@ export function EquipmentDetailPage() {
                   {tx.status === "closed" && tx.returned_at && (
                     <div className="text-[var(--text-muted)]" data-testid="tx-returned-from">
                       Ward ที่คืน: {tx.receipt_ward_id ? wardName(tx.receipt_ward_id) : "-"}
+                    </div>
+                  )}
+                  {tx.status === "closed" && tx.receipt_outcome === "defective" && tx.defect_reason && (
+                    <div className="text-xs" data-testid="tx-defect-reason">
+                      เหตุผลที่เสีย: {tx.defect_reason}
                     </div>
                   )}
                   <div className="text-xs text-[var(--text-muted)]">
