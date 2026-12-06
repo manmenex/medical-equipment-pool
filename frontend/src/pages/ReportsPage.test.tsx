@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ReportsPage } from "@/pages/ReportsPage";
+import { useAuthStore } from "@/store/authStore";
 
 const get = vi.hoisted(() => vi.fn());
 const downloadDailySummary = vi.hoisted(() => vi.fn());
@@ -38,6 +39,19 @@ function renderPage() {
     </QueryClientProvider>
   );
 }
+
+describe("ReportsPage defective link", () => {
+  afterEach(() => useAuthStore.setState({ user: null }));
+
+  it("shows the เครื่องชำรุด link for pool staff only", () => {
+    const { unmount } = renderPage();
+    expect(screen.queryByRole("link", { name: /เครื่องชำรุด/ })).not.toBeInTheDocument();
+    unmount();
+    useAuthStore.setState({ user: { role: "equipment_pool_staff" } as never });
+    renderPage();
+    expect(screen.getByRole("link", { name: /เครื่องชำรุด/ })).toHaveAttribute("href", "/reports/defective");
+  });
+});
 
 describe("ReportsPage layout", () => {
   it("renders every common-task card with its description", () => {

@@ -26,6 +26,9 @@ const ReportsPage = lazy(() => import("@/pages/ReportsPage").then((m) => ({ defa
 const OutstandingReportPage = lazy(() =>
   import("@/pages/OutstandingReportPage").then((m) => ({ default: m.OutstandingReportPage }))
 );
+const DefectiveReportPage = lazy(() =>
+  import("@/pages/DefectiveReportPage").then((m) => ({ default: m.DefectiveReportPage }))
+);
 const ReceiveReportPage = lazy(() =>
   import("@/pages/ReceiveReportPage").then((m) => ({ default: m.ReceiveReportPage }))
 );
@@ -113,6 +116,7 @@ export function App() {
               §12) -- additional, separate report screens, not a
               replacement for /reports. */}
           <Route path="/reports/outstanding" element={<OutstandingReportPage />} />
+          <Route path="/reports/defective" element={<DefectiveReportPage />} />
           <Route path="/reports/receive"element={<ReceiveReportPage />} />
           <Route path="/reports/issue" element={<IssueReportPage />} />
           {/* Roadmap PR17 Slice 4: the final PR17 report screen, same
