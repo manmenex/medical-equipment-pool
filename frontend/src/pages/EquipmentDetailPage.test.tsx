@@ -412,28 +412,44 @@ describe("EquipmentDetailPage transaction history pagination and load state (Roa
 });
 
 describe("EquipmentDetailPage D37 returned-from", () => {
-  it("shows คืนจาก only when the receipt ward differs from the dispatch ward", async () => {
+  it("always shows Ward ที่คืน on received entries, even when equal to the dispatch ward", async () => {
     listTransactions.mockResolvedValue(
-      page([
-        openTransaction,
-        { ...closedTransaction, receipt_ward_id: "ward-2" },
-      ]),
+      page([openTransaction, { ...closedTransaction, receipt_ward_id: "ward-2" }]),
     );
     renderPage();
     await waitForHistoryLoaded();
     const notes = screen.getAllByTestId("tx-returned-from");
     expect(notes).toHaveLength(1);
-    expect(notes[0]).toHaveTextContent("คืนจาก: Ward B");
+    expect(notes[0]).toHaveTextContent("Ward ที่คืน: Ward B");
     expect(rowFor("TX-CLOSED-1")).toContainElement(notes[0]);
   });
 
-  it("hides it when the receipt ward equals the dispatch ward or is not recorded", async () => {
+  it("shows the same ward when equal to the dispatch ward and a dash when not recorded", async () => {
     listTransactions.mockResolvedValue(
       page([openTransaction, { ...closedTransaction, receipt_ward_id: "ward-1" }]),
     );
     renderPage();
     await waitForHistoryLoaded();
-    expect(screen.queryByTestId("tx-returned-from")).not.toBeInTheDocument();
+    expect(screen.getByTestId("tx-returned-from")).toHaveTextContent("Ward ที่คืน: Ward A");
+  });
+
+  it("shows Ward ที่คืน: - for older records without receipt_ward_id", async () => {
+    listTransactions.mockResolvedValue(page([openTransaction, { ...closedTransaction, receipt_ward_id: null }]));
+    renderPage();
+    await waitForHistoryLoaded();
+    expect(screen.getByTestId("tx-returned-from")).toHaveTextContent("Ward ที่คืน: -");
+  });
+
+  it("shows a red ชำรุด badge for defective receipts and none for open entries", async () => {
+    listTransactions.mockResolvedValue(
+      page([openTransaction, { ...closedTransaction, receipt_outcome: "defective" }]),
+    );
+    renderPage();
+    await waitForHistoryLoaded();
+    const badges = screen.getAllByTestId("tx-outcome-badge");
+    expect(badges).toHaveLength(1);
+    expect(badges[0]).toHaveTextContent("ชำรุด");
+    expect(badges[0]).toHaveClass("bg-red-600");
   });
 });
 

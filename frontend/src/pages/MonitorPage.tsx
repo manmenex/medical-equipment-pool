@@ -584,12 +584,11 @@ export function MonitorPage() {
                                 </span>
                               )}
                             {e.kind === "receipt" && e.receipt_outcome && (
-                              <span className="ml-2 text-xs">
-                                (
-                                {e.receipt_outcome === "usable"
-                                  ? "ใช้งานได้"
-                                  : "ชำรุด"}
-                                )
+                              <span
+                                data-testid="receipt-outcome"
+                                className={`ml-2 rounded-full px-2 py-0.5 text-xs font-semibold text-white ${e.receipt_outcome === "usable" ? "bg-green-700" : "bg-red-600"}`}
+                              >
+                                {e.receipt_outcome === "usable" ? "ใช้งานได้" : "ชำรุด"}
                               </span>
                             )}
                           </li>

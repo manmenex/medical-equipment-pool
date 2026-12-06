@@ -176,7 +176,7 @@ describe("MonitorPage", () => {
     expect(screen.getByText(/Night/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /ICU/ }));
     expect(screen.getByText("BCM-R1")).toBeInTheDocument();
-    expect(screen.getByText("(ชำรุด)")).toBeInTheDocument();
+    expect(screen.getByText("ชำรุด")).toHaveClass("bg-red-600");
   });
 
   it("filters the loaded events by equipment category (ชนิดเครื่อง)", async () => {
