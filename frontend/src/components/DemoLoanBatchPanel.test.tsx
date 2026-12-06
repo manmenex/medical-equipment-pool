@@ -58,6 +58,28 @@ describe("DemoLoanBatchPanel (Roadmap PR33)", () => {
     }
   });
 
+  it("header select-all toggles a whole column and shows indeterminate when mixed", async () => {
+    renderPanel();
+    await paste("SN-1\nSN-2");
+    const allCharger = screen.getByLabelText("เลือกทั้งหมด มีสายชาร์จ") as HTMLInputElement;
+    const allClamp = screen.getByLabelText("เลือกทั้งหมด มี Clamp") as HTMLInputElement;
+    expect(allCharger).toBeChecked();
+    expect(allCharger.indeterminate).toBe(false);
+
+    await userEvent.click(allCharger);
+    expect(screen.getByLabelText("มีสายชาร์จ แถว 1")).not.toBeChecked();
+    expect(screen.getByLabelText("มีสายชาร์จ แถว 2")).not.toBeChecked();
+    expect(screen.getByLabelText("มี Clamp แถว 1")).toBeChecked(); // other column untouched
+
+    await userEvent.click(screen.getByLabelText("มี Clamp แถว 2"));
+    expect(allClamp.indeterminate).toBe(true);
+    expect(allClamp).not.toBeChecked();
+    await userEvent.click(allClamp);
+    expect(screen.getByLabelText("มี Clamp แถว 1")).toBeChecked();
+    expect(screen.getByLabelText("มี Clamp แถว 2")).toBeChecked();
+    expect(allClamp.indeterminate).toBe(false);
+  });
+
   it("keeps validate/save disabled until shared fields and rows are present", async () => {
     renderPanel();
     expect(screen.getByRole("button", { name: "ตรวจสอบ (dry run)" })).toBeDisabled();

@@ -95,12 +95,18 @@ export interface EquipmentCreatePayload {
   bcm_code?: string;
 }
 
+// Demo/loan devices only (administrator): accessories the device came with.
+export interface EquipmentAccessoryPayload {
+  has_charger?: boolean;
+  has_clamp?: boolean;
+}
+
 export async function createEquipment(payload: EquipmentCreatePayload): Promise<Equipment> {
   const resp = await api.post<Equipment>("/equipment", payload);
   return resp.data;
 }
 
-export async function updateEquipment(id: string, payload: Partial<EquipmentCreatePayload>): Promise<Equipment> {
+export async function updateEquipment(id: string, payload: Partial<EquipmentCreatePayload> & EquipmentAccessoryPayload): Promise<Equipment> {
   const resp = await api.patch<Equipment>(`/equipment/${id}`, payload);
   return resp.data;
 }

@@ -414,3 +414,24 @@ async def test_offline_snapshot_equipment_rows_have_source_and_returned_flag(cli
     item = resp.json()["items"][0]
     assert item["equipment_source"] == "demo" and item["returned_to_owner"] is True
     assert "item_no" not in item and "serial_number" not in item
+
+
+async def test_patch_demo_device_charger_clamp_flags(client, ctx):
+    eq = (await _register(client, ctx, ["ACC-1"]))["created"][0]["id"]
+    r = await client.patch(f"/api/v1/equipment/{eq}", headers=ctx["admin"], json={"has_charger": False})
+    assert r.status_code == 200, r.text
+    assert r.json()["has_charger"] is False and r.json()["has_clamp"] is True
+    r = await client.patch(f"/api/v1/equipment/{eq}", headers=ctx["admin"], json={"has_charger": True, "has_clamp": False})
+    assert r.json()["has_charger"] is True and r.json()["has_clamp"] is False
+    got = await client.get(f"/api/v1/equipment/{eq}", headers=ctx["admin"])
+    assert got.json()["has_clamp"] is False
+    assert got.json()["bcm_code"] == "ACC-1"
+
+
+async def test_patch_charger_flags_rejects_null_pool_and_non_admin(client, ctx):
+    eq = (await _register(client, ctx, ["ACC-2"]))["created"][0]["id"]
+    assert (await client.patch(f"/api/v1/equipment/{eq}", headers=ctx["admin"], json={"has_clamp": None})).status_code == 422
+    assert (await client.patch(f"/api/v1/equipment/{eq}", headers=ctx["staff"], json={"has_clamp": False})).status_code == 403
+    pool = await _pool_equipment(client, ctx, 7)
+    r = await client.patch(f"/api/v1/equipment/{pool['id']}", headers=ctx["admin"], json={"has_charger": False})
+    assert r.status_code == 400

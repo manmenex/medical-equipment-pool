@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { apiErrorMessage } from "@/services/api";
 import { registerDemoLoanBatch, type DemoLoanBatchResult, type DemoLoanShared } from "@/services/equipment";
@@ -17,6 +17,40 @@ import {
 // shared fields + one row per serial number (paste an Excel column), a
 // validate-only dry run with per-row errors, then an all-or-nothing commit.
 // For demo/loan devices the serial number is stored as the BCM Code.
+// Header "select all" for one boolean column: checked when every row is on,
+// indeterminate when mixed (the DOM-only `indeterminate` flag is set via ref).
+function ColumnToggle({
+  label,
+  rows,
+  field,
+  onToggle,
+}: {
+  label: string;
+  rows: BatchRow[];
+  field: "has_charger" | "has_clamp";
+  onToggle: (on: boolean) => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  const on = rows.filter((r) => r[field]).length;
+  const all = rows.length > 0 && on === rows.length;
+  const mixed = on > 0 && on < rows.length;
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = mixed;
+  }, [mixed]);
+  return (
+    <label className="inline-flex items-center gap-1">
+      <input
+        ref={ref}
+        type="checkbox"
+        aria-label={`เลือกทั้งหมด ${label}`}
+        checked={all}
+        onChange={(e) => onToggle(e.target.checked)}
+      />
+      {label}
+    </label>
+  );
+}
+
 const INPUT = "rounded-lg border border-[var(--border)] bg-transparent px-3 py-2";
 
 export function DemoLoanBatchPanel() {
@@ -56,6 +90,11 @@ export function DemoLoanBatchPanel() {
 
   const patchRow = (key: number, patch: Partial<BatchRow>) => {
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+    invalidateResult();
+  };
+
+  const setColumn = (field: "has_charger" | "has_clamp", on: boolean) => {
+    setRows((prev) => prev.map((r) => ({ ...r, [field]: on })));
     invalidateResult();
   };
 
@@ -179,8 +218,12 @@ export function DemoLoanBatchPanel() {
               <tr className="text-left text-[var(--text-muted)]">
                 <th className="py-1 pr-2">#</th>
                 <th className="py-1 pr-2">Serial Number</th>
-                <th className="py-1 pr-2">มีสายชาร์จ</th>
-                <th className="py-1 pr-2">มี Clamp</th>
+                <th className="py-1 pr-2">
+                  <ColumnToggle label="มีสายชาร์จ" rows={rows} field="has_charger" onToggle={(on) => setColumn("has_charger", on)} />
+                </th>
+                <th className="py-1 pr-2">
+                  <ColumnToggle label="มี Clamp" rows={rows} field="has_clamp" onToggle={(on) => setColumn("has_clamp", on)} />
+                </th>
                 <th className="py-1 pr-2">ผลตรวจสอบ</th>
                 <th />
               </tr>

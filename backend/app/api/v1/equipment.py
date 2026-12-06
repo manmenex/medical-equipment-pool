@@ -449,6 +449,10 @@ async def update_equipment(
     before = _serialize(equipment)
 
     update_data = payload.model_dump(exclude_unset=True)
+    if (
+        "has_charger" in update_data or "has_clamp" in update_data
+    ) and equipment.equipment_source not in DEMO_LOAN_SOURCES:
+        raise InvalidInputError("Charger/clamp flags can only be set on demo/loan equipment.")
     # Same canonicalization as create (See ADR-002) -- update uses an
     # identical normalization rule, never a looser one.
     if update_data.get("bcm_code") is not None:

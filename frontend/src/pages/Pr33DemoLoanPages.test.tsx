@@ -20,6 +20,7 @@ const searchEquipment = vi.fn();
 const getEquipment = vi.fn();
 const getEquipmentHistory = vi.fn();
 const returnToOwner = vi.fn();
+const updateEquipment = vi.fn();
 const listTransactions = vi.fn();
 const fetchMonitorEvents = vi.fn();
 
@@ -29,6 +30,7 @@ vi.mock("@/services/equipment", () => ({
   getEquipment: (...a: unknown[]) => getEquipment(...a),
   getEquipmentHistory: (...a: unknown[]) => getEquipmentHistory(...a),
   returnToOwner: (...a: unknown[]) => returnToOwner(...a),
+  updateEquipment: (...a: unknown[]) => updateEquipment(...a),
   createEquipment: vi.fn(),
   registerDemoLoanBatch: vi.fn(),
 }));
@@ -204,6 +206,26 @@ describe("equipment detail: badge and return to owner", () => {
     await userEvent.click(screen.getByRole("button", { name: "คืนผู้ให้ยืม" }));
     await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "ยืนยัน" }));
     await waitFor(() => expect(returnToOwner).toHaveBeenCalledWith("eq-d1"));
+  });
+
+  it("lets an administrator edit charger/clamp flags, and hides it from staff", async () => {
+    getEquipment.mockResolvedValue(eq());
+    updateEquipment.mockResolvedValue(eq({ has_charger: false, has_clamp: true }));
+    renderDetail();
+    await userEvent.click(await screen.findByRole("button", { name: "แก้ไขสายชาร์จ / Clamp" }));
+    const group = screen.getByRole("group", { name: "แก้ไขสายชาร์จ / Clamp" });
+    await userEvent.click(within(group).getByLabelText("มีสายชาร์จ"));
+    await userEvent.click(within(group).getByLabelText("มี Clamp"));
+    await userEvent.click(within(group).getByRole("button", { name: "บันทึก" }));
+    await waitFor(() => expect(updateEquipment).toHaveBeenCalledWith("eq-d1", { has_charger: false, has_clamp: true }));
+  });
+
+  it("does not offer charger/clamp editing to pool staff", async () => {
+    getEquipment.mockResolvedValue(eq());
+    mockUser = makeUser("equipment_pool_staff");
+    renderDetail();
+    await screen.findByRole("heading", { name: /Demo Pump/ });
+    expect(screen.queryByRole("button", { name: "แก้ไขสายชาร์จ / Clamp" })).not.toBeInTheDocument();
   });
 
   it("is offered only to administrators, only for available demo/loan devices", async () => {

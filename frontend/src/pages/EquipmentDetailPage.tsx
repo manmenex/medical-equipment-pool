@@ -14,7 +14,7 @@ import { AddHnAction } from "@/components/entry/AddHnAction";
 import { HnReveal } from "@/components/entry/HnField";
 import { listTransactions } from "@/services/borrow";
 import { canDispatchOrReceiveEquipment, canManageEquipmentMasterData, useAuth } from "@/hooks/useAuth";
-import { getEquipment, getEquipmentHistory, returnToOwner } from "@/services/equipment";
+import { getEquipment, getEquipmentHistory, returnToOwner, updateEquipment } from "@/services/equipment";
 import { listWards } from "@/services/masterData";
 import type { Shift, TransactionEventBasis, TransactionOut } from "@/types";
 
@@ -243,6 +243,9 @@ export function EquipmentDetailPage() {
   const canReturnToOwner =
     canManageEquipmentMasterData(user) && isDemoLoan && !returned && equipment.status === "available_at_pool";
 
+  // Administrator edits a demo/loan device's charger/clamp flags (backend authoritative).
+  const canEditAccessories = canManageEquipmentMasterData(user) && isDemoLoan && !returned;
+
   return (
     <div className="flex flex-col gap-4">
       <div className="surface flex flex-col gap-4 rounded-xl border p-4">
@@ -272,6 +275,19 @@ export function EquipmentDetailPage() {
               <dd>
                 {equipment.has_charger === false ? "ไม่มีสายชาร์จ" : "มีสายชาร์จ"} · {equipment.has_clamp === false ? "ไม่มี Clamp" : "มี Clamp"}
               </dd>
+              {canEditAccessories && (
+                <>
+                  <dt />
+                  <dd>
+                    <AccessoryEditor
+                      equipmentId={equipment.id}
+                      hasCharger={equipment.has_charger !== false}
+                      hasClamp={equipment.has_clamp !== false}
+                      onDone={() => queryClient.invalidateQueries({ queryKey: ["equipment"] })}
+                    />
+                  </dd>
+                </>
+              )}
               {returned && (
                 <>
                   <dt className="text-[var(--text-muted)]">สถานะการยืม</dt>
@@ -544,6 +560,80 @@ export function EquipmentDetailPage() {
             <li className="text-sm text-[var(--text-muted)]">ยังไม่มีประวัติ</li>
           )}
         </ol>
+      </div>
+    </div>
+  );
+}
+
+function AccessoryEditor({
+  equipmentId,
+  hasCharger,
+  hasClamp,
+  onDone,
+}: {
+  equipmentId: string;
+  hasCharger: boolean;
+  hasClamp: boolean;
+  onDone: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [charger, setCharger] = useState(hasCharger);
+  const [clamp, setClamp] = useState(hasClamp);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      await updateEquipment(equipmentId, { has_charger: charger, has_clamp: clamp });
+      setEditing(false);
+      onDone();
+    } catch (err) {
+      setError(apiErrorMessage(err, "บันทึกไม่สำเร็จ"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setCharger(hasCharger);
+          setClamp(hasClamp);
+          setEditing(true);
+        }}
+        className="self-start rounded-lg border border-[var(--border)] px-3 py-1 text-sm"
+      >
+        แก้ไขสายชาร์จ / Clamp
+      </button>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2" role="group" aria-label="แก้ไขสายชาร์จ / Clamp">
+      <label className="inline-flex items-center gap-2">
+        <input type="checkbox" checked={charger} onChange={(e) => setCharger(e.target.checked)} />
+        มีสายชาร์จ
+      </label>
+      <label className="inline-flex items-center gap-2">
+        <input type="checkbox" checked={clamp} onChange={(e) => setClamp(e.target.checked)} />
+        มี Clamp
+      </label>
+      {error && <p role="alert" className="text-status-repair">{error}</p>}
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={() => void save()}
+          disabled={busy}
+          className="self-start rounded-lg bg-status-borrowed px-3 py-1 font-medium text-white disabled:opacity-50"
+        >
+          บันทึก
+        </button>
+        <button type="button" onClick={() => setEditing(false)} disabled={busy} className="self-start rounded-lg border border-[var(--border)] px-3 py-1">
+          ยกเลิก
+        </button>
       </div>
     </div>
   );
