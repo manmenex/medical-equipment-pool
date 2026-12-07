@@ -181,7 +181,7 @@ describe("EquipmentDetailPage transaction history (Roadmap PR9B review round 2, 
   it("shows the full checklist item names for the dispatch and receipt checks", async () => {
     const std = { kind: "standard" as const, screen_ok: true, charger_ok: false, clamp_ok: true };
     openTransaction.dispatch_checks = std;
-    openTransaction.receipt_checks = { ...std, charger_ok: true };
+    closedTransaction.receipt_checks = { ...std, charger_ok: true };
     try {
       renderPage();
       await waitForHistoryLoaded();
@@ -191,18 +191,60 @@ describe("EquipmentDetailPage transaction history (Roadmap PR9B review round 2, 
       expect(screen.getByTestId("tx-receipt_checks")).toHaveTextContent("สายชาร์จไม่ขาด ✓");
     } finally {
       delete openTransaction.dispatch_checks;
-      delete openTransaction.receipt_checks;
+      delete closedTransaction.receipt_checks;
     }
   });
 
   it("D34: shows the keying badge for the dispatch and receipt of a transaction", async () => {
     getKeyingStatus.mockResolvedValue({
-      "tx-open-1": { dispatch: { status: "keyed", nsmart_ref: "RSV-7" }, receipt: { status: "pending" } },
+      "tx-closed-1": { dispatch: { status: "keyed", nsmart_ref: "RSV-7" }, receipt: { status: "pending" } },
     });
     renderPage();
     await waitForHistoryLoaded();
-    expect(await screen.findByText("เบิก: คีย์ N Smart แล้ว (RSV-7)")).toBeInTheDocument();
-    expect(screen.getByText("รับคืน: รอคีย์")).toBeInTheDocument();
+    const dispatchBlock = screen.getAllByTestId("tx-dispatch-block")[1];
+    const receiptBlock = screen.getByTestId("tx-receipt-block");
+    expect(await within(dispatchBlock).findByText("เบิก: คีย์ N Smart แล้ว (RSV-7)")).toBeInTheDocument();
+    expect(within(receiptBlock).getByText("รับคืน: รอคีย์")).toBeInTheDocument();
+  });
+
+  it("D34: shows a cancelled receipt badge on an open (undone) transaction outside the คืน block", async () => {
+    getKeyingStatus.mockResolvedValue({
+      "tx-open-1": { dispatch: { status: "keyed", nsmart_ref: "RSV-7" }, receipt: { status: "cancelled" } },
+    });
+    renderPage();
+    await waitForHistoryLoaded();
+    const line = await screen.findByTestId("tx-receipt-badge-line");
+    expect(within(line).getByText("รับคืน: ถูกยกเลิก – ตรวจ N Smart")).toBeInTheDocument();
+    expect(screen.getAllByTestId("tx-receipt-block")).toHaveLength(1);
+  });
+
+  it("D34: shows a cancelled receipt badge on a voided transaction", async () => {
+    listTransactions.mockResolvedValue(
+      page([{ ...openTransaction, status: "voided", void_reason: "ผิดเครื่อง" }, closedTransaction]),
+    );
+    getKeyingStatus.mockResolvedValue({
+      "tx-open-1": { receipt: { status: "cancelled" } },
+    });
+    renderPage();
+    await waitForHistoryLoaded();
+    const line = await screen.findByTestId("tx-receipt-badge-line");
+    expect(within(line).getByText("รับคืน: ถูกยกเลิก – ตรวจ N Smart")).toBeInTheDocument();
+  });
+
+  it("groups history lines into a เบิก block and a คืน block (คืน only when returned)", async () => {
+    renderPage();
+    await waitForHistoryLoaded();
+    const dispatchBlocks = screen.getAllByTestId("tx-dispatch-block");
+    const receiptBlocks = screen.getAllByTestId("tx-receipt-block");
+    expect(dispatchBlocks).toHaveLength(2);
+    expect(receiptBlocks).toHaveLength(1);
+    expect(within(receiptBlocks[0]).getByText("คืน")).toBeInTheDocument();
+    expect(within(receiptBlocks[0]).getByTestId("tx-returned-from")).toBeInTheDocument();
+    expect(within(receiptBlocks[0]).getByText(/^รับคืน /)).toBeInTheDocument();
+    expect(within(dispatchBlocks[0]).getByText(/Ward ที่รับ \(ณ วันเบิก\)/)).toBeInTheDocument();
+    expect(within(dispatchBlocks[0]).getByText(/^เบิก /)).toBeInTheDocument();
+    // Open transaction: no return block, duration stays in the เบิก block.
+    expect(within(dispatchBlocks[0]).getByText(/ระยะเวลา/)).toBeInTheDocument();
   });
 
   it("never infers a transaction ID from the equipment ID -- the history query uses equipment_id, corrections use the real transaction id", async () => {
