@@ -55,6 +55,7 @@ export function ModalBackdrop({ onClick, children, ...aria }: ModalBackdropProps
   return createPortal(
     <div
       className={`fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:items-center`}
+      data-modal-backdrop=""
       onClick={onClick}
       {...aria}
     >
