@@ -10165,3 +10165,52 @@ opening-balance transactions are created.
 - **Source:** Owner decision in chat, 2026-12-06. Docs-only Governance PR; the
   implementation PR follows.
 - **Status:** Approved; implementation follows.
+
+## 2026-12-07 — Demo/loan devices are left off the printed forms; Standby count edits are saved per user and per shift (D43)
+
+- **Facts (Owner request, 2026-12-07):** (1) the printed Equipment Verify Checklist
+  (D17/D23) and the printed/exported daily form "แบบบันทึกการเบิก-จ่าย Equipment
+  Pool" (D12) list every dispatched/received device, including `demo`/`loan`
+  devices (D14/D27). The company form is for the hospital's own pool equipment, and
+  demo/loan devices are not on it. (2) The Standby summary per-ward count edits were
+  stored per summary date and cut-off (`standby_summary_overrides`, unique on
+  `(summary_date, cutoff, field_key)`, D16/D40), shared by all staff, so they
+  vanished each new date and one person's edit changed everyone's LINE text.
+- **Decision (Owner, 2026-12-07):** **D43**.
+  - **(1) Forms exclude demo/loan:** devices whose `equipment_source` is `demo` or
+    `loan` are excluded from (a) the printed Equipment Verify Checklist and (b) the
+    printed/exported daily form "แบบบันทึกการเบิก-จ่าย Equipment Pool", for both
+    the dispatch and the receipt side (print view, PDF and Excel form output).
+    There is no separate demo print. They stay visible everywhere else in the
+    app (Monitor, history, equipment pages, the demo/loan pages) and keep all
+    their audit/history. Pool devices are unchanged.
+  - **(2) Standby count edits per user and per shift:** an edited per-ward count
+    (and the other editable summary numbers) is saved **per user and per shift**
+    (Night / Day), keyed `(user, cutoff, field_key)`, and **persists across dates**
+    with no daily reset, until that user edits it again or presses "คืนค่าระบบ"
+    (which removes that user's saved value for that shift). Each user sees only
+    their own saved values; the system-derived value is still shown as the "ระบบ: N"
+    hint. The LINE "Copy text" and the Excel (Stand By column, "ข้อความ LINE"
+    sheet) for the Standby summary use the **viewing/exporting user's** saved
+    values for that shift. One user's edits never change another user's view or
+    output. Edits remain audited.
+  - **Existing data (migration, chosen by the implementer within the Owner's
+    "simplest" guidance):** old overrides were per date and shared. On migration, for
+    each `(cutoff, field_key)` the most recently edited override whose summary
+    date is yesterday or later (the current business day; older date-specific
+    numbers are dropped so no stale count becomes permanent) is copied to every
+    active Equipment Pool staff and administrator user. The old per-date table is
+    then dropped. Staff who disagree press "คืนค่าระบบ" or edit.
+- **What it is not:** no new equipment state, no new identifier, no cleaning state,
+  no patient data, no HN. The LINE ward selection (D40) is unchanged (still a
+  standing per-cut-off setting). No change to who may edit (pool staff and
+  administrators). The checklist rule in D17/D23 (pre-printed ticks, nothing
+  recorded) is unchanged for the devices that remain on it.
+- **Amends:** D12/D17/D23 (which devices the printed forms list); D16/D40 storage
+  semantics of Standby overrides (per date and shared, to per user and per shift,
+  persistent); `docs/BUSINESS_RULES.md` and `knowledge/PROJECT_MEMORY.md`. Not
+  changed: four identifiers, four states, no cleaning, no patient tracking, no HN
+  exposure, no N Smart calls.
+- **Source:** Owner decision in chat, 2026-12-07. Docs-only Governance PR; the
+  implementation PR follows.
+- **Status:** Approved; implementation follows.
