@@ -231,23 +231,13 @@ function Invoke-MepBuildImages {
     param([switch]$AllowPrebuilt)
     if ($AllowPrebuilt -and (Invoke-MepPrebuiltImagePull)) {
         Write-Host 'Using prebuilt images from CI; skipping the local build.' -ForegroundColor Green
-        if (Test-MepLegacySyncEnabled) {
-            # Separate image (not published by CI): rebuild so it is not stale on the new schema.
-            Set-MepBuildInfoEnvironment
-            $legacy = Invoke-DockerCompose -Arguments @('--profile', $Script:LegacySyncProfile, 'build', 'legacy-sheet-sync') -AllowNonZeroExit -Phase 'build'
-            if ($legacy.ExitCode -ne 0) {
-                throw (New-MepFailure 'Image build failed. Migration was NOT run and the application was NOT started. Fix the build error above and rerun.')
-            }
-        }
+        # legacy-sheet-sync reuses the tagged backend image (compose.yml): never build it here.
         return 'prebuilt'
     }
     Write-Host 'Building application images from the current source...'
     Set-MepBuildInfoEnvironment
     $result = Invoke-DockerCompose -Arguments @('build', 'backend', 'frontend') -AllowNonZeroExit -Phase 'build'
-    if ($result.ExitCode -eq 0 -and (Test-MepLegacySyncEnabled)) {
-        # Same source, separate image: rebuild so it is not stale on the new schema.
-        $result = Invoke-DockerCompose -Arguments @('--profile', $Script:LegacySyncProfile, 'build', 'legacy-sheet-sync') -AllowNonZeroExit -Phase 'build'
-    }
+    # legacy-sheet-sync reuses the backend image built above; it has no build of its own.
     if ($result.ExitCode -ne 0) {
         throw (New-MepFailure 'Image build failed. Migration was NOT run and the application was NOT started. Fix the build error above and rerun.')
     }

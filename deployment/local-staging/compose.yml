@@ -200,11 +200,12 @@ services:
   # this service's key (not the Drive backup secrets).
   legacy-sheet-sync:
     profiles: ["legacy-sheet-sync"]
-    build:
-      context: ../../backend
-      args:
-        APP_VERSION: "${APP_VERSION:-}"
-        APP_BUILD_TIME: "${APP_BUILD_TIME:-}"
+    # Reuses the backend image (same fixed local name, same source): no
+    # `build` key and pull_policy never, so neither `compose build` nor
+    # `compose up` ever builds or pulls a second copy. The image comes from
+    # `compose build backend` or the CI-built image tagged by update.ps1.
+    image: mep-local-staging-backend:local
+    pull_policy: never
     restart: unless-stopped
     command: ["python", "-m", "app.services.legacy_sheet_sync", "--loop"]
     # Serves no HTTP; the backend image's HEALTHCHECK (port 8000) would
