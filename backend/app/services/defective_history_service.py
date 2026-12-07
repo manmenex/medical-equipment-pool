@@ -46,7 +46,7 @@ class HistoryRow:
     receipt_ward: str | None
     dispatch_ward: str | None
     ended_at: datetime | None
-    end_kind: str  # 'usable' | 'decommissioned' | 'ongoing' | 'unknown'
+    end_kind: str  # 'usable' | 'decommissioned' | 'dispatched' | 'ongoing' | 'unknown'
     fix_note: str | None
     ended_by: str | None
     duration_days: int | None
@@ -177,6 +177,7 @@ def _episodes(eq: Equipment, history: list, receipts: list, now: datetime) -> li
     kinds = {
         EquipmentStatus.AVAILABLE_AT_POOL.value: "usable",
         EquipmentStatus.DECOMMISSIONED.value: "decommissioned",
+        EquipmentStatus.ISSUED_TO_WARD.value: "dispatched",  # D8: dispatched while defective
     }
     for i, s in enumerate(starts):
         nxt = starts[i + 1]["at"] if i + 1 < len(starts) else None

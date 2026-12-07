@@ -53,7 +53,7 @@ describe("DefectiveHistoryPage", () => {
     vi.clearAllMocks();
     listCategories.mockResolvedValue([{ id: "c1", name: "Infusion" }]);
     fetchDefectiveHistory.mockResolvedValue({
-      total: 3,
+      total: 4,
       items: [
         row("1"),
         row("2", {
@@ -61,19 +61,21 @@ describe("DefectiveHistoryPage", () => {
           ended_at: null, end_kind: "ongoing", fix_note: null, ended_by: null, duration_days: 0, ongoing: true,
         }),
         row("3", { end_kind: "decommissioned", fix_note: "ซ่อมไม่คุ้ม", duration_days: 12 }),
+        row("4", { end_kind: "dispatched", fix_note: null, duration_days: 7 }),
       ],
     });
   });
 
   it("lists episodes with how each ended, duration, and dashes for missing reason", async () => {
     renderPage();
-    expect(await screen.findByText("รวม 3 รายการ")).toBeInTheDocument();
+    expect(await screen.findByText("รวม 4 รายการ")).toBeInTheDocument();
     const table = screen.getByTestId("defective-history-table");
     expect(within(table).getByRole("link", { name: "BCM-1" })).toHaveAttribute("href", "/equipment/eq-1");
     expect(within(table).getByText("เปลี่ยนจอแล้ว")).toBeInTheDocument();
     expect(within(table).getByText(/^ใช้งานได้แล้ว /)).toBeInTheDocument();
     expect(within(table).getByText("ยังชำรุดอยู่")).toBeInTheDocument();
     expect(within(table).getByText(/^จำหน่ายออก /)).toBeInTheDocument();
+    expect(within(table).getByText(/^เบิกออกขณะชำรุด /)).toBeInTheDocument();
     expect(within(table).getByText("2 วัน")).toBeInTheDocument();
     expect(within(table).getByText("น้อยกว่า 1 วัน")).toBeInTheDocument();
     expect(within(table).getByText("12 วัน")).toBeInTheDocument();
@@ -83,9 +85,9 @@ describe("DefectiveHistoryPage", () => {
 
   it("renders mobile cards with the same facts and a per-device link", async () => {
     renderPage();
-    await screen.findByText("รวม 3 รายการ");
+    await screen.findByText("รวม 4 รายการ");
     const cards = within(screen.getByTestId("defective-history-cards")).getAllByRole("listitem");
-    expect(cards).toHaveLength(3);
+    expect(cards).toHaveLength(4);
     expect(within(cards[0]).getByText("วิธีแก้ไข").nextElementSibling).toHaveTextContent("เปลี่ยนจอแล้ว");
     expect(within(cards[1]).getByText("สิ้นสุด").nextElementSibling).toHaveTextContent("ยังชำรุดอยู่");
     expect(within(cards[1]).getByText("เหตุผล").nextElementSibling).toHaveTextContent("-");
@@ -97,7 +99,7 @@ describe("DefectiveHistoryPage", () => {
 
   it("per-device view passes equipment_id from the URL", async () => {
     renderPage("/reports/defective/history?equipment_id=eq-9");
-    await screen.findByText("รวม 3 รายการ");
+    await screen.findByText("รวม 4 รายการ");
     expect(fetchDefectiveHistory).toHaveBeenCalledWith(expect.objectContaining({ equipmentId: "eq-9" }));
     expect(screen.getByText("แสดงเฉพาะเครื่องนี้")).toBeInTheDocument();
   });
@@ -105,7 +107,7 @@ describe("DefectiveHistoryPage", () => {
   it("refetches with type, BCM search and date range", async () => {
     const user = userEvent.setup();
     renderPage();
-    await screen.findByText("รวม 3 รายการ");
+    await screen.findByText("รวม 4 รายการ");
     await user.selectOptions(screen.getByLabelText("ชนิดเครื่อง"), "c1");
     await waitFor(() => expect(fetchDefectiveHistory).toHaveBeenLastCalledWith(expect.objectContaining({ categoryId: "c1" })));
     await user.type(screen.getByLabelText("ค้นหา BCM"), "12");

@@ -47,7 +47,7 @@ export interface DefectiveHistoryRow {
   receipt_ward: string | null;
   dispatch_ward: string | null;
   ended_at: string | null;
-  end_kind: "usable" | "decommissioned" | "ongoing" | "unknown";
+  end_kind: "usable" | "decommissioned" | "dispatched" | "ongoing" | "unknown";
   fix_note: string | null;
   ended_by: string | null;
   duration_days: number | null;

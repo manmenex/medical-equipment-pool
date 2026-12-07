@@ -152,3 +152,34 @@ async def test_two_separate_episodes_on_one_device(client, seeded_users, db_sess
     newer, older = r.json()["items"]
     assert (newer["transaction_no"], newer["fix_note"], newer["duration_days"]) == ("TH-2", "fixed b", 2)
     assert (older["transaction_no"], older["fix_note"], older["duration_days"]) == ("TH-1", "fixed a", 5)
+
+
+async def test_defective_receipt_then_undo_leaves_no_episode(client, seeded_users, db_session):
+    admin = await _auth_headers(client, ROLE_ADMINISTRATOR)
+    staff = await _auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF)
+    ward = (await client.post("/api/v1/wards", headers=admin, json={"code": "W-UN", "name": "W-UN"})).json()["id"]
+    eq = (await client.post("/api/v1/equipment", headers=admin,
+                            json={"asset_number": "AST-UN-1", "equipment_name": "Pump"})).json()["id"]
+    tx = (await client.post("/api/v1/borrow", headers=staff,
+                            json={"equipment_id": eq, "ward_id": ward, "dispatch_type": "on_demand"})).json()
+    r = await client.post(f"/api/v1/return/{tx['id']}", headers=staff,
+                          json={"receipt_outcome": "defective", "defect_reason": "จอแตก"})
+    assert r.status_code == 200, r.text
+    before = await client.get(URL, headers=staff, params={"equipment_id": eq})
+    assert before.json()["total"] == 1
+    undo = await client.post(f"/api/v1/transactions/{tx['id']}/undo", headers=staff)
+    assert undo.status_code == 200, undo.text
+    after = await client.get(URL, headers=staff, params={"equipment_id": eq})
+    assert after.json()["total"] == 0
+
+
+async def test_episode_ended_by_dispatch_while_defective(client, seeded_users, db_session):
+    e = await _eq(db_session, 1, EquipmentStatus.ISSUED_TO_WARD)
+    db_session.add_all([
+        _hist(e, "available_at_pool", "unavailable_defective", _ago(5), "แบตเสีย"),
+        _hist(e, "unavailable_defective", "issued_to_ward", _ago(3)),
+    ])
+    await db_session.commit()
+    r = await client.get(URL, headers=await _auth_headers(client, ROLE_ADMINISTRATOR))
+    [item] = r.json()["items"]
+    assert item["end_kind"] == "dispatched" and not item["ongoing"] and item["duration_days"] == 2

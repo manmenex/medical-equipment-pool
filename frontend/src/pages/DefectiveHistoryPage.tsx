@@ -33,6 +33,7 @@ export function endedText(r: DefectiveHistoryRow): string {
   if (r.end_kind === "ongoing") return "ยังชำรุดอยู่";
   if (r.end_kind === "usable") return r.ended_at ? `ใช้งานได้แล้ว ${fmt(r.ended_at)}` : "ใช้งานได้แล้ว";
   if (r.end_kind === "decommissioned") return r.ended_at ? `จำหน่ายออก ${fmt(r.ended_at)}` : "จำหน่ายออก";
+  if (r.end_kind === "dispatched") return r.ended_at ? `เบิกออกขณะชำรุด ${fmt(r.ended_at)}` : "เบิกออกขณะชำรุด";
   return "-";
 }
 
