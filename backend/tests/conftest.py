@@ -155,7 +155,9 @@ def pytest_collection_modifyitems(config, items):
         config.hook.pytest_deselected(items=dropped)
     items[:] = kept
     report = os.environ.get("PYTEST_SHARD_REPORT")
-    if report:
+    # Under pytest-xdist every worker runs this hook with an identical
+    # selection; let one worker write the report so they cannot interleave.
+    if report and os.environ.get("PYTEST_XDIST_WORKER", "gw0") == "gw0":
         import hashlib
         import json
 

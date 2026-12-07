@@ -38,7 +38,7 @@ Do this in its own PR, never bundled with feature work.
 2. Regenerate the backend locks with the helper script (needs `uv`; Python
    3.12 target, matching CI and the image). It builds the runtime input
    (`requirements.txt` minus the test-only packages aiosqlite, pytest,
-   pytest-asyncio, pdfplumber, PyYAML -- `httpx` is a runtime dependency of
+   pytest-asyncio, pytest-xdist, pdfplumber, PyYAML -- `httpx` is a runtime dependency of
    the Drive backup scripts and stays in) and overwrites both lock files:
 
    ```

@@ -39,6 +39,17 @@ Owner request
 4. **CI.** Every check in `.github/workflows/ci.yml` must be green on the
    exact head SHA. A red check goes straight back to the implementer, not
    to review.
+   The required set is unchanged at 18 check-runs: backend non-PostgreSQL
+   shards 0-4 of 5 plus their gate ("Backend tests (non-PostgreSQL)"),
+   PostgreSQL shards 0-2 of 3 plus their gate, Alembic migration validation,
+   backend Docker smoke test, frontend build, Playwright drills, frontend
+   image healthcheck, dependency lock drift, `git diff --check`, and
+   PowerShell validation. The rule is "all required checks green on the head
+   SHA"; if the set ever changes, this paragraph changes in the same PR. Each
+   non-PostgreSQL shard runs `pytest -n 4` (pytest-xdist, test-only) over its
+   disjoint slice; the shard gates still prove every test ran exactly once.
+   PostgreSQL shards stay serial because they share one scratch database.
+   A new push to a PR cancels that PR's superseded CI run.
 5. **Review.** The reviewer agent reviews the green head SHA against
    `docs/DEFINITION_OF_DONE.md`: correctness, security, database and
    transaction safety, test quality, and conformance to the business rules
