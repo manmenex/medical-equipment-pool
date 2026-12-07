@@ -25,7 +25,7 @@
 | OAuth client ID/secret ของ Google Drive (ถ้าจะตั้งสำรองข้อมูลไป Drive) | `PR24_BACKUP_RESTORE_RUNBOOK.md` ข้อ 12.2 |
 | รหัสผ่าน Windows ของบัญชีที่ใช้รันงานสำรองข้อมูล | ใช้ตอนลงทะเบียน Task Scheduler เท่านั้น |
 
-ไม่ต้องมี GitHub token (repository เป็น public) **ห้ามส่งรหัสผ่านหรือ token ให้ใคร
+repository เป็น private: การติดตั้งใช้สิทธิ์ git ที่ตั้งไว้บนเครื่อง ส่วน token (read:packages) ใช้เฉพาะ `docker login ghcr.io` ตามข้อ 3.1 (ทางเลือก) **ห้ามส่งรหัสผ่านหรือ token ให้ใคร
 หรือเขียนลงไฟล์**
 
 ## 2. ลำดับการรัน (ติดตั้งครั้งแรก)
@@ -175,7 +175,7 @@ cd C:\MEP\app\deployment\local-staging
 .\update-online.ps1 -Version v1.1.0      # tag หรือ commit SHA
 ```
 
-ลำดับ: fetch จาก repository public > ตรวจว่ามี commit นั้นจริง และ GitHub checks
+ลำดับ: fetch จาก repository (private; ใช้สิทธิ์ git ที่ตั้งไว้บนเครื่อง) > ตรวจว่ามี commit นั้นจริง และ GitHub checks
 ผ่านทั้งหมด (ข้ามได้ด้วย `-Force` ซึ่งเป็นการตัดสินใจของ Owner) > **ปฏิเสธถ้า
 working tree มีการแก้ไขค้างอยู่** > checkout แบบ detached > รัน `update.ps1`
 (สำรองข้อมูลและตรวจสอบก่อนเสมอ "ไม่มี backup = ไม่อัปเดต") > บันทึกเวอร์ชันที่ติดตั้ง
@@ -208,6 +208,11 @@ docker login ghcr.io -u <GitHub-username-ของ-Owner>
 
 3. ต้องขึ้น `Login Succeeded` Docker Desktop เก็บ credential ไว้ใน Windows Credential Manager
    ของผู้ใช้นั้น ไม่ใช่ใน repository
+
+ถ้า `docker pull` ยังถูกปฏิเสธทั้งที่ login แล้ว: บน GitHub เปิดหน้า package
+(โปรไฟล์/องค์กร > Packages > `medical-equipment-pool-backend` และ `-frontend`) > Package settings
+แล้วเชื่อมกับ repository นี้ (Manage Actions access / Add repository) และตรวจว่าบัญชีของ Owner
+มีสิทธิ์อ่าน package นั้น มิฉะนั้นระบบจะ build บนเครื่องแทน (ไม่เสียหาย แค่ช้ากว่า)
 
 ข้อควรระวัง:
 - **ห้ามวาง token ในแชท, ในไฟล์ใน repository, ในไฟล์ `.env` หรือใน log** และห้ามส่งให้ผู้อื่น

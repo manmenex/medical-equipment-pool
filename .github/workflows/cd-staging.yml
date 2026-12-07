@@ -161,6 +161,7 @@ jobs:
           echo "backend_image_tag=${{ env.REGISTRY }}/${REPO_LC}-backend:${SHA}" >> "$GITHUB_OUTPUT"
           echo "frontend_image_tag=${{ env.REGISTRY }}/${REPO_LC}-frontend:${SHA}" >> "$GITHUB_OUTPUT"
           echo "repo_lc=${REPO_LC}" >> "$GITHUB_OUTPUT"
+          echo "build_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GHCR
         uses: docker/login-action@v3
@@ -181,6 +182,11 @@ jobs:
           context: ./backend
           push: true
           tags: ${{ steps.tags.outputs.backend_image_tag }}
+          # Same display-only build args as prebuilt-images.yml, which pushes the
+          # same <sha> tag the department host pulls; keeps both images equivalent.
+          build-args: |
+            APP_VERSION=${{ needs.resolve-ref.outputs.sha }}
+            APP_BUILD_TIME=${{ steps.tags.outputs.build_time }}
 
       - name: Build and push frontend image
         id: build_frontend
@@ -189,6 +195,11 @@ jobs:
           context: ./frontend
           push: true
           tags: ${{ steps.tags.outputs.frontend_image_tag }}
+          # Same display-only build args as prebuilt-images.yml, which pushes the
+          # same <sha> tag the department host pulls; keeps both images equivalent.
+          build-args: |
+            APP_VERSION=${{ needs.resolve-ref.outputs.sha }}
+            APP_BUILD_TIME=${{ steps.tags.outputs.build_time }}
 
       # Fail closed if either digest output is missing or malformed --
       # this mechanism must never silently fall back to the mutable SHA
