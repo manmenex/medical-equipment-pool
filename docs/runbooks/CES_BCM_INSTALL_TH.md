@@ -25,7 +25,7 @@
 | OAuth client ID/secret ของ Google Drive (ถ้าจะตั้งสำรองข้อมูลไป Drive) | `PR24_BACKUP_RESTORE_RUNBOOK.md` ข้อ 12.2 |
 | รหัสผ่าน Windows ของบัญชีที่ใช้รันงานสำรองข้อมูล | ใช้ตอนลงทะเบียน Task Scheduler เท่านั้น |
 
-repository เป็น private: การติดตั้งใช้สิทธิ์ git ที่ตั้งไว้บนเครื่อง ส่วน token (read:packages) ใช้เฉพาะ `docker login ghcr.io` ตามข้อ 3.1 (ทางเลือก) **ห้ามส่งรหัสผ่านหรือ token ให้ใคร
+ไม่ต้องมี GitHub token (repository เป็น public) **ห้ามส่งรหัสผ่านหรือ token ให้ใคร
 หรือเขียนลงไฟล์**
 
 ## 2. ลำดับการรัน (ติดตั้งครั้งแรก)
@@ -175,7 +175,7 @@ cd C:\MEP\app\deployment\local-staging
 .\update-online.ps1 -Version v1.1.0      # tag หรือ commit SHA
 ```
 
-ลำดับ: fetch จาก repository (private; ใช้สิทธิ์ git ที่ตั้งไว้บนเครื่อง) > ตรวจว่ามี commit นั้นจริง และ GitHub checks
+ลำดับ: fetch จาก repository public > ตรวจว่ามี commit นั้นจริง และ GitHub checks
 ผ่านทั้งหมด (ข้ามได้ด้วย `-Force` ซึ่งเป็นการตัดสินใจของ Owner) > **ปฏิเสธถ้า
 working tree มีการแก้ไขค้างอยู่** > checkout แบบ detached > รัน `update.ps1`
 (สำรองข้อมูลและตรวจสอบก่อนเสมอ "ไม่มี backup = ไม่อัปเดต") > บันทึกเวอร์ชันที่ติดตั้ง
@@ -190,11 +190,22 @@ working tree มีการแก้ไขค้างอยู่** > checkout
 ประมาณ 5 นาที) แต่ GitHub Actions (workflow `Prebuilt images (GHCR)`) สร้างและ push image
 ของทุก commit บน branch หลักไว้ที่ `ghcr.io/manmenex/medical-equipment-pool-backend` และ
 `...-frontend` โดยใช้ tag เป็น commit SHA เต็ม 40 ตัวอักษร ถ้าเครื่องนี้ดึง (pull) image
-ของ SHA ที่จะอัปเดตได้ สคริปต์จะใช้ image นั้นแทนการ build ถ้าดึงไม่ได้ (ยังไม่ได้ login,
+ของ SHA ที่จะอัปเดตได้ สคริปต์จะใช้ image นั้นแทนการ build ถ้าดึงไม่ได้ (package ยังเป็น private และยังไม่ได้ login,
 ไม่มีอินเทอร์เน็ต, CI ยัง build ไม่เสร็จ, อัปเดตจาก ZIP ที่ไม่มี SHA เต็ม) สคริปต์จะ **build บนเครื่องเหมือนเดิมโดยอัตโนมัติ**
 การอัปเดตไม่ล้มเหลวเพราะดึง image ไม่ได้ ลำดับ backup > stop > migrate > start ไม่เปลี่ยน
 
-เนื่องจาก repository เป็น private ต้อง login GHCR บนเครื่องนี้ **ครั้งเดียว** โดย Owner:
+**วิธีหลัก (แนะนำ): ตั้ง package เป็น Public ครั้งเดียว แล้วไม่ต้อง login บนเครื่องนี้เลย**
+
+image มีเฉพาะซอร์สโค้ดของ repository (ซึ่งเป็น public อยู่แล้ว) กับ build arg ที่ไม่ใช่ความลับ
+(`APP_VERSION` = commit SHA และ `APP_BUILD_TIME`) ไม่มี `.env`, รหัสผ่านหรือกุญแจใดๆ ฝังอยู่
+(ความลับทั้งหมดอยู่ใน `.env` บนเครื่องและส่งเข้า container ตอนรันเท่านั้น) จึงตั้งเป็น Public ได้อย่างปลอดภัย
+
+1. หลังจาก workflow `Prebuilt images (GHCR)` รันครั้งแรกสำเร็จ ให้ Owner เข้า GitHub > โปรไฟล์/องค์กร >
+   Packages > `medical-equipment-pool-backend` > Package settings > Danger Zone >
+   **Change visibility > Public** แล้วทำซ้ำกับ `medical-equipment-pool-frontend`
+2. จบ ไม่ต้องทำอะไรบนเครื่อง Windows: `docker pull` จะทำงานแบบไม่ต้อง login
+
+**ทางเลือก: คงเป็น private package แล้ว login ครั้งเดียวด้วย token ของ Owner**
 
 1. บน GitHub (บัญชีของ Owner): Settings > Developer settings > Personal access tokens >
    Tokens (classic) > Generate new token (classic) ติ๊ก **เฉพาะ `read:packages`** ตั้งวันหมดอายุ
@@ -209,9 +220,8 @@ docker login ghcr.io -u <GitHub-username-ของ-Owner>
 3. ต้องขึ้น `Login Succeeded` Docker Desktop เก็บ credential ไว้ใน Windows Credential Manager
    ของผู้ใช้นั้น ไม่ใช่ใน repository
 
-ถ้า `docker pull` ยังถูกปฏิเสธทั้งที่ login แล้ว: บน GitHub เปิดหน้า package
-(โปรไฟล์/องค์กร > Packages > `medical-equipment-pool-backend` และ `-frontend`) > Package settings
-แล้วเชื่อมกับ repository นี้ (Manage Actions access / Add repository) และตรวจว่าบัญชีของ Owner
+ถ้า `docker pull` ยังถูกปฏิเสธทั้งที่ login แล้ว: ที่หน้า Package settings ของแต่ละ package
+เชื่อมกับ repository นี้ (Manage Actions access / Add repository) และตรวจว่าบัญชีของ Owner
 มีสิทธิ์อ่าน package นั้น มิฉะนั้นระบบจะ build บนเครื่องแทน (ไม่เสียหาย แค่ช้ากว่า)
 
 ข้อควรระวัง:
