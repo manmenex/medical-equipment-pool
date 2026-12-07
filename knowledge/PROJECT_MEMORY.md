@@ -219,4 +219,5 @@ validation before Go-live.
 - Start with `docs/PROJECT_PLAYBOOK.md`.
 - Use `knowledge/CONTEXT.md` for volatile current state.
 - Use `knowledge/CHANGE_HISTORY.md` and `docs/DECISION_LOG.md` for history.
+- Read `knowledge/BUG_LESSONS.md` before touching an area; add an entry in the PR that fixes a new bug.
 - Use `docs/ROADMAP.md` for current status and `docs/OVERVIEW.md` for a non-technical summary.

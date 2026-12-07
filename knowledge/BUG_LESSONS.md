@@ -1,0 +1,159 @@
+# Bug Lessons (fix and prevention log)
+
+Purpose: a durable record of bugs and near-misses already met in this
+project, what fixed them, and the check that prevents a repeat. Read the
+section for the area you touch before designing, implementing or reviewing.
+Add an entry in the same PR that fixes a new bug (process change rides in
+the PR it serves). Facts only; no hospital or patient data, no secrets.
+
+Format per entry: **Symptom** → **Cause** → **Fix** (PR) → **Prevent**.
+
+## Backend: time and data
+
+1. **500 on export / reports with `+07:00` timestamps**
+   - Cause: `UTCDateTime` rejects aware datetimes that are not UTC.
+   - Fix: normalise with `.astimezone(timezone.utc)` before storing or comparing (#312, #314).
+   - Prevent: every new aware-datetime input is normalised to UTC at the schema or service boundary. Add a test with a `+07:00` value and a Postgres test where behaviour differs from SQLite.
+
+2. **Receipt exported with the dispatch ward, not the ward chosen at return (MAJOR)**
+   - Cause: there was no receipt-ward field, so export fell back to the dispatch ward.
+   - Fix: D37 added `receipt_ward_id` on every receipt path (#335, #337).
+   - Prevent: a new attribute on a receipt must be carried through single, batch, offline replay, sync-review, change-device, switch-action and undo. The reviewer caught the change-device path dropping it, so grep for every `return_equipment(` caller.
+
+3. **D33 ward-correction event order on closed transactions**
+   - Cause: the receipt was not re-emitted after the compensating dispatch.
+   - Fix: always re-emit the receipt (#308/#309).
+   - Prevent: for export-event changes, write a test of the full event sequence a consumer sees.
+
+4. **Report showed soft-deleted equipment**
+   - Cause: `Equipment` has `deleted_at` (via `SoftDeleteMixin`), and a new query forgot it. An agent wrongly assumed the column did not exist.
+   - Fix: add `Equipment.deleted_at.is_(None)` (#348, #353).
+   - Prevent: every new equipment query filters `deleted_at`. Check the model rather than assume.
+
+5. **Defective history showed duplicate and phantom episodes**
+   - Cause: status-history rows were matched to receipts by a 5-minute time window. Back-dated offline or legacy receipts and undone receipts broke the matching.
+   - Fix: derive episodes from source records. Receipt episodes come only from CLOSED non-voided receipts; history rows the receipt service writes ("Returned as …") never start an episode (#357).
+   - Prevent: never correlate records by wall-clock proximity. Use foreign keys or the record that is the source of truth. Test with back-dated, undone and repeated cases.
+
+6. **A Day/Night setting was shared by both shifts**
+   - Cause: one global `app_settings` key.
+   - Fix: per-shift keys, plus migration 0048 copying the old value into both (#345, #346).
+   - Prevent: ask whether a setting is per-shift or per-date before storing it globally.
+
+## Backend: tests and CI
+
+7. **CI failed after a rule change**
+   - Cause: old tests encoded the previous rule (for example "receipt rejects `ward_id`", or Monitor `ALLOWED_KEYS`).
+   - Fix: rewrite those tests to the new rule (#337).
+   - Prevent: when a governance decision changes behaviour, grep tests for the old behaviour before pushing. Run the full non-Postgres suite, not just new files.
+
+8. **Flaky HN test (open)**
+   - Cause: `test_pr29_hn.py::test_batch_dispatch_items_carry_hn_per_equipment` asserts the HN fragment `9988` is not in the response, and a random UUID sometimes contains `9988`.
+   - Workaround: re-run the failed job.
+   - Prevent: assert on the full HN string or on parsed fields, never on short digit fragments. Fix pending.
+
+9. **Two Alembic heads from parallel PRs**
+   - Cause: two PRs each added a migration after the same parent (0049 and 0050).
+   - Fix: after the first merges, set the second's `down_revision` to it (#353).
+   - Prevent: the orchestrator assigns migration numbers up front. The second PR rebases before its final review.
+
+10. **Docs PR CI never ran**
+    - Cause: `mergeable_state = dirty` (a conflict in `DECISION_LOG.md` / `PROJECT_MEMORY.md` after another decision merged), so no checks were created.
+    - Fix: merge the base, keep entries in D-number order (#351).
+    - Prevent: if check-runs stay empty, look at `mergeable_state` first.
+
+11. **`git diff --check` failure**
+    - Cause: a blank line at the end of a file (#351).
+    - Prevent: run `git diff --check` before pushing.
+
+12. **Unneeded migration**
+    - Cause: a per-user font preference was given a migration.
+    - Fix: removed (#307).
+    - Prevent: check whether existing storage already fits before adding schema (D39 and D41 reused existing columns and endpoints).
+
+## Frontend
+
+13. **Error box or overlay covered the confirm button**
+    - Fix: rule in `docs/UI_RULES.md` and guard test `frontend/src/test/noCoveringOverlays.test.ts` (#318). All modals go through `ModalBackdrop` (#324, #344).
+    - Prevent: no hand-written `fixed inset-0`; the guard test fails on it. Tap targets are at least 44px (`min-h-11`).
+
+14. **Nested modals unlocked page scroll**
+    - Fix: ref-counted scroll lock in `ModalBackdrop` (#324).
+
+15. **Frontend test hit the network**
+    - Cause: `KeyingBadge` fetched in a page test.
+    - Fix: mock `@/services/keyingStatus` (#314).
+    - Prevent: mock every service a new component calls.
+
+16. **Force update left the app blank when offline**
+    - Cause: `index.html` is precached, so "reload" served a stale shell.
+    - Fix: probe `/api/v1/health` first (#321).
+    - Prevent: test PWA update paths both online and offline.
+
+17. **"แก้ Ward" on the Return-page undo bar changed the dispatch ward**
+    - Cause: one shared undo bar with no context.
+    - Fix: a `kind: "dispatch" | "receipt"` prop, later made required (#338, #344).
+    - Prevent: shared action components take an explicit, required context prop instead of a default.
+
+18. **Receipt-cancelled keying warning vanished**
+    - Cause: a regroup moved the receipt badge inside a block shown only for closed transactions.
+    - Fix: render it whenever it exists (#356).
+    - Prevent: when moving UI, list the states each element appears in (open, closed, voided, undone) and keep all of them.
+
+19. **Swipe-back went back twice in a normal browser tab**
+    - Cause: the browser already uses the left-edge swipe for back.
+    - Fix: enable only in the installed PWA (`display-mode: standalone`) (#358).
+
+20. **Printed checklist footer overlapped the table**
+    - Fix: reserve footer space (`CHECK_FOOTER_RESERVE`) (#325).
+
+21. **One equipment type was split into three**
+    - Cause: "ALARMS, OCCUPANCY, BED" contains commas and was split on them.
+    - Fix: treat it as one name (#327/#328).
+    - Prevent: never split type names on commas.
+
+22. **iOS date inputs not tappable or overflowing**
+    - Fix: CSS in `index.css` (#332), moved into `@layer base` (#344).
+
+## Deployment / operations
+
+23. **Red "database" light in the morning**
+    - Cause: an update ran around 08:00 and stopped the app; Postgres itself was clean.
+    - Advice: run updates outside shift change. Disable Docker Resource Saver, start Docker at login, set Windows sleep to Never.
+
+24. **A failing optional backup must not block the main backup**
+    - Fix: the nsmart volume backup runs after retention in try/catch (warn only); no fixed container `--name` (#343).
+    - Prevent: optional add-ons are never a single point of failure for the DB backup, Drive upload or update gate.
+
+25. **Update log showed the wrong version / env var lingered**
+    - Fix: real SHA in the log (#319); `MEP_APP_VERSION` cleared in `finally` (#343).
+
+## Process
+
+26. **Unrelated changes leaked into a PR**
+    - Cause: agents shared one checkout.
+    - Fix: every implementer runs with worktree isolation.
+
+27. **Auto-merge re-added removed lines**
+    - Cause: a manual conflict resolution (#330 re-added Bed Alarms lines).
+    - Prevent: after resolving conflicts, diff the result against the intended file.
+
+28. **Rate limits stopped agents mid-task**
+    - Fix: resume the same agent with SendMessage after the reset; work in its worktree is kept.
+
+## External keying tool (NsmartReserve, kept outside this repo)
+
+29. **Sheet rows deleted by their owner broke the tool**
+    - Fix: Google Sheet removed entirely; the MEP export API is the only source (3.0.0).
+
+30. **Re-keying jobs that staff had already keyed by hand**
+    - Fix: `assume_keyed_before` is applied by the planner before planning (not only reported), plus a `reserve_hn.php` precheck before creating a slip (3.0.0).
+
+31. **"ไม่พบตาราง Equipment usage" — every job stuck in RETRY**
+    - Causes, in order found:
+      1. A year page with no open loans renders no table.
+      2. A URL without the year shows only the search form.
+      3. The page needs the full browser parameter list.
+      4. The page is very long and the HTML parser truncates it before the result table.
+    - Fix: per-year fetch, browser-identical URL first, pagination, and a raw-HTML `RowAsset` row reader as fallback that skips the HN and patient columns (3.0.1–3.1.3).
+    - Prevent: compare against the page source the browser receives, not a guessed URL. Log page size and row counts, never row data.
