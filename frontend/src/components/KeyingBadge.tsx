@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { getKeyingStatus, type KeyingBadgeData, type KeyingMap } from "@/services/keyingStatus";
 
@@ -14,6 +14,7 @@ export function useKeyingStatus(transactionIds: string[]): KeyingMap | undefined
     enabled: ids.length > 0,
     retry: false,
     staleTime: 15_000,
+    placeholderData: keepPreviousData, // badges stay while the id set changes
   });
   return q.data;
 }
