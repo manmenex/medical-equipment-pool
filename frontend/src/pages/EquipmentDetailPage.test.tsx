@@ -838,7 +838,10 @@ describe("EquipmentDetailPage without an Asset Number (Governance 2026-10-21)", 
     await waitFor(() => expect(screen.getByRole("heading", { name: "Infusion Pump" })).toBeInTheDocument());
     expect(screen.queryByText(/AST-1/)).not.toBeInTheDocument();
     expect(screen.queryByText(/null/)).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Infusion Pump" }).nextElementSibling).toHaveTextContent(/^$/);
+    // The BCM line sits directly under the name; the Asset Number/SN line after it stays empty.
+    const bcm = screen.getByRole("heading", { name: "Infusion Pump" }).nextElementSibling;
+    expect(bcm).toHaveAttribute("data-testid", "equipment-bcm-code");
+    expect(bcm?.nextElementSibling).toHaveTextContent(/^$/);
   });
 });
 

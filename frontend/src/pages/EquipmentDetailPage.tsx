@@ -271,6 +271,11 @@ export function EquipmentDetailPage() {
             {equipment.equipment_name}
             <SourceBadge source={equipment.equipment_source} />
           </h1>
+          {!isDemoLoan && equipment.bcm_code && (
+            <p className="text-base font-bold" data-testid="equipment-bcm-code">
+              {equipment.bcm_code}
+            </p>
+          )}
           <p className="text-sm text-[var(--text-muted)]">
             {[
               isDemoLoan ? (equipment.bcm_code ? `รหัส ${equipment.bcm_code}` : null) : equipment.asset_number,
@@ -279,11 +284,6 @@ export function EquipmentDetailPage() {
               .filter(Boolean)
               .join(" · ")}
           </p>
-          {!isDemoLoan && equipment.bcm_code && (
-            <p className="text-base font-bold" data-testid="equipment-bcm-code">
-              {equipment.bcm_code}
-            </p>
-          )}
           <div className="mt-2">
             <StatusBadge status={equipment.status} />
           </div>
