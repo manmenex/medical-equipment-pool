@@ -838,7 +838,10 @@ describe("EquipmentDetailPage without an Asset Number (Governance 2026-10-21)", 
     await waitFor(() => expect(screen.getByRole("heading", { name: "Infusion Pump" })).toBeInTheDocument());
     expect(screen.queryByText(/AST-1/)).not.toBeInTheDocument();
     expect(screen.queryByText(/null/)).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Infusion Pump" }).nextElementSibling).toHaveTextContent(/^$/);
+    // The BCM line sits directly under the name; the Asset Number/SN line after it stays empty.
+    const bcm = screen.getByRole("heading", { name: "Infusion Pump" }).nextElementSibling;
+    expect(bcm).toHaveAttribute("data-testid", "equipment-bcm-code");
+    expect(bcm?.nextElementSibling).toHaveTextContent(/^$/);
   });
 });
 
@@ -983,5 +986,23 @@ describe("D41 defective process on the equipment page", () => {
     await user.click(await screen.findByRole("button", { name: /ใช้งานได้แล้ว/ }));
     await user.click(within(screen.getByRole("dialog", { name: "ใช้งานได้แล้ว" })).getByRole("button", { name: "ยืนยัน" }));
     await waitFor(() => expect(changeEquipmentStatus).toHaveBeenCalledWith("eq-1", "available_at_pool", undefined));
+  });
+});
+
+describe("EquipmentDetailPage header BCM Code", () => {
+  it("shows the BCM Code bold under the name for a pool device and keeps the asset/SN line", async () => {
+    getEquipment.mockResolvedValue({ ...equipment, equipment_source: "pool", bcm_code: "BCM03204" });
+    renderPage();
+    const bcm = await screen.findByTestId("equipment-bcm-code");
+    expect(bcm).toHaveTextContent("BCM03204");
+    expect(bcm).toHaveClass("font-bold");
+    expect(screen.getByText("AST-1 · SN SN-1")).toBeInTheDocument();
+  });
+
+  it("keeps the demo/loan header unchanged (BCM shown once as รหัส)", async () => {
+    getEquipment.mockResolvedValue({ ...equipment, equipment_source: "demo_loan", bcm_code: "SER123" });
+    renderPage();
+    expect(await screen.findByText("รหัส SER123 · SN SN-1")).toBeInTheDocument();
+    expect(screen.queryByTestId("equipment-bcm-code")).not.toBeInTheDocument();
   });
 });
