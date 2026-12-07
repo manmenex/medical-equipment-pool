@@ -146,7 +146,8 @@ export function BorrowPage() {
               },
             ],
       );
-      return { code: label, detail: STATUS_LABELS[check?.status ?? eq.status] } satisfies ScanOutcome;
+      const st = check?.status ?? eq.status;
+      return { code: label, detail: STATUS_LABELS[st], detailBad: st !== "available_at_pool" } satisfies ScanOutcome;
     },
     [offline],
   );
