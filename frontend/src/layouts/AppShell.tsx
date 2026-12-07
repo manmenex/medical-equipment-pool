@@ -3,6 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { prefetchProps } from "@/lib/routePrefetch";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 
+import { BackLink } from "@/components/BackLink";
+import { useBackNavigation } from "@/hooks/useBackNavigation";
+import { useEdgeSwipeBack } from "@/hooks/useEdgeSwipeBack";
 import { PageTransition } from "@/components/PageTransition";
 import { useAutoUpdate } from "@/hooks/useAutoUpdate";
 import { UpdateNotice } from "@/components/UpdateNotice";
@@ -58,6 +61,8 @@ export function AppShell() {
   const logoutStore = useAuthStore((s) => s.logout);
   const { prefs, isLoading: prefsLoading } = useUserTheme();
   useServerFont();
+  const { isSubPage, goBack } = useBackNavigation();
+  useEdgeSwipeBack(isSubPage, goBack);
   const saveTheme = useSaveUserTheme();
 
   // PR25E S4: sync worker + snapshot refresh run for the whole signed-in shell.
@@ -177,6 +182,7 @@ export function AppShell() {
         </header>
 
         <main className="flex-1 overflow-y-auto p-4 pb-20 md:pb-4">
+          <BackLink />
           <PageTransition>
             <Outlet />
           </PageTransition>
