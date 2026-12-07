@@ -477,3 +477,29 @@ describe("D28 partial undo (receipt)", () => {
     expect(screen.queryByRole("button", { name: "จ่ายแทน" })).not.toBeInTheDocument();
   });
 });
+
+describe("scan heading and compact ward card (Owner 2026-12-06)", () => {
+  it("shows the count as a bold green pill and folds the ward card while the camera is open", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const pill = await screen.findByTestId("scan-count");
+    expect(pill).toHaveTextContent("0");
+    expect(pill.className).toMatch(/font-bold/);
+    expect(pill.className).toMatch(/green/);
+    expect(screen.getByRole("heading", { name: "สแกนเครื่อง (0 เครื่อง)" })).toBeInTheDocument();
+
+    // No ward yet: stays expanded.
+    await user.click(screen.getByRole("button", { name: "สแกน QR" }));
+    expect(screen.getByLabelText("ค้นหาหอผู้ป่วย")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "ปิดกล้อง" }));
+
+    await pickWard(user, "Ward A");
+    await user.type(screen.getByLabelText("ชื่อผู้ส่งคืน"), "คุณมาลี");
+    await user.click(screen.getByRole("button", { name: "สแกน QR" }));
+    expect(screen.queryByLabelText("ค้นหาหอผู้ป่วย")).not.toBeInTheDocument();
+    expect(screen.getByTestId("ward-compact")).toHaveTextContent("Ward A · คุณมาลี");
+    expect(screen.getByRole("button", { name: "ปิดกล้อง" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /แก้ไข/ }));
+    expect(screen.getByLabelText("ชื่อผู้ส่งคืน")).toHaveValue("คุณมาลี");
+  });
+});

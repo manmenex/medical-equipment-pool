@@ -6,6 +6,7 @@ import { ChecksEditor } from "@/components/entry/ChecksEditor";
 import { HnField, HnIndicator } from "@/components/entry/HnField";
 import { QuickReceiptModal } from "@/components/entry/InlineSwitchModals";
 import { resolveBcmText } from "@/components/entry/lookup";
+import { ScanCountHeading } from "@/components/entry/ScanCountHeading";
 import { ScanBar, type ScanOutcome } from "@/components/entry/ScanBar";
 import { useWardRefs } from "@/components/entry/useWardRefs";
 import { WardSection } from "@/components/entry/WardSection";
@@ -380,13 +381,7 @@ export function BorrowPage() {
       />
 
       <section className="surface rounded-xl border p-3" aria-label="สแกนเครื่อง">
-        <h2 className="mb-2 text-sm font-semibold" aria-label={`สแกนเครื่อง (${items.length} เครื่อง)`}>
-          สแกนเครื่อง (
-          <span data-testid="scan-count" className="rounded-full bg-green-600/15 px-2 py-0.5 font-bold text-green-700 dark:text-green-400">
-            {items.length}
-          </span>{" "}
-          เครื่อง)
-        </h2>
+        <ScanCountHeading count={items.length} />
         <ScanBar onBcm={addByBcm} onQr={(r) => addByQr(r)} busy={adding} offline={offline} onScanningChange={setWardCollapsed} />
         {notice && (
           <p role="alert" className="mt-2 rounded-lg bg-status-repair/10 px-3 py-2 text-sm text-status-repair">
