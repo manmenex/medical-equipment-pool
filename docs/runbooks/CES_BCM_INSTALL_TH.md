@@ -184,6 +184,54 @@ working tree มีการแก้ไขค้างอยู่** > checkout
 ถ้า `update.ps1` ล้มเหลว โค้ดจะค้างที่เวอร์ชันใหม่ แต่ไม่มีการลบข้อมูล: รันคำสั่งเดิมซ้ำ
 หรือใช้ `-Rollback` เพื่อกลับไปเวอร์ชันล่าสุดที่ใช้ได้
 
+### 3.1 อัปเดตเร็วขึ้นด้วย image ที่ CI สร้างไว้ล่วงหน้า (ทางเลือก, ตั้งค่าครั้งเดียว)
+
+ปกติ `update.ps1` ต้อง build image backend/frontend บนเครื่องเอง (ประมาณ 3.5 นาที จากทั้งหมด
+ประมาณ 5 นาที) แต่ GitHub Actions (workflow `Prebuilt images (GHCR)`) สร้างและ push image
+ของทุก commit บน branch หลักไว้ที่ `ghcr.io/manmenex/medical-equipment-pool-backend` และ
+`...-frontend` โดยใช้ tag เป็น commit SHA เต็ม 40 ตัวอักษร ถ้าเครื่องนี้ดึง (pull) image
+ของ SHA ที่จะอัปเดตได้ สคริปต์จะใช้ image นั้นแทนการ build ถ้าดึงไม่ได้ (package ยังเป็น private และยังไม่ได้ login,
+ไม่มีอินเทอร์เน็ต, CI ยัง build ไม่เสร็จ, อัปเดตจาก ZIP ที่ไม่มี SHA เต็ม) สคริปต์จะ **build บนเครื่องเหมือนเดิมโดยอัตโนมัติ**
+การอัปเดตไม่ล้มเหลวเพราะดึง image ไม่ได้ ลำดับ backup > stop > migrate > start ไม่เปลี่ยน
+
+**วิธีหลัก (แนะนำ): ตั้ง package เป็น Public ครั้งเดียว แล้วไม่ต้อง login บนเครื่องนี้เลย**
+
+image มีเฉพาะซอร์สโค้ดของ repository (ซึ่งเป็น public อยู่แล้ว) กับ build arg ที่ไม่ใช่ความลับ
+(`APP_VERSION` = commit SHA และ `APP_BUILD_TIME`) ไม่มี `.env`, รหัสผ่านหรือกุญแจใดๆ ฝังอยู่
+(ความลับทั้งหมดอยู่ใน `.env` บนเครื่องและส่งเข้า container ตอนรันเท่านั้น) จึงตั้งเป็น Public ได้อย่างปลอดภัย
+
+1. หลังจาก workflow `Prebuilt images (GHCR)` รันครั้งแรกสำเร็จ ให้ Owner เข้า GitHub > โปรไฟล์/องค์กร >
+   Packages > `medical-equipment-pool-backend` > Package settings > Danger Zone >
+   **Change visibility > Public** แล้วทำซ้ำกับ `medical-equipment-pool-frontend`
+2. จบ ไม่ต้องทำอะไรบนเครื่อง Windows: `docker pull` จะทำงานแบบไม่ต้อง login
+
+**ทางเลือก: คงเป็น private package แล้ว login ครั้งเดียวด้วย token ของ Owner**
+
+1. บน GitHub (บัญชีของ Owner): Settings > Developer settings > Personal access tokens >
+   Tokens (classic) > Generate new token (classic) ติ๊ก **เฉพาะ `read:packages`** ตั้งวันหมดอายุ
+   แล้วคัดลอก token ไว้ชั่วคราว
+2. บนเครื่องนี้ เปิด PowerShell 7 (ผู้ใช้เดียวกับที่รันสคริปต์อัปเดต) แล้วรัน:
+
+```powershell
+docker login ghcr.io -u <GitHub-username-ของ-Owner>
+# เมื่อถาม Password ให้วาง token (ไม่แสดงบนจอ) แล้วกด Enter
+```
+
+3. ต้องขึ้น `Login Succeeded` Docker Desktop เก็บ credential ไว้ใน Windows Credential Manager
+   ของผู้ใช้นั้น ไม่ใช่ใน repository
+
+ถ้า `docker pull` ยังถูกปฏิเสธทั้งที่ login แล้ว: ที่หน้า Package settings ของแต่ละ package
+เชื่อมกับ repository นี้ (Manage Actions access / Add repository) และตรวจว่าบัญชีของ Owner
+มีสิทธิ์อ่าน package นั้น มิฉะนั้นระบบจะ build บนเครื่องแทน (ไม่เสียหาย แค่ช้ากว่า)
+
+ข้อควรระวัง:
+- **ห้ามวาง token ในแชท, ในไฟล์ใน repository, ในไฟล์ `.env` หรือใน log** และห้ามส่งให้ผู้อื่น
+- ถ้า token หมดอายุหรือถูกเพิกถอน การอัปเดตจะกลับไป build บนเครื่องเองอัตโนมัติ (ช้าลงแต่ปลอดภัย)
+  สร้าง token ใหม่แล้วรัน `docker login ghcr.io` ซ้ำ; ออกจากระบบด้วย `docker logout ghcr.io`
+- ระหว่างอัปเดตสคริปต์จะแสดง/บันทึกว่าใช้ทางไหน (`images: prebuilt` หรือ `images: built`)
+  และเวลาแต่ละขั้น (pull/build, backup, stop, migrate, start) ในบรรทัด `[timing]`
+- ไม่มีขั้นตอนไหนใช้ `docker compose down -v` และไม่มีการลบ volume ข้อมูล
+
 ## 4. อัปเดตผ่าน USB (ไม่มีอินเทอร์เน็ต)
 
 1. บนเครื่องที่มีอินเทอร์เน็ต: ไปหน้า commit ที่ต้องการบน GitHub > Code > Download ZIP

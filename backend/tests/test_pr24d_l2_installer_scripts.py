@@ -1343,3 +1343,74 @@ def test_nsmart_backup_container_has_no_fixed_name():
     code = _strip_comments_and_docstrings(_lib("Backup.ps1"))
     body = _ps_function_body(code, "Invoke-MepNsmartVolumeBackup")
     assert "'--name'" not in body, "a fixed container name would collide with a leftover container"
+
+
+# ---------------------------------------------------------------------------
+# Prebuilt images (CI -> GHCR) for updates
+# ---------------------------------------------------------------------------
+
+PREBUILT_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "prebuilt-images.yml"
+RUNBOOK_TH = REPO_ROOT / "docs" / "runbooks" / "CES_BCM_INSTALL_TH.md"
+
+
+def test_prebuilt_workflow_pushes_sha_tagged_images_with_least_privilege():
+    wf = PREBUILT_WORKFLOW.read_text(encoding="utf-8")
+    assert "claude/medical-equipment-pool-0c7fz0" in wf
+    assert "pull_request" not in wf, "images are built only from pushes to the trusted branch"
+    assert "packages: write" in wf
+    assert "secrets.GITHUB_TOKEN" in wf and "secrets.GHCR" not in wf
+    assert "${{ github.sha }}" in wf, "tag must be the full commit SHA"
+    assert "APP_VERSION=${{ github.sha }}" in wf and "APP_BUILD_TIME=" in wf
+    assert "type=gha" in wf
+    assert "./backend" in wf and "./frontend" in wf
+    assert "-${{ matrix.name }}" in wf  # medical-equipment-pool-backend / -frontend
+
+
+def test_compose_gives_backend_and_frontend_fixed_local_image_names():
+    compose = COMPOSE_PATH.read_text(encoding="utf-8")
+    assert "image: mep-local-staging-backend:local" in compose
+    assert "image: mep-local-staging-frontend:local" in compose
+
+
+def test_update_tries_prebuilt_images_then_falls_back_without_failing():
+    ops = _strip_comments_and_docstrings(_lib("Operations.ps1"))
+    pull_fn = _ps_function_body(ops, "Invoke-MepPrebuiltImagePull")
+    assert "ghcr.io/manmenex/medical-equipment-pool-backend" in ops
+    assert "ghcr.io/manmenex/medical-equipment-pool-frontend" in ops
+    assert "'pull'" in pull_fn and "'tag'" in pull_fn
+    assert "-AllowNonZeroExit" in pull_fn
+    assert "catch" in pull_fn and "return $false" in pull_fn and "throw" not in pull_fn
+    assert "[0-9a-f]{40}" in pull_fn, "only a full SHA may be pulled"
+    build_fn = _ps_function_body(ops, "Invoke-MepBuildImages")
+    assert "$AllowPrebuilt" in build_fn
+    assert "'build', 'backend', 'frontend'" in build_fn, "local build fallback must remain"
+    update_body = _ps_function_body(ops, "Invoke-MepUpdate")
+    assert "Invoke-MepBuildImages -AllowPrebuilt" in update_body
+    install_body = _ps_function_body(ops, "Invoke-MepInstall")
+    assert "AllowPrebuilt" not in install_body, "install always builds locally"
+
+
+def test_update_logs_phase_timings_and_keeps_gate_order():
+    ops = _strip_comments_and_docstrings(_lib("Operations.ps1"))
+    body = _ps_function_body(ops, "Invoke-MepUpdate")
+    phases = ["'pull/build'", "'backup'", "'stop'", "'migrate'", "'start'"]
+    indexes = [body.find(f"-Phase {p}") for p in phases]
+    assert all(i != -1 for i in indexes), indexes
+    assert indexes == sorted(indexes)
+    order = [
+        "Invoke-MepBuildImages", "Invoke-MepBackup", "Stop-MepApplication",
+        "Start-MepPostgres", "Invoke-MepMigration", "Start-MepApplication",
+    ]
+    positions = [body.find(name) for name in order]
+    assert all(p != -1 for p in positions) and positions == sorted(positions)
+
+
+def test_runbook_documents_one_time_ghcr_login_without_secrets():
+    text = RUNBOOK_TH.read_text(encoding="utf-8")
+    assert "docker login ghcr.io" in text
+    assert "read:packages" in text
+    assert "ห้ามวาง token" in text
+    assert "build บนเครื่อง" in text
+    import re
+    assert not re.search(r"gh[pousr]_[A-Za-z0-9]{20,}", text), "no token may appear in the runbook"
+    assert "down -v" not in PREBUILT_WORKFLOW.read_text(encoding="utf-8")

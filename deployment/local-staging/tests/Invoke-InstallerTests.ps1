@@ -95,9 +95,11 @@ function New-MockContext {
         [string]$ScheduleFailMode = '',
         [bool]$DriveConfigured = $false,
         [bool]$DriveDownloadNoFile = $false,
-        [bool]$LegacySyncEnabled = $false
+        [bool]$LegacySyncEnabled = $false,
+        [string]$SourceSha = 'testsha0000000000000000000000000000000000'
     )
     return [pscustomobject]@{
+        SourceSha            = $SourceSha
         DriveConfigured      = $DriveConfigured
         DriveDownloadNoFile  = $DriveDownloadNoFile
         LegacySyncEnabled    = $LegacySyncEnabled
@@ -446,7 +448,7 @@ function Invoke-WithMocks {
         function Test-EnvFileExists { return ($ctx.EnvFileExists -or $script:EnvGenerated) }
         function Get-ConfiguredHttpPort { return 80 }
         function Test-MepLegacySyncEnabled { return [bool]$ctx.LegacySyncEnabled }
-        function Get-CurrentSourceSha { return 'testsha0000000000000000000000000000000000' }
+        function Get-CurrentSourceSha { return $ctx.SourceSha }
         # Returns exactly as many failures as the context asks for, and
         # -- critically -- returns them the way the REAL function does:
         # `return $failures` on a plain array, so PowerShell's unrolling
@@ -1070,6 +1072,27 @@ function Get-UpdateCallOrder {
     }
 }
 
+function Get-PrebuiltUpdateRun {
+    <#
+    .SYNOPSIS
+    Runs Invoke-MepUpdate with a full-length hex source SHA (so the prebuilt
+    image path is attempted) and the given docker pull/tag exit rules.
+    #>
+    param([hashtable[]]$PullRules = @(), [bool]$LegacySyncEnabled = $false)
+    $rules = @(@{ Match = 'ps --all --filter'; ExitCode = 0; Output = $healthyContainers }) + $PullRules
+    $ctx = New-MockContext -EnvFileExists $true -InstallCompleted $true -ExitCodeRules $rules `
+        -LegacySyncEnabled $LegacySyncEnabled -SourceSha ('ab' * 20)
+    return Invoke-WithMocks -Context $ctx -Body {
+        $threw = $false
+        try { Invoke-MepUpdate | Out-Null } catch { $threw = $true }
+        return [pscustomobject]@{
+            Threw           = $threw
+            Calls           = @($script:RecordedCalls | ForEach-Object { $_.Args })
+            MetadataWritten = $script:MetadataWritten
+        }
+    }
+}
+
 function Get-CallIndex {
     param([string[]]$Calls, [Parameter(Mandatory)] [string]$Pattern)
     return [array]::FindIndex([string[]]$Calls, [Predicate[string]] { param($c) $c -match $Pattern })
@@ -1108,6 +1131,78 @@ Test-Case '1. EXISTING_HEALTHY update: build -> stop -> postgres -> migrate -> s
     Assert-True ($stop -lt $migrate) 'stop before migration'
     Assert-True ($pg -lt $migrate) 'PostgreSQL must be healthy BEFORE migration'
     Assert-True $r.MetadataWritten 'metadata is written on success'
+}
+
+Test-Case 'prebuilt: pull success tags both images, skips the local build, keeps backup/stop/migrate order' {
+    $r = Get-PrebuiltUpdateRun
+    $sha = 'ab' * 20
+    Assert-True (-not $r.Threw) 'an update with prebuilt images must succeed'
+    $pullB = Get-CallIndex -Calls $r.Calls -Pattern "^pull ghcr\.io/manmenex/medical-equipment-pool-backend:$sha$"
+    $pullF = Get-CallIndex -Calls $r.Calls -Pattern "^pull ghcr\.io/manmenex/medical-equipment-pool-frontend:$sha$"
+    $tagB = Get-CallIndex -Calls $r.Calls -Pattern "^tag ghcr\.io/manmenex/medical-equipment-pool-backend:$sha mep-local-staging-backend:local$"
+    $tagF = Get-CallIndex -Calls $r.Calls -Pattern "^tag ghcr\.io/manmenex/medical-equipment-pool-frontend:$sha mep-local-staging-frontend:local$"
+    Assert-True ($pullB -ge 0 -and $pullF -ge 0) 'both images must be pulled by the full SHA'
+    Assert-True ($tagB -ge 0 -and $tagF -ge 0) 'both images must be tagged with the compose image names'
+    Assert-True ([Math]::Max($pullB, $pullF) -lt [Math]::Min($tagB, $tagF)) 'tags are applied only after BOTH pulls succeeded'
+    Assert-True ((Get-CallIndex -Calls $r.Calls -Pattern 'build backend frontend') -lt 0) 'the local build must be skipped'
+    $backup = Get-CallIndex -Calls $r.Calls -Pattern 'backup_postgres\.py'
+    $stop = Get-CallIndex -Calls $r.Calls -Pattern 'stop backend frontend'
+    $migrate = Get-CallIndex -Calls $r.Calls -Pattern 'deploy_migrate\.py'
+    Assert-True ($tagF -lt $backup) 'images are ready before the backup'
+    Assert-True ($backup -ge 0 -and $backup -lt $stop -and $stop -lt $migrate) 'backup -> stop -> migrate order is unchanged'
+    Assert-True $r.MetadataWritten 'metadata is written on success'
+}
+
+Test-Case 'prebuilt: pull failure falls back to the local build and the update still succeeds' {
+    $r = Get-PrebuiltUpdateRun -PullRules @(@{ Match = 'pull ghcr.io'; ExitCode = 1; Output = @('denied') })
+    Assert-True (-not $r.Threw) 'a failed pull must never fail the update'
+    Assert-True ((Get-CallIndex -Calls $r.Calls -Pattern '^tag ghcr\.io') -lt 0) 'nothing may be tagged after a failed pull'
+    $build = Get-CallIndex -Calls $r.Calls -Pattern 'build backend frontend'
+    $backup = Get-CallIndex -Calls $r.Calls -Pattern 'backup_postgres\.py'
+    $migrate = Get-CallIndex -Calls $r.Calls -Pattern 'deploy_migrate\.py'
+    Assert-True ($build -ge 0) 'the local build must run as the fallback'
+    Assert-True ($build -lt $backup -and $backup -lt $migrate) 'build -> backup -> migrate order is unchanged'
+    Assert-True $r.MetadataWritten 'metadata is written on success'
+}
+
+Test-Case 'prebuilt: only the frontend pull failing also falls back (never a half-prebuilt pair)' {
+    $r = Get-PrebuiltUpdateRun -PullRules @(@{ Match = 'pull ghcr.io/manmenex/medical-equipment-pool-frontend'; ExitCode = 1 })
+    Assert-True (-not $r.Threw) 'a partial pull failure must not fail the update'
+    Assert-True ((Get-CallIndex -Calls $r.Calls -Pattern '^tag ghcr\.io') -lt 0) 'a half-pulled pair must not be tagged'
+    Assert-True ((Get-CallIndex -Calls $r.Calls -Pattern 'build backend frontend') -ge 0) 'the local build must run'
+}
+
+Test-Case 'prebuilt: a failing local build after a failed pull still stops before backup (gate unchanged)' {
+    $r = Get-PrebuiltUpdateRun -PullRules @(
+        @{ Match = 'pull ghcr.io'; ExitCode = 1 },
+        @{ Match = 'build backend frontend'; ExitCode = 1 })
+    Assert-True $r.Threw 'fallback build failure must fail the update'
+    Assert-True ((Get-CallIndex -Calls $r.Calls -Pattern 'backup_postgres\.py') -lt 0) 'no backup after a failed build'
+    Assert-True ((Get-CallIndex -Calls $r.Calls -Pattern 'stop backend frontend') -lt 0) 'the running application must not be stopped'
+}
+
+Test-Case 'prebuilt: a non-full-SHA source never attempts a pull' {
+    $ctx = New-MockContext -EnvFileExists $true -InstallCompleted $true -SourceSha 'abc1234' -ExitCodeRules @(
+        @{ Match = 'ps --all --filter'; ExitCode = 0; Output = $healthyContainers })
+    $r = Invoke-WithMocks -Context $ctx -Body {
+        $threw = $false
+        try { Invoke-MepUpdate | Out-Null } catch { $threw = $true }
+        return [pscustomobject]@{ Threw = $threw; Calls = @($script:RecordedCalls | ForEach-Object { $_.Args }) }
+    }
+    Assert-True (-not $r.Threw) 'update succeeds'
+    Assert-True ((Get-CallIndex -Calls $r.Calls -Pattern '^pull ') -lt 0) 'no docker pull for a short SHA'
+    Assert-True ((Get-CallIndex -Calls $r.Calls -Pattern 'build backend frontend') -ge 0) 'local build is used'
+}
+
+Test-Case 'prebuilt: install never uses prebuilt images' {
+    $ctx = New-MockContext -EnvFileExists $true -InstallCompleted $true -SourceSha ('ab' * 20) -ExitCodeRules @(
+        @{ Match = 'ps --all --filter'; ExitCode = 0; Output = $healthyContainers })
+    $r = Invoke-WithMocks -Context $ctx -Body {
+        try { Invoke-MepBuildImages | Out-Null } catch { }
+        return @($script:RecordedCalls | ForEach-Object { $_.Args })
+    }
+    Assert-True ((Get-CallIndex -Calls $r -Pattern '^pull ') -lt 0) 'Invoke-MepBuildImages without -AllowPrebuilt must not pull'
+    Assert-True ((Get-CallIndex -Calls $r -Pattern 'build backend frontend') -ge 0) 'it builds locally'
 }
 
 Test-Case '2. EXISTING_STOPPED update: PostgreSQL is started BEFORE migration' {
