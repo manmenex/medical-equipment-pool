@@ -92,6 +92,11 @@ export function canManageUsers(user: RoleLike): boolean {
   return hasRole(user, "administrator");
 }
 
+// Performance card (GET /admin/perf, administrator only; usability only).
+export function canViewPerf(user: RoleLike): boolean {
+  return hasRole(user, "administrator");
+}
+
 // Export API key administration (backend export_keys.py, administrator only).
 export function canManageExportKeys(user: RoleLike): boolean {
   return hasRole(user, "administrator");

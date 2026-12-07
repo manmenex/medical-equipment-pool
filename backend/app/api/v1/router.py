@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from app.api.v1 import (
+    admin_perf,
     app_settings,
     audit,
     auth,
@@ -62,4 +63,5 @@ api_router.include_router(legacy_reconciliation.findings_router)
 api_router.include_router(cutover_readiness.router)
 api_router.include_router(sync.router)
 api_router.include_router(system.router)
+api_router.include_router(admin_perf.router)
 api_router.include_router(me_preferences.router)

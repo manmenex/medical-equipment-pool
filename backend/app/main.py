@@ -17,6 +17,7 @@ from app.core.config import InsecureConfigurationError, settings, validate_produ
 from app.core.exceptions import DomainError
 from app.core.log_context import correlation_id_var, request_id_var
 from app.core.logging import configure_logging, safe_log
+from app.core.perf import PerfMiddleware
 from app.worker.scheduler import start_scheduler, stop_scheduler
 
 # Imported for its module-level `register_adapter(...)` side effect (Roadmap
@@ -156,6 +157,8 @@ def create_app() -> FastAPI:
     app.add_middleware(SecurityHeadersMiddleware)
     # Outermost: refuses forbidden requests on the HN listener before anything else runs.
     app.add_middleware(export_hn.ExportHnListenerMiddleware)
+    # Outermost: times the whole stack, adds Server-Timing, feeds /admin/perf.
+    app.add_middleware(PerfMiddleware)
 
     @app.middleware("http")
     async def request_context_middleware(request: Request, call_next):
