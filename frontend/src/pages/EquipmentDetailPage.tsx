@@ -520,47 +520,73 @@ export function EquipmentDetailPage() {
                   )}
                   {/* Dispatch type/routine round are intentionally not shown: removed by Owner Governance D2
                       (DECISION_LOG 2026-11-25), superseding the PR13 on-demand/routine criterion. */}
-                  {(keying?.[tx.id]?.dispatch || keying?.[tx.id]?.receipt) && (
-                    <div className="text-xs">
-                      <KeyingBadge badge={keying?.[tx.id]?.dispatch} label="เบิก" />
-                      <KeyingBadge badge={keying?.[tx.id]?.receipt} label="รับคืน" />
-                    </div>
-                  )}
-                  <div className="text-[var(--text-muted)]">Ward ที่รับ (ณ วันเบิก): {wardName(tx.ward_id)}</div>
-                  {tx.status === "closed" && tx.returned_at && (
-                    <div className="text-[var(--text-muted)]" data-testid="tx-returned-from">
-                      Ward ที่คืน: {tx.receipt_ward_id ? wardName(tx.receipt_ward_id) : "-"}
-                    </div>
-                  )}
-                  {tx.status === "closed" && tx.receipt_outcome === "defective" && tx.defect_reason && (
-                    <div className="text-xs" data-testid="tx-defect-reason">
-                      เหตุผลที่เสีย: {tx.defect_reason}
-                    </div>
-                  )}
-                  <div className="text-xs text-[var(--text-muted)]">
-                    เบิก {new Date(tx.borrowed_at).toLocaleString("th-TH")}
-                    {tx.returned_at ? ` · รับคืน ${new Date(tx.returned_at).toLocaleString("th-TH")}` : ""}
-                  </div>
-                  {/* Roadmap PR13: a read-only "days since dispatch"
-                      indicator replaces the retired overdue-indicator
-                      concept -- purely informational, never implies a due
-                      date or a maintenance/compliance deadline. */}
-                  {tx.status === "open" && (
-                    <div className="text-xs text-[var(--text-muted)]">ระยะเวลา {daysSinceDispatch(tx.borrowed_at)} วัน</div>
-                  )}
-                  {(["dispatch_checks", "receipt_checks"] as const).map((k) =>
-                    tx[k] ? (
-                      <div key={k} className="text-xs" data-testid={`tx-${k}`}>
-                        <span className="font-medium">{k === "dispatch_checks" ? "ตรวจตอนเบิก" : "ตรวจตอนรับคืน"}:</span>{" "}
-                        {checksItems(tx[k]!).map((i, n) => (
-                          <span key={n} className={i.ok ? "" : "font-bold text-orange-400"}>
-                            {n > 0 && " · "}
-                            {i.label} {i.ok ? "✓" : "✗"}
-                          </span>
-                        ))}
-                      </div>
-                    ) : null,
-                  )}
+                  {(() => {
+                    const checkLine = (k: "dispatch_checks" | "receipt_checks") =>
+                      tx[k] ? (
+                        <div key={k} className="text-xs" data-testid={`tx-${k}`}>
+                          <span className="font-medium">{k === "dispatch_checks" ? "ตรวจตอนเบิก" : "ตรวจตอนรับคืน"}:</span>{" "}
+                          {checksItems(tx[k]!).map((i, n) => (
+                            <span key={n} className={i.ok ? "" : "font-bold text-orange-400"}>
+                              {n > 0 && " · "}
+                              {i.label} {i.ok ? "✓" : "✗"}
+                            </span>
+                          ))}
+                        </div>
+                      ) : null;
+                    const returned = tx.status === "closed" && !!tx.returned_at;
+                    return (
+                      <>
+                        <section
+                          data-testid="tx-dispatch-block"
+                          className="mt-2 space-y-0.5 border-l-2 border-[var(--border)] pl-2"
+                        >
+                          <h3 className="text-xs font-semibold">เบิก</h3>
+                          <div className="text-[var(--text-muted)]">Ward ที่รับ (ณ วันเบิก): {wardName(tx.ward_id)}</div>
+                          <div className="text-xs text-[var(--text-muted)]">
+                            เบิก {new Date(tx.borrowed_at).toLocaleString("th-TH")}
+                          </div>
+                          {checkLine("dispatch_checks")}
+                          {keying?.[tx.id]?.dispatch && (
+                            <div className="text-xs">
+                              <KeyingBadge badge={keying?.[tx.id]?.dispatch} label="เบิก" />
+                            </div>
+                          )}
+                          {/* Roadmap PR13: a read-only "days since dispatch"
+                              indicator replaces the retired overdue-indicator
+                              concept -- purely informational, never implies a due
+                              date or a maintenance/compliance deadline. */}
+                          {tx.status === "open" && (
+                            <div className="text-xs text-[var(--text-muted)]">ระยะเวลา {daysSinceDispatch(tx.borrowed_at)} วัน</div>
+                          )}
+                        </section>
+                        {returned && (
+                          <section
+                            data-testid="tx-receipt-block"
+                            className="mt-2 space-y-0.5 border-l-2 border-[var(--border)] pl-2"
+                          >
+                            <h3 className="text-xs font-semibold">คืน</h3>
+                            <div className="text-[var(--text-muted)]" data-testid="tx-returned-from">
+                              Ward ที่คืน: {tx.receipt_ward_id ? wardName(tx.receipt_ward_id) : "-"}
+                            </div>
+                            <div className="text-xs text-[var(--text-muted)]">
+                              รับคืน {new Date(tx.returned_at!).toLocaleString("th-TH")}
+                            </div>
+                            {checkLine("receipt_checks")}
+                            {tx.receipt_outcome === "defective" && tx.defect_reason && (
+                              <div className="text-xs" data-testid="tx-defect-reason">
+                                เหตุผลที่เสีย: {tx.defect_reason}
+                              </div>
+                            )}
+                            {keying?.[tx.id]?.receipt && (
+                              <div className="text-xs">
+                                <KeyingBadge badge={keying?.[tx.id]?.receipt} label="รับคืน" />
+                              </div>
+                            )}
+                          </section>
+                        )}
+                      </>
+                    );
+                  })()}
                   {tx.has_hn && <HnReveal transactionId={tx.id} />}
                   {/* Roadmap PR34 (D15): an open dispatch without HN is Standby; staff may add one. */}
                   {tx.status === "open" && !tx.has_hn && canDispatchOrReceiveEquipment(user) && (
