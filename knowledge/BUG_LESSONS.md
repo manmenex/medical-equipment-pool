@@ -86,9 +86,9 @@ Format per entry: **Symptom** → **Cause** → **Fix** (PR) → **Prevent**.
     - Prevent: mock every service a new component calls.
 
 16. **Force update left the app blank when offline**
-    - Cause: `index.html` is precached, so "reload" served a stale shell.
-    - Fix: probe `/api/v1/health` first (#321).
-    - Prevent: test PWA update paths both online and offline.
+    - Cause: the force update cleared the service worker and cache without checking that the server was reachable. The first reachability check fetched `/index.html`, which the precache answers even offline.
+    - Fix: check `/api/v1/health` before anything is unregistered or deleted (#321).
+    - Prevent: a reachability check uses a URL the service worker never serves (an `/api/` route) and runs before any destructive step. Test the update paths both online and offline.
 
 17. **"แก้ Ward" on the Return-page undo bar changed the dispatch ward**
     - Cause: one shared undo bar with no context.
