@@ -14,6 +14,12 @@ const listWards = vi.fn();
 vi.mock("@/services/masterData", () => ({ listWards: () => listWards() }));
 
 const fetchHealthAlerts = vi.fn();
+const fetchPerf = vi.fn();
+vi.mock("@/services/perf", async () => {
+  const actual = await vi.importActual<typeof import("@/services/perf")>("@/services/perf");
+  return { ...actual, fetchPerf: () => fetchPerf() };
+});
+
 vi.mock("@/services/system", () => ({
   fetchHealthAlerts: () => fetchHealthAlerts(),
   fetchServerVersion: () => Promise.resolve({ version: "dev", build_time: "" }),
@@ -55,6 +61,7 @@ describe("SettingsPage hub", () => {
     ]);
     fetchSyncConflicts.mockReset().mockResolvedValue({ total: 4, limit: 1, offset: 0, items: [] });
     fetchHealthAlerts.mockReset().mockResolvedValue([]);
+    fetchPerf.mockReset().mockResolvedValue({ window: 500, slow_threshold_ms: 1000, started_at: 0, routes: [] });
   });
 
   const DRILL_ALERT = {

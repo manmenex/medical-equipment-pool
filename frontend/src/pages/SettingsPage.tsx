@@ -16,6 +16,7 @@ import { ThemeSettings } from "@/components/ThemeSettings";
 import { DeviceFontSettings } from "@/components/DeviceFontSettings";
 import { ExportKeysSection } from "@/components/ExportKeysSection";
 import { CollapsibleSection } from "@/components/CollapsibleSection";
+import { PerfSection } from "@/components/PerfSection";
 import { VersionCard } from "@/components/VersionCard";
 import { QuickPresetsSection } from "@/components/QuickPresetEditors";
 
@@ -156,6 +157,8 @@ export function SettingsPage() {
           </div>
         </CollapsibleSection>
       )}
+
+      <PerfSection />
 
       <VersionCard />
 

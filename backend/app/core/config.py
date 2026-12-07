@@ -93,6 +93,9 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
     CACHE_ENABLED: bool = True
 
+    # Requests slower than this (time to response start) log one WARN line.
+    SLOW_REQUEST_THRESHOLD_MS: int = 1000
+
     JWT_SECRET_KEY: str = "change-me-in-production-use-a-random-64-byte-value"
     JWT_ALGORITHM: str = "HS256"
     JWT_ACCESS_EXPIRE_MINUTES: int = 15
