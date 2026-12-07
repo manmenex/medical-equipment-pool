@@ -60,3 +60,15 @@ export function isSwipeIgnoredTarget(target: EventTarget | null): boolean {
 export function isSwipeSuspended(doc: Document = document): boolean {
   return !!doc.querySelector("[data-modal-backdrop], video");
 }
+
+/** True in an installed PWA (iOS `navigator.standalone` or display-mode: standalone). */
+export function isStandalonePwa(): boolean {
+  try {
+    return (
+      (typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches) ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true
+    );
+  } catch {
+    return false;
+  }
+}

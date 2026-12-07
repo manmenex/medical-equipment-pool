@@ -1,5 +1,5 @@
 import { fireEvent, render } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { isBackSwipe } from "@/lib/backNavigation";
 import { useEdgeSwipeBack } from "@/hooks/useEdgeSwipeBack";
@@ -22,6 +22,11 @@ function swipe(target: Element, from: [number, number], to: [number, number]) {
   fireEvent.touchEnd(target, { changedTouches: [{ clientX: to[0], clientY: to[1] }] });
 }
 
+function mockStandalone(on: boolean) {
+  window.matchMedia = ((q: string) => ({ matches: on && q.includes("standalone") })) as unknown as typeof window.matchMedia;
+}
+
+beforeEach(() => mockStandalone(true));
 afterEach(() => {
   document.body.innerHTML = "";
 });
@@ -40,6 +45,13 @@ describe("useEdgeSwipeBack", () => {
     const { getByTestId } = render(<Probe onBack={onBack} />);
     swipe(getByTestId("plain"), [5, 100], [120, 110]);
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+  it("does nothing when not an installed PWA", () => {
+    mockStandalone(false);
+    const onBack = vi.fn();
+    const { getByTestId } = render(<Probe onBack={onBack} />);
+    swipe(getByTestId("plain"), [5, 100], [120, 100]);
+    expect(onBack).not.toHaveBeenCalled();
   });
   it("does nothing when disabled", () => {
     const onBack = vi.fn();

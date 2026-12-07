@@ -1,13 +1,13 @@
 import { useEffect, useRef } from "react";
 
-import { isBackSwipe, isSwipeIgnoredTarget, isSwipeSuspended, type TouchPoint } from "@/lib/backNavigation";
+import { isBackSwipe, isSwipeIgnoredTarget, isStandalonePwa, isSwipeSuspended, type TouchPoint } from "@/lib/backNavigation";
 
-/** Edge-swipe back on touch devices. Passive listeners only; renders nothing (no overlay, no animation). */
+/** Edge-swipe back, installed PWA only (a browser has its own back gesture). Passive listeners only; renders nothing (no overlay, no animation). */
 export function useEdgeSwipeBack(enabled: boolean, onBack: () => void) {
   const cb = useRef(onBack);
   cb.current = onBack;
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !isStandalonePwa()) return;
     let start: TouchPoint | null = null;
     const onStart = (e: TouchEvent) => {
       const t = e.touches[0];

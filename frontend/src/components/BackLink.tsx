@@ -8,7 +8,7 @@ export function BackLink() {
     <button
       type="button"
       onClick={goBack}
-      className="mb-1 inline-flex min-h-[28px] items-center self-start text-sm text-[var(--text-muted)] hover:underline"
+      className="mb-1 inline-flex min-h-11 items-center self-start px-2 -ml-2 text-sm text-[var(--text-muted)] hover:underline"
     >
       ‹ กลับ
     </button>
