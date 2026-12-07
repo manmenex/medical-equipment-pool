@@ -985,3 +985,21 @@ describe("D41 defective process on the equipment page", () => {
     await waitFor(() => expect(changeEquipmentStatus).toHaveBeenCalledWith("eq-1", "available_at_pool", undefined));
   });
 });
+
+describe("EquipmentDetailPage header BCM Code", () => {
+  it("shows the BCM Code bold under the name for a pool device and keeps the asset/SN line", async () => {
+    getEquipment.mockResolvedValue({ ...equipment, equipment_source: "pool", bcm_code: "BCM03204" });
+    renderPage();
+    const bcm = await screen.findByTestId("equipment-bcm-code");
+    expect(bcm).toHaveTextContent("BCM03204");
+    expect(bcm).toHaveClass("font-bold");
+    expect(screen.getByText("AST-1 · SN SN-1")).toBeInTheDocument();
+  });
+
+  it("keeps the demo/loan header unchanged (BCM shown once as รหัส)", async () => {
+    getEquipment.mockResolvedValue({ ...equipment, equipment_source: "demo_loan", bcm_code: "SER123" });
+    renderPage();
+    expect(await screen.findByText("รหัส SER123 · SN SN-1")).toBeInTheDocument();
+    expect(screen.queryByTestId("equipment-bcm-code")).not.toBeInTheDocument();
+  });
+});

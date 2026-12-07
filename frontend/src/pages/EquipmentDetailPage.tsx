@@ -279,6 +279,11 @@ export function EquipmentDetailPage() {
               .filter(Boolean)
               .join(" · ")}
           </p>
+          {!isDemoLoan && equipment.bcm_code && (
+            <p className="text-base font-bold" data-testid="equipment-bcm-code">
+              {equipment.bcm_code}
+            </p>
+          )}
           <div className="mt-2">
             <StatusBadge status={equipment.status} />
           </div>
