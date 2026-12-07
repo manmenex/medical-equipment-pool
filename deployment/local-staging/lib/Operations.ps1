@@ -127,6 +127,85 @@ function Start-MepNsmart {
     Write-InstallLog -Phase 'start-nsmart' -Message 'nsmart-keyer started again after the update.'
 }
 
+# ---------------------------------------------------------------------------
+# Prebuilt images (CI -> GHCR), update only
+# ---------------------------------------------------------------------------
+# .github/workflows/prebuilt-images.yml pushes the backend/frontend images for
+# every commit of the trusted branch as
+#   ghcr.io/manmenex/medical-equipment-pool-{backend,frontend}:<full 40-char sha>
+# built from the same Dockerfiles with the same APP_VERSION build arg. An
+# update tries to `docker pull` them and tag them with the image names
+# compose.yml uses (image: mep-local-staging-{backend,frontend}:local), which
+# makes the local build unnecessary. ANY problem (no login, offline, tag not
+# pushed yet, short/unknown SHA) falls back to the local build; a failed pull
+# never fails the update.
+
+$Script:MepGhcrBackendImage = 'ghcr.io/manmenex/medical-equipment-pool-backend'
+$Script:MepGhcrFrontendImage = 'ghcr.io/manmenex/medical-equipment-pool-frontend'
+$Script:MepLocalBackendImage = 'mep-local-staging-backend:local'
+$Script:MepLocalFrontendImage = 'mep-local-staging-frontend:local'
+
+function Invoke-MepPrebuiltImagePull {
+    <#
+    .SYNOPSIS
+    Tries to replace the local image build with CI-built images for the exact
+    source SHA. Returns $true only when BOTH images were pulled and tagged
+    with the compose image names; $false (never throws) otherwise.
+    #>
+    $sha = ''
+    try { $sha = "$(Get-CurrentSourceSha)".Trim().ToLowerInvariant() } catch { $sha = '' }
+    if ($sha -notmatch '^[0-9a-f]{40}$') {
+        Write-Host "Prebuilt images: skipped (no full 40-character source SHA; got '$sha')."
+        Write-InstallLog -Phase 'pull' -Message "Prebuilt images skipped: no full source SHA ($sha)."
+        return $false
+    }
+    try {
+        $pairs = @(
+            @{ Remote = "$($Script:MepGhcrBackendImage):$sha"; Local = $Script:MepLocalBackendImage },
+            @{ Remote = "$($Script:MepGhcrFrontendImage):$sha"; Local = $Script:MepLocalFrontendImage }
+        )
+        foreach ($p in $pairs) {
+            Write-Host "Pulling prebuilt image $($p.Remote) ..."
+            $r = Invoke-MepCommand -FilePath 'docker' -Arguments @('pull', $p.Remote) -AllowNonZeroExit -Phase 'pull'
+            if ($r.ExitCode -ne 0) {
+                Write-Host 'Prebuilt image not available (not logged in to ghcr.io, offline, or not built yet); will build locally.' -ForegroundColor Yellow
+                Write-InstallLog -Phase 'pull' -Level 'WARN' -Message "docker pull $($p.Remote) failed (exit $($r.ExitCode)); falling back to a local build."
+                return $false
+            }
+        }
+        # Tag only after BOTH pulls succeeded, so a half-pulled pair is never used.
+        foreach ($p in $pairs) {
+            $t = Invoke-MepCommand -FilePath 'docker' -Arguments @('tag', $p.Remote, $p.Local) -AllowNonZeroExit -Phase 'pull'
+            if ($t.ExitCode -ne 0) {
+                Write-InstallLog -Phase 'pull' -Level 'WARN' -Message "docker tag $($p.Remote) failed; falling back to a local build."
+                return $false
+            }
+        }
+        Write-InstallLog -Phase 'pull' -Message "Prebuilt images for $sha pulled and tagged; local build skipped."
+        return $true
+    }
+    catch {
+        Write-InstallLog -Phase 'pull' -Level 'WARN' -Message "Prebuilt image pull failed ($($_.Exception.Message)); falling back to a local build."
+        return $false
+    }
+}
+
+function Add-MepPhaseTiming {
+    <# Records and prints one phase's duration. $Timings is a hashtable owned by the caller. #>
+    param(
+        [Parameter(Mandatory)] $Timings,
+        [Parameter(Mandatory)] [string]$Phase,
+        [Parameter(Mandatory)] [System.Diagnostics.Stopwatch]$Stopwatch,
+        [string]$Detail = ''
+    )
+    $Stopwatch.Stop()
+    $secs = [math]::Round($Stopwatch.Elapsed.TotalSeconds, 1)
+    $Timings[$Phase] = $secs
+    $suffix = if ($Detail) { " ($Detail)" } else { '' }
+    Write-Host "[timing] $Phase$suffix : ${secs}s"
+    Write-InstallLog -Phase 'timing' -Message "$Phase$suffix took ${secs}s."
+}
+
 function Invoke-MepBuildImages {
     <#
     .SYNOPSIS
@@ -143,7 +222,25 @@ function Invoke-MepBuildImages {
     Fails closed: a non-zero build exit stops the whole operation before
     migration runs, so a failed build can never be followed by a migration
     or by success metadata.
+
+    .PARAMETER AllowPrebuilt
+    Update only: first try the CI-built images for this exact SHA (see
+    Invoke-MepPrebuiltImagePull) and build locally only when that fails.
+    Returns 'prebuilt' or 'built' -- which path was used.
     #>
+    param([switch]$AllowPrebuilt)
+    if ($AllowPrebuilt -and (Invoke-MepPrebuiltImagePull)) {
+        Write-Host 'Using prebuilt images from CI; skipping the local build.' -ForegroundColor Green
+        if (Test-MepLegacySyncEnabled) {
+            # Separate image (not published by CI): rebuild so it is not stale on the new schema.
+            Set-MepBuildInfoEnvironment
+            $legacy = Invoke-DockerCompose -Arguments @('--profile', $Script:LegacySyncProfile, 'build', 'legacy-sheet-sync') -AllowNonZeroExit -Phase 'build'
+            if ($legacy.ExitCode -ne 0) {
+                throw (New-MepFailure 'Image build failed. Migration was NOT run and the application was NOT started. Fix the build error above and rerun.')
+            }
+        }
+        return 'prebuilt'
+    }
     Write-Host 'Building application images from the current source...'
     Set-MepBuildInfoEnvironment
     $result = Invoke-DockerCompose -Arguments @('build', 'backend', 'frontend') -AllowNonZeroExit -Phase 'build'
@@ -155,6 +252,7 @@ function Invoke-MepBuildImages {
         throw (New-MepFailure 'Image build failed. Migration was NOT run and the application was NOT started. Fix the build error above and rerun.')
     }
     Write-InstallLog -Phase 'build' -Message 'backend and frontend images built from current source.'
+    return 'built'
 }
 
 # ---------------------------------------------------------------------------
@@ -407,7 +505,7 @@ function Invoke-MepInstall {
 
     # Build BEFORE migration so the migration and the running application
     # are both the current source, never a stale cached image.
-    Invoke-MepBuildImages
+    [void](Invoke-MepBuildImages)
 
     Start-MepPostgres
     Start-MepRedis
@@ -506,7 +604,11 @@ bootstrap. update.ps1 is not an installation-recovery mechanism.
 
     # Build first: a failed build must never leave the old application
     # stopped, so nothing is stopped until the new images exist.
-    Invoke-MepBuildImages
+    $timings = [ordered]@{}
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    $imagePath = @(Invoke-MepBuildImages -AllowPrebuilt)[-1]
+    Add-MepPhaseTiming -Timings $timings -Phase 'pull/build' -Stopwatch $sw -Detail "path=$imagePath"
+    Write-InstallLog -Phase 'update' -Message "Image path used: $imagePath."
 
     # PR24D-L3 (§19/§21/§41): a schema-changing update may not proceed
     # without a verified backup. This replaces the L2
@@ -540,6 +642,7 @@ bootstrap. update.ps1 is not an installation-recovery mechanism.
     # Demo-only sync service (if enabled): stop it BEFORE the backup so it
     # cannot write during backup or migration. Start-MepApplication restarts
     # it (rebuilt above) after the migration.
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
     Stop-MepLegacySync
     # Optional nsmart-keyer: stopped before the backup (so its SQLite queue is
     # archived at rest) and before the migration; started again after success
@@ -547,6 +650,8 @@ bootstrap. update.ps1 is not an installation-recovery mechanism.
     $nsmartWasRunning = Stop-MepNsmart
     $preUpdateBackup = Invoke-MepBackup -Reason 'pre-update'
     Write-InstallLog -Phase 'update' -Message "Pre-update backup gate satisfied by archive $($preUpdateBackup.Name) created by this update run."
+    Add-MepPhaseTiming -Timings $timings -Phase 'backup' -Stopwatch $sw
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
 
     if ($initialState -eq 'EXISTING_HEALTHY') {
         # Stop the application writers (and the scheduler with them) and
@@ -562,6 +667,8 @@ bootstrap. update.ps1 is not an installation-recovery mechanism.
         Write-InstallLog -Phase 'update' -Message 'Application was already stopped; skipping the application stop step.'
         Write-Host 'Application is already stopped; skipping the stop step.'
     }
+    Add-MepPhaseTiming -Timings $timings -Phase 'stop' -Stopwatch $sw
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
 
     # Fix Round 4 (P1): database availability is a HARD precondition of the
     # migration, not an assumption. The migration container runs with
@@ -576,6 +683,8 @@ bootstrap. update.ps1 is not an installation-recovery mechanism.
 
     $sourceSha = Get-CurrentSourceSha
     Invoke-MepMigration -SourceSha $sourceSha -TargetEnvironmentLabel 'local-staging-update'
+    Add-MepPhaseTiming -Timings $timings -Phase 'migrate' -Stopwatch $sw
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
 
     # Documented post-update contract: a successful update always ends with
     # the application RUNNING and READY, whichever state it started from.
@@ -585,8 +694,12 @@ bootstrap. update.ps1 is not an installation-recovery mechanism.
     # implemented here; that would be a separate Owner-requested feature.
     Start-MepApplication
     if ($nsmartWasRunning) { Start-MepNsmart }
+    Add-MepPhaseTiming -Timings $timings -Phase 'start' -Stopwatch $sw
 
     Set-InstallMetadata -SourceSha $sourceSha -RequireExistingCompletion
+    $summary = ($timings.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)s" }) -join ', '
+    Write-Host "Update timings: $summary (images: $imagePath)"
+    Write-InstallLog -Phase 'update' -Message "Update timings: $summary (images: $imagePath)."
     Write-InstallLog -Phase 'update' -Message "update.ps1 completed successfully (source_sha=$sourceSha)."
     return $sourceSha
 }

@@ -85,6 +85,10 @@ services:
       retries: 5
 
   backend:
+    # Fixed local name: update.ps1 may `docker tag` the CI-built GHCR image
+    # (ghcr.io/manmenex/medical-equipment-pool-backend:<sha>) to it instead of
+    # building; with no prebuilt image, `compose build` produces it as before.
+    image: mep-local-staging-backend:local
     build:
       context: ../../backend
       args:
@@ -172,6 +176,7 @@ services:
       - nsmart_export
 
   frontend:
+    image: mep-local-staging-frontend:local
     build:
       context: ../../frontend
       args:
