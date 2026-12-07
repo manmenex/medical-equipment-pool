@@ -559,6 +559,11 @@ export function EquipmentDetailPage() {
                             <div className="text-xs text-[var(--text-muted)]">ระยะเวลา {daysSinceDispatch(tx.borrowed_at)} วัน</div>
                           )}
                         </section>
+                        {!returned && keying?.[tx.id]?.receipt && (
+                          <div className="mt-1 text-xs" data-testid="tx-receipt-badge-line">
+                            <KeyingBadge badge={keying?.[tx.id]?.receipt} label="รับคืน" />
+                          </div>
+                        )}
                         {returned && (
                           <section
                             data-testid="tx-receipt-block"

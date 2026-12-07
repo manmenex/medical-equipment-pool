@@ -207,6 +207,30 @@ describe("EquipmentDetailPage transaction history (Roadmap PR9B review round 2, 
     expect(within(receiptBlock).getByText("รับคืน: รอคีย์")).toBeInTheDocument();
   });
 
+  it("D34: shows a cancelled receipt badge on an open (undone) transaction outside the คืน block", async () => {
+    getKeyingStatus.mockResolvedValue({
+      "tx-open-1": { dispatch: { status: "keyed", nsmart_ref: "RSV-7" }, receipt: { status: "cancelled" } },
+    });
+    renderPage();
+    await waitForHistoryLoaded();
+    const line = await screen.findByTestId("tx-receipt-badge-line");
+    expect(within(line).getByText("รับคืน: ถูกยกเลิก – ตรวจ N Smart")).toBeInTheDocument();
+    expect(screen.getAllByTestId("tx-receipt-block")).toHaveLength(1);
+  });
+
+  it("D34: shows a cancelled receipt badge on a voided transaction", async () => {
+    listTransactions.mockResolvedValue(
+      page([{ ...openTransaction, status: "voided", void_reason: "ผิดเครื่อง" }, closedTransaction]),
+    );
+    getKeyingStatus.mockResolvedValue({
+      "tx-open-1": { receipt: { status: "cancelled" } },
+    });
+    renderPage();
+    await waitForHistoryLoaded();
+    const line = await screen.findByTestId("tx-receipt-badge-line");
+    expect(within(line).getByText("รับคืน: ถูกยกเลิก – ตรวจ N Smart")).toBeInTheDocument();
+  });
+
   it("groups history lines into a เบิก block and a คืน block (คืน only when returned)", async () => {
     renderPage();
     await waitForHistoryLoaded();
