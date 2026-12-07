@@ -133,6 +133,11 @@ Format per entry: **Symptom** → **Cause** → **Fix** (PR) → **Prevent**.
 25. **Update log showed the wrong version / env var lingered**
     - Fix: real SHA in the log (#319); `MEP_APP_VERSION` cleared in `finally` (#343).
 
+26a. **Prebuilt update aborted by a from-scratch legacy-sync image build**
+    - Cause: legacy-sheet-sync had its own `build:` of the backend context. After pulling the prebuilt backend image there was no layer cache, so `compose build legacy-sheet-sync` rebuilt everything (~7 min), failed, and aborted the update (app still on the old version).
+    - Fix: the service reuses `mep-local-staging-backend:local` with `pull_policy: never` and no `build`; Invoke-MepBuildImages never builds it.
+    - Prevent: services sharing a build context share one image name; never add a second build for the same source.
+
 ## Process
 
 26. **Unrelated changes leaked into a PR**

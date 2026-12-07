@@ -400,6 +400,10 @@ def test_compose_service_is_profile_gated_readonly_and_unpublished():
     assert all(v.endswith(":ro") for v in svc["volumes"])
     assert svc["volumes"][0].startswith("./secrets/legacy-sheet:")
     assert svc["restart"] == "unless-stopped"
+    # Reuses the backend image; must never build (a from-scratch build took ~7 min and failed in production).
+    assert "build" not in svc
+    assert svc["image"] == compose["services"]["backend"]["image"] == "mep-local-staging-backend:local"
+    assert svc["pull_policy"] == "never"
 
 
 def test_update_and_stop_scripts_handle_the_profile_service():
@@ -414,7 +418,7 @@ def test_update_and_stop_scripts_handle_the_profile_service():
     assert update.index("Stop-MepLegacySync") < update.index("Invoke-MepBackup -Reason 'pre-update'")
     assert "Start-MepApplication" in update  # which calls Start-MepLegacySync
     assert "Start-MepLegacySync\n}" in ops
-    assert "'build', 'legacy-sheet-sync'" in ops
+    assert "'build', 'legacy-sheet-sync'" not in ops  # reuses the backend image; no separate build
     stop = ops[ops.index("function Invoke-MepStop"):ops.index("function Invoke-MepUninstall")]
     assert "'--profile', $Script:LegacySyncProfile, 'stop'" in stop
     enable = (base / "lib/LegacySheetSync.ps1").read_text(encoding="utf-8")

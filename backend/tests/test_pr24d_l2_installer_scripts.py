@@ -311,6 +311,16 @@ def test_operations_module_builds_images_explicitly():
     assert "'build', 'backend', 'frontend'" in ops_code, "the build step must build both application images explicitly"
 
 
+def test_build_images_never_builds_the_legacy_sync_service():
+    """legacy-sheet-sync reuses the backend image (compose.yml). A separate
+    `build legacy-sheet-sync` rebuilt backend from scratch after a prebuilt
+    pull (~7 min, failed) and aborted the update."""
+    ops_code = _strip_comments_and_docstrings(_lib("Operations.ps1"))
+    body = _ps_function_body(ops_code, "Invoke-MepBuildImages")
+    assert "legacy" not in body.lower()
+    assert "'build', 'backend', 'frontend'" in body
+
+
 def test_migration_passes_no_unsupported_or_implicit_build_flag():
     """Fix Round 2, P1-A. `docker compose run` has no `--no-build` flag --
     the real CLI answers "unknown flag: --no-build", so a migration

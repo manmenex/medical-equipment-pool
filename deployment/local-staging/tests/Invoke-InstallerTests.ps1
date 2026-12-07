@@ -2650,7 +2650,7 @@ function Get-UpdateCallsWithSync {
     }
 }
 
-Test-Case 'sync: update with the sync enabled stops it BEFORE backup, rebuilds it, restarts it AFTER migration' {
+Test-Case 'sync: update with the sync enabled stops it BEFORE backup, never builds it separately, restarts it AFTER migration' {
     $r = Get-UpdateCallsWithSync -Enabled $true
     Assert-True (-not $r.Threw) 'update must succeed'
     $stop = Get-CallIndex -Calls $r.Calls -Pattern '--profile legacy-sheet-sync stop legacy-sheet-sync'
@@ -2658,9 +2658,17 @@ Test-Case 'sync: update with the sync enabled stops it BEFORE backup, rebuilds i
     $migrate = Get-CallIndex -Calls $r.Calls -Pattern 'deploy_migrate\.py'
     $build = Get-CallIndex -Calls $r.Calls -Pattern '--profile legacy-sheet-sync build legacy-sheet-sync'
     $start = Get-CallIndex -Calls $r.Calls -Pattern '--profile legacy-sheet-sync up -d legacy-sheet-sync'
-    Assert-True ($build -ge 0 -and $build -lt $backup) 'sync image rebuilt from current source before backup/migration'
+    Assert-True ($build -eq -1) 'sync service must not be built separately (it reuses the backend image)'
     Assert-True ($stop -ge 0 -and $stop -lt $backup) 'sync stopped before the pre-update backup'
     Assert-True ($start -gt $migrate) 'sync restarted only after the migration'
+}
+
+Test-Case 'sync: prebuilt path with the sync enabled invokes no build at all' {
+    $r = Get-PrebuiltUpdateRun -LegacySyncEnabled $true
+    Assert-True (-not $r.Threw) 'update must succeed'
+    Assert-True (@($r.Calls | Where-Object { $_ -match '(^| )build( |$)' }).Count -eq 0) 'prebuilt path must not run any compose build'
+    Assert-True (@($r.Calls | Where-Object { $_ -match 'build legacy-sheet-sync' }).Count -eq 0) 'no legacy build'
+    Assert-True ((Get-CallIndex -Calls $r.Calls -Pattern '--profile legacy-sheet-sync up -d legacy-sheet-sync') -ge 0) 'sync still restarted'
 }
 
 Test-Case 'sync: update with the sync disabled never mentions the service' {
