@@ -347,10 +347,10 @@ async def test_override_effective_value_reset_and_audit(client, seeded_users, db
     day = (await _get(client, staff, "day")).json()
     assert _wards(day)["Ward 5"]["override_value"] is None and day["pneumatic"]["in_use"]["override_value"] is None
 
-    # Replace (update, unique per date/cut-off/key) then reset.
+    # Replace (update, unique per user/cut-off/key) then reset.
     await put("ward:Ward 5", 6)
     rows = (await db_session.execute(select(StandbySummaryOverride).where(StandbySummaryOverride.field_key == "ward:Ward 5"))).scalars().all()
-    assert len(rows) == 1 and rows[0].value == 6 and rows[0].section == "infusion" and rows[0].edited_by_user_id is not None
+    assert len(rows) == 1 and rows[0].value == 6 and rows[0].section == "infusion" and rows[0].user_id is not None
     r = await put("ward:Ward 5", None)
     assert _wards(r.json())["Ward 5"]["override_value"] is None and _wards(r.json())["Ward 5"]["effective_value"] == 2
     assert (await put("ward:Ward 5", None)).status_code == 200  # resetting nothing is harmless
@@ -751,7 +751,7 @@ async def test_override_insert_race_retries_instead_of_500(client, seeded_users,
         calls["n"] += 1
         if calls["n"] == 1:
             # A concurrent request wins the insert first.
-            db.add(StandbySummaryOverride(summary_date=D, cutoff="night", section="infusion", field_key="ready", value=7))
+            db.add(StandbySummaryOverride(user_id=kw["actor_user_id"], cutoff="night", section="infusion", field_key="ready", value=7))
             await db.commit()
             raise IntegrityError("insert", {}, Exception("unique"))
         return await real(db, **kw)
@@ -907,6 +907,41 @@ async def test_count_overrides_are_stored_separately_per_cutoff(client, seeded_u
     assert r.status_code == 200, r.text
     assert _wards((await _get(client, staff, "night")).json())["Ward 5"]["override_value"] == 7
     assert _wards((await _get(client, staff, "day")).json())["Ward 5"]["override_value"] is None
+
+
+async def test_overrides_are_per_user_persist_across_dates_and_drive_text_and_excel(client, seeded_users, db_session):
+    """D43: edits are saved per user and shift, persist across dates, and the LINE text/Excel
+    of each user use that user's own values."""
+    await _scenario(db_session)
+    await _baseline(db_session)
+    staff = await _auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF)
+    admin = await _auth_headers(client, ROLE_ADMINISTRATOR)
+    url = "/api/v1/standby-summary/overrides"
+    r = await client.put(url, headers=staff, json={"date": "2026-07-28", "cutoff": "night", "field_key": "ward:Ward 5", "value": 9})
+    assert r.status_code == 200, r.text
+    # Another date: still there (no daily reset); the other shift and the other user: not.
+    other_date = (await client.get("/api/v1/standby-summary", headers=staff, params={"date": "2026-08-03", "cutoff": "night"})).json()
+    assert _wards(other_date)["Ward 5"]["override_value"] == 9
+    assert _wards((await _get(client, staff, "day")).json())["Ward 5"]["override_value"] is None
+    assert _wards((await _get(client, admin, "night")).json())["Ward 5"]["override_value"] is None
+    # The text of each user follows that user's values only.
+    assert "Ward 5 = 9" in (await _get(client, staff, "night", "/text")).text or "W5 = 9" in (await _get(client, staff, "night", "/text")).text
+    assert "= 9 " not in (await _get(client, admin, "night", "/text")).text
+    # Excel "ข้อความ LINE" sheet = the exporting user's own text.
+    async def line_sheet(headers):
+        resp = await client.get("/api/v1/reports/daily-summary.xlsx", headers=headers, params={"date": "2026-07-28", "cutoff": "night"})
+        assert resp.status_code == 200
+        return [row[0].value or "" for row in load_workbook(io.BytesIO(resp.content))["ข้อความ LINE"].iter_rows()]
+
+    for headers in (staff, admin):
+        assert await line_sheet(headers) == (await _get(client, headers, "night", "/text")).text.split("\n")
+    assert await line_sheet(staff) != await line_sheet(admin)
+    # The admin's own edit does not touch the staff user's; reset removes only the caller's.
+    await client.put(url, headers=admin, json={"date": "2026-07-28", "cutoff": "night", "field_key": "ward:Ward 5", "value": 4})
+    await client.put(url, headers=admin, json={"date": "2026-07-28", "cutoff": "night", "field_key": "ward:Ward 5", "value": None})
+    assert _wards((await _get(client, staff, "night")).json())["Ward 5"]["override_value"] == 9
+    rows = (await db_session.execute(select(StandbySummaryOverride).where(StandbySummaryOverride.field_key == "ward:Ward 5"))).scalars().all()
+    assert len(rows) == 1 and rows[0].value == 9
 
 
 def _synthetic_summary(cutoff):

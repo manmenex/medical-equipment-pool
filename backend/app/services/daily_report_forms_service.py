@@ -48,6 +48,7 @@ from app.services.daily_report_service import (
     DailyReport,
     category_role,
     format_date,
+    on_printed_form,
 )
 from app.services.equipment_badge import with_badge
 from app.services.system_notes import clean_label, operator_note
@@ -70,7 +71,7 @@ SHIFT_FILTERS = ("day", "night", "both")
 # paper form (pt). The 10-column sheet is scaled to the printable width.
 CHECK_TITLE = "Equipment Verify Checklist"
 CHECK_COLUMNS = (75.0, 75.0, 75.0, 75.0, 75.0, 75.0, 75.0, 75.0, 91.5, 91.5)
-CHECK_ROW_H = 15.75
+CHECK_ROW_H = 13.5  # D43: tighter rows (was 15.75) so more fit a page; text stays >= 7pt
 CHECK_TITLE_H = 17.25
 CHECK_HEAD = ("Date", "ME.Code", "Performance Check", "Status", "Remark")
 CHECK_SUB = ("Cleaner", "Function Test", "Run Test", "Battery Check", "Pass", "Fail")
@@ -322,7 +323,8 @@ def _form_groups(report: DailyReport, shift: Shift) -> list[tuple[date, list[Dai
         dates = [d]
     else:
         dates = [d - timedelta(days=1), d]
-    events = [e for e in report.events if e.shift == shift]
+    # D43: demo/loan devices are not on the printed form or its checklist.
+    events = [e for e in report.events if e.shift == shift and on_printed_form(e)]
     for e in events:
         if e.local.date() not in dates:
             dates.append(e.local.date())

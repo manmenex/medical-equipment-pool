@@ -542,14 +542,24 @@ class DailyReport:
     pool_counts: dict[str, int] = field(default_factory=dict)
 
 
+def on_printed_form(e: DailyEvent) -> bool:
+    """D43 (Owner Governance 2026-12-07): demo/loan devices are not on the printed
+    daily form or its Equipment Verify Checklist; they stay in the app and the
+    report data."""
+    return e.source not in ("demo", "loan")
+
+
 def _stamp_form_positions(events: list[DailyEvent], report_date: date) -> None:
     """Owner's wording: "แบบบันทึกส่งเครื่อง[เมื่อวาน] แถว N" -- N counts the rows
     of that kind on the printed form the event lands on. Forms are per (shift,
     form date, kind) exactly as `daily_report_forms_service._form_groups` splits
     them, FORM_ROWS_PER_PAGE rows per page; a form of more than one page adds
-    "หน้า P" ("แถว" restarts at 1 on every page)."""
+    "หน้า P" ("แถว" restarts at 1 on every page). D43: demo/loan events are not
+    on the printed form, so they take no row and keep an empty position."""
     groups: dict[tuple[Shift, date, str], list[DailyEvent]] = {}
     for e in events:
+        if not on_printed_form(e):
+            continue
         groups.setdefault((e.shift, e.local.date(), e.kind), []).append(e)
     for (_shift, form_date, kind), rows in groups.items():
         yesterday = "เมื่อวาน" if form_date < report_date else ""

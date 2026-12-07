@@ -142,6 +142,12 @@ describe("StandbySummaryPage", () => {
     }
   });
 
+  it("tells staff that edits are saved per user and shift and persist across dates (D43)", async () => {
+    setup();
+    expect(await screen.findByTestId("standby-edits-note")).toHaveTextContent("เฉพาะบัญชีของคุณ");
+    expect(screen.getByTestId("standby-edits-note")).toHaveTextContent("ข้ามวัน");
+  });
+
   it("saves an edit as an override, shows the system value hint, and resets it", async () => {
     const user = userEvent.setup();
     saveStandbyOverride.mockResolvedValueOnce(summary("night", { "ward:W5A": 5 }));

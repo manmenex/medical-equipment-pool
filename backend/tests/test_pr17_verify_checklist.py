@@ -1,3 +1,5 @@
+import uuid
+
 import pytest
 
 from app.models.user import ROLE_ADMINISTRATOR, ROLE_EQUIPMENT_POOL_STAFF, ROLE_READ_ONLY
@@ -275,3 +277,21 @@ async def test_receive_and_issue_reports_still_reachable_and_unaffected(client, 
     assert receive_resp.status_code == 200, receive_resp.text
     assert issue_resp.status_code == 200, issue_resp.text
     assert operators_resp.status_code == 200, operators_resp.text
+
+
+async def test_verify_checklist_print_export_query_leaves_out_demo_and_loan(client, seeded_users, db_session):
+    """D43: the printed/exported checklist lists pool devices only; the on-screen list is unchanged."""
+    from sqlalchemy import update
+
+    from app.crud import equipment as equipment_crud
+    from app.models.equipment import Equipment
+
+    admin = await _auth_headers(client, ROLE_ADMINISTRATOR)
+    ids = [(await _create_equipment(client, admin, f"D43-{i}"))["id"] for i in range(3)]
+    await db_session.execute(
+        update(Equipment).where(Equipment.id.in_([uuid.UUID(i) for i in ids[1:]])).values(equipment_source="demo")
+    )
+    await db_session.commit()
+    _, _, total_all = await equipment_crud.list_for_verify_checklist(db_session)
+    pool_rows, _, total_pool = await equipment_crud.list_for_verify_checklist(db_session, exclude_demo_loan=True)
+    assert total_all == 3 and total_pool == 1 and [str(r.id) for r in pool_rows] == [ids[0]]
