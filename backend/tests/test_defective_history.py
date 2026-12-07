@@ -62,7 +62,7 @@ async def test_episodes_receipt_fixed_manual_ongoing_and_decommissioned(client, 
     e2 = await _eq(db_session, 2, EquipmentStatus.DECOMMISSIONED)
     db_session.add_all([
         _receipt(e2, "TH-2", _ago(30)),
-        _hist(e2, "borrowed_out", "unavailable_defective", _ago(30)),
+        _hist(e2, "borrowed_out", "unavailable_defective", _ago(30), "Returned as defective"),
         _hist(e2, "unavailable_defective", "decommissioned", _ago(20), "ซ่อมไม่คุ้ม"),
     ])
     # never defective, soft-deleted defective, voided-only
@@ -70,7 +70,11 @@ async def test_episodes_receipt_fixed_manual_ongoing_and_decommissioned(client, 
     e4 = await _eq(db_session, 4, EquipmentStatus.UNAVAILABLE_DEFECTIVE, deleted=True)
     db_session.add(_hist(e4, "available_at_pool", "unavailable_defective", _ago(1), "x"))
     e5 = await _eq(db_session, 5)
-    db_session.add(_receipt(e5, "TH-5", _ago(3), "void", status=TransactionStatus.VOIDED))
+    db_session.add_all([
+        _receipt(e5, "TH-5", _ago(3), "void", status=TransactionStatus.VOIDED),
+        _hist(e5, "borrowed_out", "unavailable_defective", _ago(3), "Returned as defective: void"),
+        _hist(e5, "unavailable_defective", "available_at_pool", _ago(3, -1), "Undo receipt"),
+    ])
     await db_session.commit()
 
     r = await client.get(URL, headers=await _auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF))
@@ -117,3 +121,34 @@ async def test_roles(client, seeded_users, db_session):
     assert (await client.get(URL, headers=await _auth_headers(client, ROLE_READ_ONLY))).status_code == 403
     assert (await client.get(URL, headers=await _auth_headers(client, ROLE_ADMINISTRATOR))).status_code == 200
     assert (await client.get(URL)).status_code == 401
+
+
+async def test_backdated_receipt_is_one_episode_with_real_reason(client, seeded_users, db_session):
+    e = await _eq(db_session, 1, EquipmentStatus.UNAVAILABLE_DEFECTIVE)
+    db_session.add_all([
+        _receipt(e, "TH-B", _ago(5), "สายชาร์จขาด"),  # offline/legacy: returned_at a day before the history row
+        _hist(e, "borrowed_out", "unavailable_defective", _ago(4), "Returned as defective: สายชาร์จขาด"),
+    ])
+    await db_session.commit()
+    r = await client.get(URL, headers=await _auth_headers(client, ROLE_ADMINISTRATOR))
+    items = r.json()["items"]
+    assert len(items) == 1
+    assert items[0]["defect_source"] == "receipt" and items[0]["defect_reason"] == "สายชาร์จขาด"
+    assert items[0]["transaction_no"] == "TH-B" and items[0]["ongoing"]
+
+
+async def test_two_separate_episodes_on_one_device(client, seeded_users, db_session):
+    e = await _eq(db_session, 1, EquipmentStatus.AVAILABLE_AT_POOL)
+    db_session.add_all([
+        _receipt(e, "TH-1", _ago(20), "a"),
+        _hist(e, "borrowed_out", "unavailable_defective", _ago(20), "Returned as defective: a"),
+        _hist(e, "unavailable_defective", "available_at_pool", _ago(15), "fixed a"),
+        _receipt(e, "TH-2", _ago(8), "b"),
+        _hist(e, "borrowed_out", "unavailable_defective", _ago(8), "Returned as defective: b"),
+        _hist(e, "unavailable_defective", "available_at_pool", _ago(6), "fixed b"),
+    ])
+    await db_session.commit()
+    r = await client.get(URL, headers=await _auth_headers(client, ROLE_ADMINISTRATOR))
+    newer, older = r.json()["items"]
+    assert (newer["transaction_no"], newer["fix_note"], newer["duration_days"]) == ("TH-2", "fixed b", 2)
+    assert (older["transaction_no"], older["fix_note"], older["duration_days"]) == ("TH-1", "fixed a", 5)

@@ -25,7 +25,7 @@ from app.services.equipment_badge import badge_text
 from app.services.system_notes import clean_label
 
 _BKK = ZoneInfo("Asia/Bangkok")
-_MATCH_WINDOW_SECONDS = 300  # a receipt and its status-history row are written together
+_RECEIPT_REASON_PREFIX = "Returned as"  # history rows written by the receipt service
 _DEFECTIVE = EquipmentStatus.UNAVAILABLE_DEFECTIVE.value
 
 
@@ -145,27 +145,22 @@ async def build_history(
 
 
 def _episodes(eq: Equipment, history: list, receipts: list, now: datetime) -> list[HistoryRow]:
-    # 1. Start events.
+    # 1. Start events. Receipt starts come ONLY from closed, non-voided defective
+    # receipts (their own history rows, reason "Returned as ...", are skipped, so a
+    # back-dated receipt is never counted twice and an undone receipt never
+    # leaves a phantom episode). Manual starts come only from other
+    # ->unavailable_defective history rows.
     starts: list[dict] = []
-    unmatched = list(receipts)
     for h, who in history:
         if h.to_status != _DEFECTIVE or h.from_status == _DEFECTIVE:
             continue
-        at = _utc(h.changed_at)
-        near = [
-            (abs((_utc(t.returned_at) - at).total_seconds()), i)
-            for i, (t, _r, _d) in enumerate(unmatched)
-            if abs((_utc(t.returned_at) - at).total_seconds()) <= _MATCH_WINDOW_SECONDS
-        ]
-        if near:
-            tx, r_w, d_w = unmatched.pop(min(near)[1])
-            starts.append(_receipt_start(tx, r_w, d_w, at))
-        else:
-            starts.append(
-                {"at": at, "source": "manual", "reason": (h.reason or None), "who": who, "tx": None,
-                 "receipt_ward": None, "dispatch_ward": None}
-            )
-    for tx, r_w, d_w in unmatched:  # defective receipts with no history row (imports / legacy)
+        if (h.reason or "").startswith(_RECEIPT_REASON_PREFIX):
+            continue
+        starts.append(
+            {"at": _utc(h.changed_at), "source": "manual", "reason": (h.reason or None), "who": who, "tx": None,
+             "receipt_ward": None, "dispatch_ward": None}
+        )
+    for tx, r_w, d_w in receipts:
         starts.append(_receipt_start(tx, r_w, d_w, _utc(tx.returned_at)))
     starts.sort(key=lambda s: s["at"])
 
