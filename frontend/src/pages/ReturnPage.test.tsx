@@ -503,3 +503,23 @@ describe("scan heading and compact ward card (Owner 2026-12-06)", () => {
     expect(screen.getByLabelText("ชื่อผู้ส่งคืน")).toHaveValue("คุณมาลี");
   });
 });
+
+describe("scan status line names the device (Owner 2026-12-07)", () => {
+  it("shows BCM and the issued status (not red) on success, and BCM + problem otherwise", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await addBcm(user, "BCM001");
+    await waitFor(() => expect(screen.getByTestId("scan-status")).toHaveTextContent("✓พบเครื่อง BCM001 · จ่ายให้ Ward แล้ว"));
+    expect(screen.getByTestId("scan-status-detail").className).not.toMatch(/red/);
+
+    await addBcm(user, "BCM001");
+    await waitFor(() => expect(screen.getByTestId("scan-status")).toHaveTextContent("✗BCM001 สแกนซ้ำ"));
+    expect(screen.getByTestId("scan-status").className).toMatch(/red/);
+
+    await addBcm(user, "FREE1");
+    await waitFor(() => expect(screen.getByTestId("scan-status")).toHaveTextContent("✗FREE1 ไม่ได้ถูกจ่ายออก"));
+
+    await addBcm(user, "NOPE");
+    await waitFor(() => expect(screen.getByTestId("scan-status")).toHaveTextContent("✗NOPE ไม่พบ"));
+  });
+});

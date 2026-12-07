@@ -7,7 +7,8 @@ import { ChecksEditor } from "@/components/entry/ChecksEditor";
 import { CheckGlyphs, ItemEditPanel } from "@/components/entry/ItemEditPanel";
 import { resolveBcmText } from "@/components/entry/lookup";
 import { ScanCountHeading } from "@/components/entry/ScanCountHeading";
-import { ScanBar } from "@/components/entry/ScanBar";
+import { STATUS_LABELS } from "@/components/StatusBadge";
+import { ScanBar, type ScanOutcome } from "@/components/entry/ScanBar";
 import { useWardRefs } from "@/components/entry/useWardRefs";
 import { WardSection } from "@/components/entry/WardSection";
 import { OfflineStaleGate } from "@/components/OfflineStaleGate";
@@ -65,6 +66,8 @@ const OUTCOMES: { value: ReceiptOutcome; label: string; cls: string }[] = [
 function cuffsOf(c: Checks): Cuffs | null {
   return c.kind === "cryo_cuff" ? c.cuffs : null;
 }
+
+const problem = (code: string, reason: string, message: string): ScanOutcome => ({ code, problem: reason, message });
 
 export function ReturnPage() {
   const [searchParams] = useSearchParams();
@@ -129,8 +132,9 @@ export function ReturnPage() {
       const label = eq.bcm_code ?? eq.asset_number ?? eq.equipment_name;
       if (itemsRef.current.some((i) => i.equipmentId === eq.id) || poolRef.current.some((p) => p.equipmentId === eq.id)) {
         // D28 layer 1: a device scanned twice in one batch is flagged at once, never added twice.
-        setNotice(`⚠ ${label} สแกนซ้ำ อยู่ในรายการแล้ว`);
-        return `⚠ ${label} สแกนซ้ำ อยู่ในรายการแล้ว`;
+        const m = `⚠ ${label} สแกนซ้ำ อยู่ในรายการแล้ว`;
+        setNotice(m);
+        return problem(label, "สแกนซ้ำ", m);
       }
       let item: ReceiptItem | null = null;
       if (offline) {
@@ -167,15 +171,19 @@ export function ReturnPage() {
           setPoolItems((prev) =>
             prev.some((p) => p.equipmentId === eq.id) ? prev : [...prev, { equipmentId: eq.id, bcm: label, name: eq.equipment_name, source: eq.equipment_source }],
           );
-          return `${label} ยังไม่ได้ถูกจ่ายออก ต้องเลือกสลับไปเบิก`;
+          return problem(label, "ยังไม่ได้ถูกจ่ายออก", `${label} ยังไม่ได้ถูกจ่ายออก ต้องเลือกสลับไปเบิก`);
         }
-        setNotice(`⛔ ${label} ไม่ได้ถูกจ่ายออกไป ไม่ถูกเพิ่ม`);
-        return `⛔ ${label} ไม่ได้ถูกจ่ายออกไป ไม่ถูกเพิ่ม`;
+        const m = `⛔ ${label} ไม่ได้ถูกจ่ายออกไป ไม่ถูกเพิ่ม`;
+        setNotice(m);
+        return problem(label, "ไม่ได้ถูกจ่ายออก", m);
       }
       setNotice(null);
       setDone([]);
       const add = item;
       setItems((prev) => (prev.some((i) => i.equipmentId === eq.id) ? prev : [...prev, add]));
+      // A receipt expects the device to be out at a ward; any other status would be flagged red.
+      const st: EquipmentStatus = "issued_to_ward";
+      return { code: label, detail: STATUS_LABELS[st], detailBad: st !== "issued_to_ward" } satisfies ScanOutcome;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [offline, queryClient],
@@ -188,9 +196,10 @@ export function ReturnPage() {
         const eq = offline ? (await effectiveCachedEquipment(id)).equipment : await getEquipment(id);
         return await addEquipment(eq);
       } catch (err) {
-        const m = `⛔ ${err instanceof LocalOpError ? err.message : apiErrorMessage(err, "ไม่พบเครื่องมือ")} ไม่ถูกเพิ่ม`;
+        const reason = err instanceof LocalOpError ? err.message : apiErrorMessage(err, "ไม่พบเครื่องมือ");
+        const m = `⛔ ${reason} ไม่ถูกเพิ่ม`;
         setNotice(m);
-        return m;
+        return problem("", reason, m);
       } finally {
         setAdding(false);
       }
@@ -206,13 +215,15 @@ export function ReturnPage() {
         if (!s) {
           const m = `⛔ ไม่พบเครื่อง ${text} ไม่ถูกเพิ่ม`;
           setNotice(m);
-          return m;
+          return problem(text, "ไม่พบ", m);
         }
-        return await addById(s.id);
+        const r = await addById(s.id);
+        // addById has no typed code for a failed lookup; label it with what was typed.
+        return r && typeof r === "object" && !r.code ? { ...r, code: text } : r;
       } catch (err) {
         const m = `⛔ ${apiErrorMessage(err, `ไม่พบเครื่อง ${text}`)} ไม่ถูกเพิ่ม`;
         setNotice(m);
-        return m;
+        return problem(text, "ไม่พบ", m);
       } finally {
         setAdding(false);
       }
@@ -227,7 +238,7 @@ export function ReturnPage() {
       } catch (err) {
         const m = `⛔ ${apiErrorMessage(err, "ไม่พบเครื่องมือจาก QR ที่สแกน")} ไม่ถูกเพิ่ม`;
         setNotice(m);
-        return m;
+        return problem("", "ไม่พบ", m);
       }
     },
     [addEquipment],
