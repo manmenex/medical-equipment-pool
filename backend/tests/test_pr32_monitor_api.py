@@ -150,7 +150,8 @@ async def test_pagination_and_bad_cursor(client, seeded_users, db_session):
             params["cursor"] = cursor
         page = (await client.get("/api/v1/monitor/events", headers=staff, params=params)).json()
         seen += [i["id"] for i in page["items"]]
-        assert page["total"] == 3
+        # `total` is computed on the first page only; "load more" pages carry null.
+        assert page["total"] == (3 if not params.get("cursor") else None)
         cursor = page["next_cursor"]
         if not cursor:
             break

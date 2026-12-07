@@ -1,6 +1,6 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ListSkeleton } from "@/components/Skeleton";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import {
@@ -19,6 +19,15 @@ import type { CorrectionOut } from "@/types";
 import { useDebounce } from "@/hooks/useDebounce";
 import { CheckGlyphs } from "@/components/entry/ItemEditPanel";
 import { totalCuffs } from "@/services/checks";
+import {
+  customRangeError,
+  loadChoice,
+  MAX_RANGE_DAYS,
+  PRESETS,
+  resolveRange,
+  saveChoice,
+  type MonitorRangeChoice,
+} from "@/lib/monitorRange";
 import { listWards } from "@/services/masterData";
 import {
   fetchMonitorEvents,
@@ -54,12 +63,7 @@ export function defaultRange(now: Date = new Date()): {
   from: string;
   to: string;
 } {
-  const bkk = new Date(now.getTime() + 7 * 3600_000 - 8 * 3600_000);
-  const to = bkk.toISOString().slice(0, 10);
-  const from = new Date(bkk.getTime() - 24 * 3600_000)
-    .toISOString()
-    .slice(0, 10);
-  return { from, to };
+  return resolveRange({ preset: "2d", from: "", to: "" }, now)!;
 }
 
 function hhmm(iso: string): string {
@@ -255,6 +259,7 @@ export function MonitorPage() {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [jobKey, setJobKey] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ id: string; kind: MonitorKind } | null>(null);
+  const [choice, setChoice] = useState<MonitorRangeChoice>(() => loadChoice());
   const q = useDebounce(search.trim(), 300);
 
   const wards = useQuery({
@@ -263,8 +268,18 @@ export function MonitorPage() {
     staleTime: 5 * 60_000,
   });
 
-  // Default window: current business date + previous one (no silent truncation).
-  const { from, to } = useMemo(() => defaultRange(), []);
+  // Window chosen with the range chips (default: current business date + the
+  // previous one). An invalid custom range keeps the last valid window applied
+  // and shows the reason; the backend enforces the same 92-day cap.
+  const lastValid = useRef(defaultRange());
+  const resolved = resolveRange(choice);
+  if (resolved) lastValid.current = resolved;
+  const { from, to } = resolved ?? lastValid.current;
+  const customError = choice.preset === "custom" ? customRangeError(choice.from, choice.to) : null;
+  const pickChoice = (next: MonitorRangeChoice) => {
+    setChoice(next);
+    saveChoice(next);
+  };
   const filters = {
     ward_id: wardId ?? undefined,
     q: q || undefined,
@@ -286,15 +301,24 @@ export function MonitorPage() {
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next_cursor,
     refetchInterval: MONITOR_REFRESH_MS,
+    refetchIntervalInBackground: false, // no polling while the tab is hidden
+    staleTime: 10_000, // re-mounting shows cached rows at once; no duplicate fetch on mount
+    // Keep showing the previous rows while a filter/range change loads (same tab only,
+    // so a tab switch never shows the other tab's rows under the wrong label).
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === kind ? prev : undefined),
   });
   const otherKind: MonitorKind = kind === "dispatch" ? "receipt" : "dispatch";
   const otherCount = useQuery({
     queryKey: ["monitor-count", otherKind, wardId, q, from, to],
     queryFn: () =>
-      fetchMonitorEvents({ kind: otherKind, ...filters, limit: 1 }),
+      // count_only: the server runs one COUNT, no rows, cuffs or correction links.
+      fetchMonitorEvents({ kind: otherKind, ...filters, count_only: true, limit: 1 }),
     refetchInterval: MONITOR_REFRESH_MS,
+    refetchIntervalInBackground: false,
+    staleTime: 10_000,
+    placeholderData: keepPreviousData,
   });
-  const activeTotal = active.data?.pages[0]?.total;
+  const activeTotal = active.data?.pages[0]?.total ?? undefined;
   const counts = {
     dispatch: kind === "dispatch" ? activeTotal : otherCount.data?.total,
     receipt: kind === "receipt" ? activeTotal : otherCount.data?.total,
@@ -314,7 +338,15 @@ export function MonitorPage() {
     [allItems, category],
   );
   const groups = useMemo(() => groupEvents(loadedItems), [loadedItems]);
-  const keying = useKeyingStatus(loadedItems.map((e) => e.id));
+  // Badges only render inside an expanded submission, so look up just those rows.
+  const keyingIds = useMemo(
+    () =>
+      groups.flatMap((g) =>
+        g.submissions.filter((s) => open[s.key]).flatMap((s) => s.events.map((e) => e.id)),
+      ),
+    [groups, open],
+  );
+  const keying = useKeyingStatus(keyingIds);
   const partial = !!active.hasNextPage;
 
   // After a correction: expand + scroll to + highlight the resulting transaction
@@ -452,6 +484,64 @@ export function MonitorPage() {
                 </option>
               ))}
             </select>
+          </div>
+
+          <div className="flex flex-col gap-2" role="group" aria-label="ช่วงวันที่">
+            <div className="flex flex-wrap gap-2">
+              {PRESETS.map((p) => (
+                <button
+                  key={p.value}
+                  type="button"
+                  aria-pressed={choice.preset === p.value}
+                  onClick={() =>
+                    pickChoice(
+                      p.value === "custom" && choice.preset !== "custom"
+                        ? { preset: "custom", from, to }
+                        : { ...choice, preset: p.value },
+                    )
+                  }
+                  className={`min-h-11 rounded-full border px-3 text-xs font-medium ${
+                    choice.preset === p.value
+                      ? "border-transparent bg-status-borrowed/15 text-status-borrowed"
+                      : "surface"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            {choice.preset === "custom" && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <label className="flex items-center gap-1">
+                  จาก
+                  <input
+                    type="date"
+                    aria-label="วันที่เริ่มต้น"
+                    value={choice.from}
+                    max={choice.to || undefined}
+                    onChange={(e) => pickChoice({ ...choice, from: e.target.value })}
+                    className="surface min-h-11 rounded-lg border px-2 text-sm"
+                  />
+                </label>
+                <label className="flex items-center gap-1">
+                  ถึง
+                  <input
+                    type="date"
+                    aria-label="วันที่สิ้นสุด"
+                    value={choice.to}
+                    min={choice.from || undefined}
+                    onChange={(e) => pickChoice({ ...choice, to: e.target.value })}
+                    className="surface min-h-11 rounded-lg border px-2 text-sm"
+                  />
+                </label>
+                <span className="text-[var(--text-muted)]">สูงสุด {MAX_RANGE_DAYS} วัน</span>
+              </div>
+            )}
+            {customError && (
+              <p role="alert" className="text-xs text-status-repair" data-testid="range-error">
+                {customError}
+              </p>
+            )}
           </div>
 
           <p

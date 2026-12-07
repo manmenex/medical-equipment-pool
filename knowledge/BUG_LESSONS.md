@@ -71,6 +71,11 @@ Format per entry: **Symptom** → **Cause** → **Fix** (PR) → **Prevent**.
     - Fix: removed (#307).
     - Prevent: check whether existing storage already fits before adding schema (D39 and D41 reused existing columns and endpoints).
 
+12a. **Monitor receipt tab slow on a wide date range; "total" recounted on every page**
+   - Cause: `borrow_transactions.returned_at` had no index (only `borrowed_at` did), so a 30-day receipt window scanned and sorted the table (~2.3 s on 60k rows). The count also repeated the full joined query on every "load more", the other tab's badge loaded 100-row-style data, and keying badges were fetched for every loaded row although they only show in expanded rows.
+   - Fix: migration 0051 (index on `returned_at`), count only on the first page and only with the joins its filters need, `count_only` for the other tab's badge, cursor compare as a row value, keying lookup only for expanded submissions, keep previous data while refetching, no polling in a hidden tab.
+   - Prevent: any list that filters or orders on a column needs that column indexed; check with a 50k+ row Postgres dataset, not SQLite. `backend/tests/test_perf_monitor.py` pins the query count independent of row count.
+
 ## Frontend
 
 13. **Error box or overlay covered the confirm button**

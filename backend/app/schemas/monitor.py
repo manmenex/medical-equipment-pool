@@ -11,7 +11,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from app.schemas.checklist import Checks, CuffCounts
-from app.schemas.common import UUIDStr
+from app.schemas.common import Page, UUIDStr
 
 
 class MonitorWard(BaseModel):
@@ -84,3 +84,10 @@ class MonitorEvent(BaseModel):
     void_reason: str | None = None
     corrected_to: MonitorCorrectionLink | None = None
     corrected_from: MonitorCorrectionLink | None = None
+
+
+class MonitorEventsPage(Page[MonitorEvent]):
+    """`total` is computed only for the first page (no cursor); later pages
+    return null so the count is not repeated on every "load more"."""
+
+    total: int | None = None

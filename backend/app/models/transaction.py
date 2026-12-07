@@ -193,7 +193,8 @@ class BorrowTransaction(UUIDPKMixin, TimestampMixin, Base):
     # provenance could be confirmed, so it remains naive rather than being
     # converted on an unproven assumption.
     due_at: Mapped[datetime | None] = mapped_column(nullable=True)
-    returned_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    # Index: the Monitor receipt tab filters/orders on this column (migration 0051).
+    returned_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True, index=True)
     borrower_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT")
     )

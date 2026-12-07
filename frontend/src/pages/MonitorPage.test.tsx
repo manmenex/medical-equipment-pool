@@ -100,7 +100,10 @@ function setup() {
   );
 }
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  window.sessionStorage.clear();
+});
 
 describe("groupEvents", () => {
   it("prefers the keyer label over the operator name", () => {
@@ -464,5 +467,41 @@ describe("correction display helpers", () => {
     expect(correctionFocus("switch", "receipt", res)).toEqual({ id: "n", kind: "dispatch" });
     expect(correctionFocus("change", "dispatch", res)).toEqual({ id: "n", kind: "dispatch" });
     expect(correctionFocus("void", "dispatch", res)).toBeNull();
+  });
+
+  it("range chips: 2 วัน is the default; picking 7 วัน refetches a wider window and is remembered", async () => {
+    setup();
+    expect(screen.getByRole("button", { name: "2 วัน" })).toHaveAttribute("aria-pressed", "true");
+    const first = fetchMonitorEvents.mock.calls[0][0] as { business_date_from: string; business_date_to: string };
+    await userEvent.click(screen.getByRole("button", { name: "7 วัน" }));
+    await waitFor(() => {
+      const calls = fetchMonitorEvents.mock.calls.map((c) => c[0] as { business_date_from: string; business_date_to: string });
+      const wide = calls.find((c) => c.business_date_to === first.business_date_to && c.business_date_from < first.business_date_from);
+      expect(wide).toBeTruthy();
+    });
+    expect(screen.getByRole("button", { name: "7 วัน" })).toHaveAttribute("aria-pressed", "true");
+    expect(window.sessionStorage.getItem("monitor-range")).toContain('"7d"');
+  });
+
+  it("custom range: an over-long range shows a message and keeps the last valid window", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: "กำหนดเอง" }));
+    const from = screen.getByLabelText("วันที่เริ่มต้น");
+    await userEvent.clear(from);
+    await userEvent.type(from, "2020-01-01");
+    expect(await screen.findByTestId("range-error")).toHaveTextContent("92");
+    const calls = fetchMonitorEvents.mock.calls.map((c) => c[0] as { business_date_from: string });
+    expect(calls.some((c) => c.business_date_from === "2020-01-01")).toBe(false);
+  });
+
+  it("the other tab's count is a count-only request and keying is looked up only for expanded rows", async () => {
+    setup();
+    await waitFor(() => expect(screen.getByRole("tab", { name: "รับ (1)" })).toBeInTheDocument());
+    expect(fetchMonitorEvents).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "receipt", count_only: true, limit: 1 }),
+    );
+    expect(getKeyingStatus).not.toHaveBeenCalled(); // nothing expanded yet
+    await userEvent.click(screen.getByRole("button", { name: /ICU/ }));
+    await waitFor(() => expect(getKeyingStatus).toHaveBeenCalled());
   });
 });

@@ -56,7 +56,8 @@ export interface MonitorEvent {
 export interface MonitorPageResult {
   items: MonitorEvent[];
   next_cursor: string | null;
-  total: number;
+  // Only the first page carries the count; "load more" pages return null.
+  total: number | null;
 }
 
 export async function fetchMonitorEvents(params: {
@@ -64,6 +65,8 @@ export async function fetchMonitorEvents(params: {
   ward_id?: string;
   q?: string;
   include_voided?: boolean;
+  // Count only: no rows are loaded (cheap total for the other tab's badge).
+  count_only?: boolean;
   limit?: number;
   cursor?: string;
   business_date_from?: string;

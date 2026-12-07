@@ -8,7 +8,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import String, and_, cast, func, or_, select
+from sqlalchemy import and_, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -22,8 +22,14 @@ from app.models.master_data import EquipmentCategory, Ward
 from app.models.transaction import BorrowTransaction, ReceiptOutcome, TransactionStatus
 from app.crud import cuff as cuff_crud
 from app.models.user import User
-from app.schemas.common import Page
-from app.schemas.monitor import MonitorCorrectionLink, MonitorEquipment, MonitorEvent, MonitorOperator, MonitorWard
+from app.schemas.monitor import (
+    MonitorCorrectionLink,
+    MonitorEquipment,
+    MonitorEvent,
+    MonitorEventsPage,
+    MonitorOperator,
+    MonitorWard,
+)
 from app.utils.pagination import decode_cursor, encode_cursor
 from app.utils.parsing import parse_uuid
 
@@ -34,10 +40,13 @@ def _local_8am_utc(d: date) -> datetime:
     return datetime.combine(d, time(8, 0), tzinfo=_BKK).astimezone(timezone.utc)
 
 
+# Longest business-date window one request may cover (inclusive of both ends).
+MAX_RANGE_DAYS = 92
+
 router = APIRouter(prefix="/monitor", tags=["monitor"])
 
 
-@router.get("/events", response_model=Page[MonitorEvent])
+@router.get("/events", response_model=MonitorEventsPage)
 async def list_events(
     kind: Literal["dispatch", "receipt"] = "dispatch",
     business_date_from: date | None = None,
@@ -45,6 +54,7 @@ async def list_events(
     ward_id: str | None = None,
     q: str | None = None,
     include_voided: bool = False,
+    count_only: bool = False,
     limit: int = Query(default=50, ge=1, le=200),
     cursor: str | None = None,
     db: AsyncSession = Depends(get_db),
@@ -52,6 +62,12 @@ async def list_events(
 ):
     if business_date_from is not None and business_date_to is not None and business_date_from > business_date_to:
         raise InvalidInputError("'business_date_from' must not be after 'business_date_to'")
+    if (
+        business_date_from is not None
+        and business_date_to is not None
+        and (business_date_to - business_date_from).days + 1 > MAX_RANGE_DAYS
+    ):
+        raise InvalidInputError(f"The business-date range must not exceed {MAX_RANGE_DAYS} days")
     ward_uuid: uuid.UUID | None = parse_uuid(ward_id, "ward_id")
 
     tx = BorrowTransaction
@@ -90,6 +106,20 @@ async def list_events(
             )
         )
 
+    # `total` is only computed for the first page (a cursor page repeats the same
+    # count), and only joins what the filters need: the Equipment/operator joins
+    # exist for the `q` search alone (Equipment is a NOT NULL FK, so the join
+    # never changes the count).
+    total: int | None = None
+    if cursor is None:
+        count_filters = [*filters, not_voided] if include_voided else filters
+        count_stmt = select(func.count()).select_from(tx).where(and_(*count_filters))
+        if q and q.strip():
+            count_stmt = count_stmt.join(Equipment, Equipment.id == tx.equipment_id).outerjoin(op, op.id == op_id_col)
+        total = (await db.execute(count_stmt)).scalar_one()
+    if count_only:
+        return MonitorEventsPage(items=[], next_cursor=None, total=total)
+
     base = (
         select(tx, Equipment, EquipmentCategory.name, Ward.name, op, rw.name)
         .join(Equipment, Equipment.id == tx.equipment_id)
@@ -99,16 +129,11 @@ async def list_events(
         .outerjoin(op, op.id == op_id_col)
         .where(and_(*filters))
     )
-    count_base = base if not include_voided else base.where(not_voided)
-    count_stmt = select(func.count()).select_from(count_base.order_by(None).subquery())
-    total = (await db.execute(count_stmt)).scalar_one()
-
     stmt = base
     if cursor:
         cursor_dt, cursor_id = decode_cursor(cursor)
-        stmt = stmt.where(
-            or_(event_col < cursor_dt, and_(event_col == cursor_dt, cast(tx.id, String) < cursor_id))
-        )
+        # Row-value comparison keeps the (event time, id) index usable on deep pages.
+        stmt = stmt.where(tuple_(event_col, tx.id) < tuple_(cursor_dt, parse_uuid(cursor_id, "cursor")))
     stmt = stmt.order_by(event_col.desc(), tx.id.desc()).limit(limit + 1)
     rows = (await db.execute(stmt)).all()
 
@@ -173,7 +198,7 @@ async def list_events(
                 ),
             )
         )
-    return Page(items=items, next_cursor=next_cursor, total=total)
+    return MonitorEventsPage(items=items, next_cursor=next_cursor, total=total)
 
 
 async def _correction_links(db: AsyncSession, txs: list[BorrowTransaction]):
