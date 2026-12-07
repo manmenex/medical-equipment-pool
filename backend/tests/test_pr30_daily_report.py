@@ -733,7 +733,7 @@ async def test_verify_checklist_pages_blank_checks_one_row_per_receipt(db_sessio
     bed = EquipmentCategory(name="ALARMS, OCCUPANCY, BED")
     db_session.add(bed)
     await db_session.flush()
-    for i in range(60):  # 60 Day receipts -> 2 checklist pages
+    for i in range(70):  # 70 + 1 Day receipts -> 2 checklist pages
         await _tx(db_session, w, ward=w.w6, category=w.pump, dispatched=at(27, 9), received=at(28, 9, i % 50),
                   op_d=w.bme_a, op_r=w.bme_a, checks_r=STD_OK, notes="free text", bcm=f"SYN-{i:03d}")
     await _tx(db_session, w, ward=w.w6, category=bed, dispatched=at(27, 9), received=at(28, 12), op_r=w.bme_a, bcm="SYN-BED")
@@ -741,14 +741,19 @@ async def test_verify_checklist_pages_blank_checks_one_row_per_receipt(db_sessio
     report = await svc.build_daily_report(db_session, D, 60)
     html_doc = forms.render_forms_html(report, "both", "day")
     n = forms.checklist_rows_per_page()
-    assert n == 57
+    assert n == 68  # D43: tighter rows (was 57)
+    # No overlap: the scaled sheet ends above the footer reserve; row text stays >= 7pt.
+    scale = forms._check_scale()
+    sheet_bottom = forms.MARGIN_Y + (forms.CHECK_TITLE_H + forms.CHECK_ROW_H * (6 + n)) * scale
+    assert sheet_bottom <= forms.PAGE_H - forms.CHECK_FOOTER_RESERVE
+    assert 10 * scale >= 7.0 and forms.CHECK_ROW_H * scale > 10 * scale
     checks = html_doc.split("<section class='page check'>")[1:]
     assert len(checks) == 2
     first = checks[0]
     for text in ("Equipment Verify Checklist", "Performance Check", "Cleaner", "Function Test", "Run Test",
                  "Battery Check", "Pass", "Fail", "Remark", "FI-CES-BCM-PO-001/2 แก้ไขครั้งที่ 04", "28/Jul/2026"):
         assert text in first, text
-    assert first.count("SYN-") == n and checks[1].count("SYN-") == 61 - n  # 61 receipts, one row each
+    assert first.count("SYN-") == n and checks[1].count("SYN-") == 71 - n  # 71 receipts, one row each
     assert "Bed Alarms" in checks[1] or "Bed Alarms" in first
     # D23: usable rows are pre-ticked (5 ticks: Cleaner..Battery + Pass), never a cross;
     # no free text / HN-like data is printed.
@@ -756,7 +761,7 @@ async def test_verify_checklist_pages_blank_checks_one_row_per_receipt(db_sessio
     # Dispatch-only output has no checklist; the receipt-bearing outputs do.
     assert "page check" not in forms.render_forms_html(report, "dispatch", "day")
     pages = len(weasyprint.HTML(string=html_doc).render().pages)
-    assert pages == 1 + 2 + 2  # blank dispatch form + receipt form (33+28 rows) + 2 checklist pages
+    assert pages == 1 + 3 + 2  # blank dispatch form + receipt form (33+33+5 rows) + 2 checklist pages
 
 
 @pytest.mark.asyncio
@@ -857,3 +862,27 @@ async def test_verify_checklist_short_pdf_stays_on_one_page(db_session, seeded_u
     with pdfplumber.open(io.BytesIO(pdf)) as doc:
         check_pages = [p for p in doc.pages if "Equipment Verify Checklist" in (p.extract_text() or "")]
     assert len(check_pages) == 1
+
+
+@pytest.mark.asyncio
+async def test_demo_and_loan_devices_are_left_off_printed_forms_and_checklist(db_session, seeded_users):
+    """D43: demo/loan devices are not on the printed daily form or its Equipment Verify Checklist;
+    pool rows keep consecutive positions; the report data still carries the demo/loan events."""
+    from sqlalchemy import update
+
+    w = await _world(db_session, seeded_users)
+    for i, source in enumerate(("pool", "demo", "loan", "pool")):
+        t = await _tx(db_session, w, ward=w.w6, category=w.pump, dispatched=at(28, 9, i), received=at(28, 10, i),
+                      op_d=w.bme_a, op_r=w.bme_a, checks_d=STD_OK, checks_r=STD_OK, bcm=f"SYN-{source.upper()}{i}")
+        if source != "pool":
+            await db_session.execute(update(Equipment).where(Equipment.id == t.equipment_id).values(equipment_source=source))
+    await db_session.commit()
+    report = await svc.build_daily_report(db_session, D, 60)
+    assert len(report.events) == 8  # the report data keeps every event
+    html_doc = forms.render_forms_html(report, "both", "day")
+    for code in ("SYN-POOL0", "SYN-POOL3"):
+        assert html_doc.count(code) >= 3  # dispatch row, receipt row, checklist row
+    assert "SYN-DEMO1" not in html_doc and "SYN-LOAN2" not in html_doc
+    pool_disp = [e for e in report.events if e.kind == "dispatch" and e.source == "pool"]
+    assert [e.form_position for e in pool_disp] == ["แบบบันทึกส่งเครื่อง แถว 1", "แบบบันทึกส่งเครื่อง แถว 2"]
+    assert all(e.form_position == "" for e in report.events if e.source != "pool")

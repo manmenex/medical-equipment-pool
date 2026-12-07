@@ -130,10 +130,11 @@ async def get_standby_summary(
     summary_date: date = Query(alias="date"),
     cutoff: Cutoff = "night",
     db: AsyncSession = Depends(get_db),
-    _user=Depends(require_roles(*EQUIPMENT_POOL_OPERATION_ROLES)),
+    user=Depends(require_roles(*EQUIPMENT_POOL_OPERATION_ROLES)),
 ):
-    """Night = 08:00 on the date, Day = 20:00 on the date (Asia/Bangkok)."""
-    return _out(await svc.build_summary(db, summary_date, cutoff))
+    """Night = 08:00 on the date, Day = 20:00 on the date (Asia/Bangkok). D43: edited
+    values are the calling user's own saved ones for the shift."""
+    return _out(await svc.build_summary(db, summary_date, cutoff, user_id=user.id))
 
 
 @router.get("/text", response_class=PlainTextResponse)
@@ -141,10 +142,10 @@ async def get_standby_summary_text(
     summary_date: date = Query(alias="date"),
     cutoff: Cutoff = "night",
     db: AsyncSession = Depends(get_db),
-    _user=Depends(require_roles(*EQUIPMENT_POOL_OPERATION_ROLES)),
+    user=Depends(require_roles(*EQUIPMENT_POOL_OPERATION_ROLES)),
 ):
-    """The Owner's LINE-style message built from the effective values."""
-    summary = await svc.build_summary(db, summary_date, cutoff)
+    """The Owner's LINE-style message built from the calling user's effective values."""
+    summary = await svc.build_summary(db, summary_date, cutoff, user_id=user.id)
     # Per-cut-off setting (D40): ward rows hidden from this cut-off's LINE text only (never the Excel).
     excluded = set(await load_standby_line_excluded(db, cutoff))
     return PlainTextResponse(svc.render_text(summary, excluded))
@@ -169,14 +170,13 @@ async def put_override(
 ):
     await svc.set_override(
         db,
-        summary_date=payload.date,
         cutoff=payload.cutoff,
         field_key=payload.field_key,
         value=payload.value,
         actor_user_id=actor.id,
         request=request,
     )
-    return _out(await svc.build_summary(db, payload.date, payload.cutoff))
+    return _out(await svc.build_summary(db, payload.date, payload.cutoff, user_id=actor.id))
 
 
 class BaselineIn(BaseModel):

@@ -65,8 +65,8 @@ async def get_daily_summary_xlsx(
     try:
         report = await _build(db, report_date, grace_minutes)
         # Stand By column + "ข้อความ LINE" sheet = what the Standby page shows for this cut-off
-        # (edited values, admin-excluded wards left out of the text only).
-        summary = await standby_summary_service.build_summary(db, report.report_date, cutoff)
+        # (the exporting user's saved values for that shift, admin-excluded wards left out of the text only).
+        summary = await standby_summary_service.build_summary(db, report.report_date, cutoff, user_id=actor.id)
         standby, system = standby_summary_service.standby_columns(summary)
         excluded = set(await load_standby_line_excluded(db, cutoff))
         line_text = standby_summary_service.render_text(summary, excluded)

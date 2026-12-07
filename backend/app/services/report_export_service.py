@@ -559,6 +559,7 @@ async def build_equipment_verify_checklist_document(
         category_id=equipment_category_id,
         status=status,
         department_id=department_id,
+        exclude_demo_loan=True,  # D43: print/export leaves demo/loan devices off
     )
     rows, _total = await _fetch_all_matching_rows(query_fn, row_limit=MAX_EXPORT_ROWS)
     category_names = await _category_name_lookup(db)

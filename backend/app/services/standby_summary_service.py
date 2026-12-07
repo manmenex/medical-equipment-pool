@@ -382,12 +382,15 @@ async def _stock_delta(
 # --------------------------------------------------------------------------
 
 
-async def _overrides_both(db: AsyncSession, summary_date: date) -> dict[str, dict[str, int]]:
-    """Stored edits of both cut-offs of the date (one query): {cutoff: {field_key: value}}."""
-    rows = (
-        await db.execute(select(StandbySummaryOverride).where(StandbySummaryOverride.summary_date == summary_date))
-    ).scalars().all()
+async def _overrides_both(db: AsyncSession, user_id: uuid.UUID | None) -> dict[str, dict[str, int]]:
+    """D43: the user's saved edits of both shifts (one query): {cutoff: {field_key: value}}.
+    Not date-bound; no user (e.g. an internal caller) means no edits."""
     out: dict[str, dict[str, int]] = {c: {} for c in CUTOFFS}
+    if user_id is None:
+        return out
+    rows = (
+        await db.execute(select(StandbySummaryOverride).where(StandbySummaryOverride.user_id == user_id))
+    ).scalars().all()
     for r in rows:
         out.setdefault(r.cutoff, {})[r.field_key] = r.value
     return out
@@ -424,13 +427,17 @@ async def _own_in_use_bed(db: AsyncSession, cutoff_at: datetime) -> int | None:
 
 
 async def build_summary(
-    db: AsyncSession, summary_date: date, cutoff: str, now: datetime | None = None
+    db: AsyncSession,
+    summary_date: date,
+    cutoff: str,
+    now: datetime | None = None,
+    user_id: uuid.UUID | None = None,
 ) -> StandbySummary:
     validate_cutoff(cutoff)
     now = now or datetime.now(timezone.utc)
     cutoff_at = cutoff_instant(summary_date, cutoff)
     day_start = business_day_start(summary_date)
-    both_overrides = await _overrides_both(db, summary_date)
+    both_overrides = await _overrides_both(db, user_id)
     overrides = both_overrides.get(cutoff, {})
 
     infusion_cats = await resolve_categories(db, ROLE_INFUSION)
@@ -594,9 +601,9 @@ def standby_columns(summary: StandbySummary) -> tuple[dict[str, int], dict[str, 
 
 
 async def standby_by_label(
-    db: AsyncSession, report_date: date, cutoff: str = "day"
+    db: AsyncSession, report_date: date, cutoff: str = "day", user_id: uuid.UUID | None = None
 ) -> tuple[dict[str, int], dict[str, int]]:
-    return standby_columns(await build_summary(db, report_date, cutoff))
+    return standby_columns(await build_summary(db, report_date, cutoff, user_id=user_id))
 
 
 # --------------------------------------------------------------------------
@@ -684,7 +691,7 @@ def nsmart_source_text(summary: StandbySummary) -> str:
 
 async def set_override(db: AsyncSession, **kwargs) -> StandbySummaryOverride | None:
     """Race-safe upsert: two concurrent first edits of the same key collide on
-    the unique (date, cut-off, field_key) constraint; the loser rolls back and
+    the unique (user, cut-off, field_key) constraint; the loser rolls back and
     retries once, now finding the row and updating it. Never a 500."""
     try:
         return await _set_override_once(db, **kwargs)
@@ -696,14 +703,14 @@ async def set_override(db: AsyncSession, **kwargs) -> StandbySummaryOverride | N
 async def _set_override_once(
     db: AsyncSession,
     *,
-    summary_date: date,
     cutoff: str,
     field_key: str,
     value: int | None,
     actor_user_id: uuid.UUID,
     request: Request | None,
 ) -> StandbySummaryOverride | None:
-    """Create/replace the edited value; ``value=None`` removes it (reset)."""
+    """Create/replace the actor's own saved value for the shift (D43: per user and
+    cut-off, not per date); ``value=None`` removes it (reset)."""
     validate_cutoff(cutoff)
     section = section_for_key(field_key)
     if value is not None and not 0 <= value <= MAX_OVERRIDE_VALUE:
@@ -711,13 +718,13 @@ async def _set_override_once(
     row = (
         await db.execute(
             select(StandbySummaryOverride).where(
-                StandbySummaryOverride.summary_date == summary_date,
+                StandbySummaryOverride.user_id == actor_user_id,
                 StandbySummaryOverride.cutoff == cutoff,
                 StandbySummaryOverride.field_key == field_key,
             )
         )
     ).scalar_one_or_none()
-    ident = {"summary_date": summary_date.isoformat(), "cutoff": cutoff, "field_key": field_key}
+    ident = {"user_id": str(actor_user_id), "cutoff": cutoff, "field_key": field_key}
     now = datetime.now(timezone.utc)
     if value is None:
         if row is None:
@@ -739,13 +746,12 @@ async def _set_override_once(
     before = None
     action = AUDIT_ACTION_CREATE
     if row is None:
-        row = StandbySummaryOverride(summary_date=summary_date, cutoff=cutoff, section=section, field_key=field_key)
+        row = StandbySummaryOverride(user_id=actor_user_id, cutoff=cutoff, section=section, field_key=field_key)
         db.add(row)
     else:
         action = AUDIT_ACTION_UPDATE
         before = {**ident, "value": row.value}
     row.value = value
-    row.edited_by_user_id = actor_user_id
     row.edited_at = now
     await db.flush()
     await record_audit_event(

@@ -343,6 +343,10 @@ export function StandbySummaryPage() {
       <h1 id="standby-title" className="text-lg font-semibold">
         สรุป Stand By
       </h1>
+      {/* D43: edited counts are the signed-in user's own, per shift, kept across dates. */}
+      <p className="text-xs text-[var(--text-muted)]" data-testid="standby-edits-note">
+        ตัวเลขที่แก้ไขบันทึกเฉพาะบัญชีของคุณ แยกตามกะ (กลางคืน/กลางวัน) และคงอยู่ข้ามวันจนกว่าคุณจะแก้ไขใหม่หรือรีเซ็ตเอง
+      </p>
 
       <div
         data-testid="standby-layout"

@@ -252,6 +252,7 @@ async def list_for_verify_checklist(
     category_id: uuid.UUID | None = None,
     status: EquipmentStatus | None = None,
     department_id: uuid.UUID | None = None,
+    exclude_demo_loan: bool = False,
     limit: int = 25,
     cursor: str | None = None,
 ) -> tuple[list[Equipment], str | None, int]:
@@ -274,6 +275,9 @@ async def list_for_verify_checklist(
         base_filters.append(Equipment.status == status)
     if department_id is not None:
         base_filters.append(Equipment.department_owner_id == department_id)
+    if exclude_demo_loan:
+        # D43: the printed/exported checklist lists the pool's own devices only.
+        base_filters.append(Equipment.equipment_source.not_in(("demo", "loan")))
 
     # PR68-Blocker3: the cursor is parsed and validated *before* any query
     # runs (including the count query below) -- a malformed cursor must
