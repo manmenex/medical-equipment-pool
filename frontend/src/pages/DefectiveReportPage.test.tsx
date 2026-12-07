@@ -120,6 +120,17 @@ describe("DefectiveReportPage", () => {
     expect(await screen.findByText("รวม 1 เครื่อง")).toBeInTheDocument();
   });
 
+  it("links to the history, overall and per device", async () => {
+    renderPage();
+    await screen.findByTestId("defective-table");
+    expect(screen.getByRole("link", { name: "ดูประวัติ" })).toHaveAttribute("href", "/reports/defective/history");
+    const table = screen.getByTestId("defective-table");
+    expect(within(table).getByRole("link", { name: "ประวัติเครื่อง BCM-1" })).toHaveAttribute(
+      "href",
+      "/reports/defective/history?equipment_id=eq-1"
+    );
+  });
+
   it("a read-only viewer gets no close button", async () => {
     mockRole = "read_only";
     renderPage();

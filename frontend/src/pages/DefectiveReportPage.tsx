@@ -35,6 +35,18 @@ function BcmLink({ r }: { r: DefectiveRow }) {
   );
 }
 
+function HistoryLink({ r }: { r: DefectiveRow }) {
+  return (
+    <Link
+      to={`/reports/defective/history?equipment_id=${r.equipment_id}`}
+      className="text-xs underline"
+      aria-label={`ประวัติเครื่อง ${r.bcm_code ?? r.equipment_name}`}
+    >
+      ประวัติ
+    </Link>
+  );
+}
+
 export function DefectiveReportPage() {
   const [categoryId, setCategoryId] = useState("");
   const queryClient = useQueryClient();
@@ -57,7 +69,12 @@ export function DefectiveReportPage() {
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <h1 className="text-lg font-semibold">เครื่องชำรุด</h1>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h1 className="text-lg font-semibold">เครื่องชำรุด</h1>
+        <Link to="/reports/defective/history" className="text-sm underline">
+          ดูประวัติ
+        </Link>
+      </div>
       <div className="flex flex-wrap items-center gap-3">
         <select
           aria-label="ชนิดเครื่อง"
@@ -94,6 +111,7 @@ export function DefectiveReportPage() {
                   <th>ผู้รับ</th>
                   <th>หมายเหตุ</th>
                   <th>ผ่านมา (วัน)</th>
+                  <th>ประวัติ</th>
                   {canClose && <th>ปิดงานเสีย</th>}
                 </tr>
               </thead>
@@ -115,6 +133,9 @@ export function DefectiveReportPage() {
                     <td>{dash(whoMarked(r))}</td>
                     <td>{dash(r.notes)}</td>
                     <td>{r.days_since ?? "-"}</td>
+                    <td>
+                      <HistoryLink r={r} />
+                    </td>
                     {canClose && <td>{closeButton(r)}</td>}
                   </tr>
                 ))}
@@ -148,6 +169,9 @@ export function DefectiveReportPage() {
                   <dt className="opacity-70">หมายเหตุ</dt>
                   <dd className="break-words">{dash(r.notes)}</dd>
                 </dl>
+                <div className="mt-1">
+                  <HistoryLink r={r} />
+                </div>
                 {canClose && <div className="mt-1">{closeButton(r)}</div>}
               </li>
             ))}
