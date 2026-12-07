@@ -15,6 +15,8 @@ export interface ScanOutcome {
   code: string;
   /** Found: the device status label. */
   detail?: string;
+  /** Found: the device is not usable as-is (anything but available_at_pool), so the detail renders red. */
+  detailBad?: boolean;
   /** Problem: short reason, e.g. "สแกนซ้ำ" / "ไม่พบ". */
   problem?: string;
   message?: string;
@@ -37,13 +39,19 @@ export function isScanProblem(result: unknown): boolean {
   return typeof result === "string" || result === false;
 }
 
-export function ScanStatusIndicator({ status, text }: { status: ScanStatus; text?: string }) {
+export function ScanStatusIndicator({ status, text, detail, detailBad }: { status: ScanStatus; text?: string; detail?: string; detailBad?: boolean }) {
   if (status === "idle") return null;
   const v = STATUS_VIEW[status];
   return (
     <p aria-live="polite" data-testid="scan-status" data-status={status} className={`flex items-center gap-1.5 text-sm font-medium ${v.cls}`}>
       <span aria-hidden="true">{v.glyph}</span>
       {text ?? v.label}
+      {detail && (
+        <span data-testid="scan-status-detail" className={detailBad ? "text-red-600 dark:text-red-400" : undefined}>
+          {" · "}
+          {detail}
+        </span>
+      )}
     </p>
   );
 }
@@ -69,6 +77,7 @@ export function ScanBar({ onBcm, onQr, busy, offline, showStatus = true, onScann
   const [text, setText] = useState("");
   const [status, setStatus] = useState<ScanStatus>("idle");
   const [statusText, setStatusText] = useState<string | undefined>(undefined);
+  const [statusDetail, setStatusDetail] = useState<{ text: string; bad: boolean } | undefined>(undefined);
   const rootRef = useRef<HTMLDivElement>(null);
   const seq = useRef(0);
   const mounted = useRef(true);
@@ -85,8 +94,14 @@ export function ScanBar({ onBcm, onQr, busy, offline, showStatus = true, onScann
     const settle = (s: ScanStatus, r?: unknown) => {
       if (!mounted.current || id !== seq.current) return;
       setStatus(s);
-      if (isScanOutcome(r) && r.code) setStatusText(s === "problem" ? `${r.code} ${r.problem ?? "มีปัญหา"}` : `พบเครื่อง ${r.code}${r.detail ? ` · ${r.detail}` : ""}`);
-      else setStatusText(undefined);
+if (isScanOutcome(r) && r.code) {
+        setStatusText(s === "problem" ? `${r.code} ${r.problem ?? "มีปัญหา"}` : `พบเครื่อง ${r.code}`);
+        setStatusDetail(s === "found" && r.detail ? { text: r.detail, bad: !!r.detailBad } : undefined);
+      } else {
+        setStatusText(undefined);
+    setStatusDetail(undefined);
+        setStatusDetail(undefined);
+      }
     };
     // A rich outcome is mapped back to the legacy value (reason string / undefined) for callers.
     const legacy = (r: unknown) => (isScanOutcome(r) ? (r.problem !== undefined ? (r.message ?? `${r.code} ${r.problem}`) : undefined) : r);
@@ -177,7 +192,7 @@ export function ScanBar({ onBcm, onQr, busy, offline, showStatus = true, onScann
           </button>
         )}
       </div>
-      {showStatus && <ScanStatusIndicator status={status} text={statusText} />}
+      {showStatus && <ScanStatusIndicator status={status} text={statusText} detail={statusDetail?.text} detailBad={statusDetail?.bad} />}
       {/* Hidden offline with the camera: the lazy zxing chunk may not be cached, and QR lookup needs the server (D1). */}
       {!offline && <ImageScanButton onScan={handleScan} />}
       {!offline && scanning && <QRScanner active onScan={handleScan} />}

@@ -65,6 +65,23 @@ describe("ScanBar status light", () => {
     await waitFor(() => expect(screen.getByTestId("scan-status")).toHaveTextContent("ไม่พบ / มีปัญหา"));
   });
 
+  it("renders the found detail red unless the device is available", async () => {
+    const onBcm = vi
+      .fn()
+      .mockResolvedValueOnce({ code: "A", detail: "พร้อมใช้งาน", detailBad: false })
+      .mockResolvedValueOnce({ code: "B", detail: "ไม่พร้อมใช้งาน", detailBad: true });
+    const user = userEvent.setup();
+    render(<ScanBar onBcm={onBcm} onQr={vi.fn()} />);
+    await user.type(screen.getByLabelText("รหัส BCM"), "a{Enter}");
+    await waitFor(() => expect(screen.getByTestId("scan-status-detail")).toHaveTextContent("พร้อมใช้งาน"));
+    expect(screen.getByTestId("scan-status-detail").className).not.toMatch(/red/);
+    expect(screen.getByTestId("scan-status").className).toMatch(/green/);
+    await user.type(screen.getByLabelText("รหัส BCM"), "b{Enter}");
+    await waitFor(() => expect(screen.getByTestId("scan-status-detail")).toHaveTextContent("ไม่พร้อมใช้งาน"));
+    expect(screen.getByTestId("scan-status-detail").className).toMatch(/red/);
+    expect(screen.getByTestId("scan-status")).toHaveTextContent("✓พบเครื่อง B · ไม่พร้อมใช้งาน");
+  });
+
   it("reports the camera opening and closing", async () => {
     const onScanningChange = vi.fn();
     const user = userEvent.setup();
