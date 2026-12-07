@@ -6,6 +6,7 @@ import { CuffsOutstandingPanel } from "@/components/CuffsOutstandingPanel";
 import { ChecksEditor } from "@/components/entry/ChecksEditor";
 import { CheckGlyphs, ItemEditPanel } from "@/components/entry/ItemEditPanel";
 import { resolveBcmText } from "@/components/entry/lookup";
+import { ScanCountHeading } from "@/components/entry/ScanCountHeading";
 import { ScanBar } from "@/components/entry/ScanBar";
 import { useWardRefs } from "@/components/entry/useWardRefs";
 import { WardSection } from "@/components/entry/WardSection";
@@ -78,6 +79,8 @@ export function ReturnPage() {
   const [tab, setTab] = useState<"receive" | "cuffs">("receive");
   const [wardId, setWardId] = useState("");
   const [contact, setContact] = useState("");
+  // Same as Borrow: the ward card folds to one line while the camera is open.
+  const [wardCollapsed, setWardCollapsed] = useState(false);
   const [note, setNote] = useState("");
   const [items, setItems] = useState<ReceiptItem[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
@@ -369,6 +372,8 @@ export function ReturnPage() {
             onWardChange={setWardId}
             contact={contact}
             onContact={setContact}
+            collapsed={wardCollapsed}
+            onExpand={() => setWardCollapsed(false)}
           />
 
           {!offline && wardId && ward && (
@@ -407,8 +412,8 @@ export function ReturnPage() {
           )}
 
           <section className="surface rounded-xl border p-3" aria-label="สแกนเครื่อง">
-            <h2 className="mb-2 text-sm font-semibold">สแกนเครื่อง ({items.length} เครื่อง)</h2>
-            <ScanBar onBcm={addByBcm} onQr={(r) => addByQr(r)} busy={adding} offline={offline} />
+            <ScanCountHeading count={items.length} />
+            <ScanBar onBcm={addByBcm} onQr={(r) => addByQr(r)} busy={adding} offline={offline} onScanningChange={setWardCollapsed} />
             {notice && (
               <p role="alert" className="mt-2 rounded-lg bg-status-repair/10 px-3 py-2 text-sm text-status-repair">
                 {notice}
