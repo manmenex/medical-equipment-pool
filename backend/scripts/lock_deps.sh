@@ -19,7 +19,7 @@ shift || true
 
 # Test-only packages: excluded from the production image. httpx is NOT here --
 # scripts/drive_backup*.py import it at runtime.
-TEST_ONLY='^(aiosqlite|pytest|pytest-asyncio|pdfplumber|PyYAML)([><=~! ]|$)'
+TEST_ONLY='^(aiosqlite|pytest|pytest-asyncio|pytest-xdist|pdfplumber|PyYAML)([><=~! ]|$)'
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -46,7 +46,7 @@ runtime_header() {
 # GENERATED FILE -- do not edit by hand. Exact, hash-verified lock of every
 # direct and transitive RUNTIME dependency for the production image
 # (Python 3.12, Linux): requirements.txt minus the test-only packages
-# (aiosqlite, pytest, pytest-asyncio, pdfplumber, PyYAML). Versions are
+# (aiosqlite, pytest, pytest-asyncio, pytest-xdist, pdfplumber, PyYAML). Versions are
 # constrained to requirements.lock. Regenerate with backend/scripts/lock_deps.sh;
 # see docs/runbooks/DEPENDENCY_UPGRADES.md.
 # Install with: pip install --require-hashes -r requirements.runtime.lock

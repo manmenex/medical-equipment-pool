@@ -86,7 +86,10 @@ jobs:
         env:
           PYTEST_SHARD: ${{ matrix.shard }}/5
           PYTEST_SHARD_REPORT: shard-${{ matrix.shard }}.json
-        run: python -m pytest -q -m "not postgres"
+        # -n 4: ubuntu-24.04 runners on this public repo have 4 vCPUs; each
+        # test builds its own in-memory SQLite engine, so workers are isolated.
+        # The PostgreSQL shards stay serial (they share one scratch database).
+        run: python -m pytest -q -n 4 -m "not postgres"
 
       - name: Upload shard coverage report
         uses: actions/upload-artifact@v4

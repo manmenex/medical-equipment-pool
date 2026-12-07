@@ -53,6 +53,10 @@ aiosqlite>=0.20.0
 pytest>=8.3.0
 pytest-asyncio>=0.24.0
 
+# CI speed-up: lets each non-PostgreSQL shard fan out over the runner's cores
+# (pytest -n). Test-only; excluded from the production lock.
+pytest-xdist>=3.6.0
+
 # PR24D Fix Round 1: used only by
 # tests/test_pr24d_workflow_static.py to parse
 # .github/workflows/cd-staging.yml for structural validation -- never
