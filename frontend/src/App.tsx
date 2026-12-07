@@ -32,6 +32,9 @@ const NsmartMismatchesPage = lazy(() =>
 const DefectiveReportPage = lazy(() =>
   import("@/pages/DefectiveReportPage").then((m) => ({ default: m.DefectiveReportPage }))
 );
+const DefectiveHistoryPage = lazy(() =>
+  import("@/pages/DefectiveHistoryPage").then((m) => ({ default: m.DefectiveHistoryPage }))
+);
 const ReceiveReportPage = lazy(() =>
   import("@/pages/ReceiveReportPage").then((m) => ({ default: m.ReceiveReportPage }))
 );
@@ -120,6 +123,7 @@ export function App() {
               replacement for /reports. */}
           <Route path="/reports/outstanding" element={<OutstandingReportPage />} />
           <Route path="/reports/defective" element={<DefectiveReportPage />} />
+          <Route path="/reports/defective/history" element={<DefectiveHistoryPage />} />
           <Route path="/reports/nsmart-mismatches" element={<NsmartMismatchesPage />} />
           <Route path="/reports/receive"element={<ReceiveReportPage />} />
           <Route path="/reports/issue" element={<IssueReportPage />} />

@@ -18,6 +18,7 @@ from app.schemas.equipment import EquipmentOut
 from app.schemas.report_export import PrintDocumentOut, ReportIdentity, to_print_document_out
 from app.schemas.transaction import ReportTransactionOut
 from app.services import (
+    defective_history_service,
     defective_report_service,
     nsmart_mismatch_service,
     outstanding_report_service,
@@ -171,6 +172,61 @@ async def defective_report(
     )
     items = [DefectiveRowOut(**{**r.__dict__, "equipment_id": str(r.equipment_id)}) for r in rows]
     return DefectiveOut(total=len(items), items=items)
+
+
+class DefectiveHistoryRowOut(BaseModel):
+    equipment_id: str
+    bcm_code: str | None
+    equipment_name: str
+    category: str | None
+    brand: str | None
+    model: str | None
+    source_badge: str | None
+    defect_started_at: datetime | None
+    defect_source: str
+    defect_reason: str | None
+    marked_by: str | None
+    transaction_no: str | None
+    receipt_ward: str | None
+    dispatch_ward: str | None
+    ended_at: datetime | None
+    end_kind: str
+    fix_note: str | None
+    ended_by: str | None
+    duration_days: int | None
+    ongoing: bool
+
+
+class DefectiveHistoryOut(BaseModel):
+    total: int
+    items: list[DefectiveHistoryRowOut]
+
+
+@router.get("/defective/history", response_model=DefectiveHistoryOut)
+async def defective_history(
+    category_id: str | None = None,
+    equipment_id: str | None = None,
+    bcm: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    limit: int = Query(500, ge=1, le=1000),
+    db: AsyncSession = Depends(get_db),
+    _user=Depends(require_roles(*EQUIPMENT_POOL_OPERATION_ROLES)),
+):
+    """Read-only defective episodes (became defective -> usable again / decommissioned /
+    still defective), newest first. Built from status history + receipts. No HN."""
+    _validate_business_date_range(date_from, date_to)
+    total, rows = await defective_history_service.build_history(
+        db,
+        category_id=parse_uuid(category_id, "category_id") if category_id else None,
+        equipment_id=parse_uuid(equipment_id, "equipment_id") if equipment_id else None,
+        bcm=bcm,
+        date_from=date_from,
+        date_to=date_to,
+        limit=limit,
+    )
+    items = [DefectiveHistoryRowOut(**{**r.__dict__, "equipment_id": str(r.equipment_id)}) for r in rows]
+    return DefectiveHistoryOut(total=total, items=items)
 
 
 class NsmartMismatchRowOut(BaseModel):
