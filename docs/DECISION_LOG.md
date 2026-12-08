@@ -10250,5 +10250,21 @@ opening-balance transactions are created.
     equals the published available one. One update at a time. It records
     state and a log tail with no secrets. A failed update leaves the running app as
     today's update script does.
+  - **Deployment authority (amends AGENTS.md / PROJECT_WORKFLOW.md):** the Owner
+    delegates the Production GO for a version to admin accounts through this
+    button only; pressing it is that GO. Merging still never deploys by itself.
+    After each merge the orchestrator (Claude) tells the Owner in chat that the
+    new version is ready to update and what it contains; the available version is
+    always a base head the orchestrator merged with green CI and reviewer approval.
+  - **Trust boundary of the shared folder:** the agent treats `request.json` as
+    untrusted input: it accepts only a full 40-hex SHA equal to the
+    `available.json` version it published itself, and ignores and logs anything
+    else; it never takes paths, commands or arguments from the file. The backend
+    may write only the request file; `available.json`, the status file and the log
+    are written only by the agent, and the folder permissions enforce that where
+    the host allows. The agent runs `update-online.ps1` with fixed parameters only,
+    as the host account the Owner set up.
+  - The confirm step warns against updating around the 08:00/20:00 shift change,
+    and the card shows when an update is already queued or running.
   - Out of scope: automatic (unrequested) updates, rollback buttons, updating
     the host agent itself from the app.

@@ -71,7 +71,7 @@ Owner request
 | Helper | Haiku, low effort | 5 at once | Read-only and mechanical work: searching code, summarising CI logs, checking links and wording | Write application code or tests that merge without the reviewer |
 
 The Repository Owner sets direction, makes business decisions, and alone
-authorizes Production deployment.
+authorizes Production deployment. (D45, 2026-12-08: the Owner delegates the GO for a version to admin accounts through the in-app "อัพเดทระบบ" button; the orchestrator tells the Owner in chat when a merged version is ready to update.)
 
 ## Non-negotiables
 

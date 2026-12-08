@@ -119,7 +119,7 @@ agents (Sonnet, at most 5; Owner 2026-11-29), an Opus reviewer agent (1), and he
 for read-only or mechanical tasks (Haiku, at most 5). A PR merges when CI
 is fully green on its exact head SHA and the reviewer approves that SHA;
 the orchestrator then merges it and reports to the Repository Owner, who
-sets direction and alone authorizes Production deployment. One problem
+sets direction and alone authorizes Production deployment (D45: delegated per version to admin accounts via the in-app "อัพเดทระบบ" button). One problem
 gets at most 5 fix rounds before the approach must change, and 5 more
 before it is escalated to the Owner. Process changes ride in the PR they
 serve. Codex and ChatGPT are no longer part of this project. Full rules:
