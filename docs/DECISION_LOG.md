@@ -10214,16 +10214,3 @@ opening-balance transactions are created.
 - **Source:** Owner decision in chat, 2026-12-07. Docs-only Governance PR; the
   implementation PR follows.
 - **Status:** Approved; implementation follows.
-
-## 2026-12-08 — The Night shift of a selected date starts 20:00 on that date on the printed forms (D44)
-
-- **Facts (Owner report, 2026-12-08):** on the Reports page, date 7 Dec and
-  "สรุปกะกลางคืน" (or shift "กะกลางคืน") printed the night 20:00 6 Dec → 08:00
-  7 Dec, because the forms reused the PR30 report-date window (Night D-1 + Day D).
-  The page's default date, PR16 `business_date` and the Standby pages all treat
-  the Night of D as starting 20:00 on D.
-- **Decision (Owner, 2026-12-08):** **D44.** On the printed/PDF daily forms and
-  their Verify Checklist, the Night shift of selected date D is 20:00 D → 08:00 D+1
-  (form pages dated D and D+1); "ทั้งสองกะ" prints Day D, then that Night. The
-  Day shift is unchanged. The 2-shift Excel summary ("สรุปรวมยอด") keeps its
-  PR30 window (Night D-1 + Day D), which its column headers state with times.
