@@ -185,7 +185,7 @@ Test-Case 'request: a forged available.json plus a matching request is refused' 
 Test-Case 'agent invokes update-online.ps1 non-interactively (-Force -Yes, all streams logged)' {
     # Owner 2026-12-08: without -Yes the child hit the "Proceed?" prompt under -NonInteractive and exited 1.
     $agentText = Get-Content -Raw -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'update-agent.ps1')
-    Assert-True ($agentText -match "-SourceZip \$zip -Version \$sha -Force -Yes \*>&1") 'fixed params include -Yes and capture all streams'
+    Assert-True ($agentText -match '-SourceZip \$zip -Version \$sha -Force -Yes \*>&1') 'fixed params include -Yes and capture all streams'
 }
 
 Write-Host ''
