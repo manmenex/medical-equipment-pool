@@ -163,11 +163,11 @@ export function SettingsPage() {
 
       <VersionCard />
 
-      <SystemUpdateCard />
-
       <div className="surface rounded-xl border p-4 text-sm text-[var(--text-muted)]">
         Medical Equipment Pool v1.0 · Offline-ready PWA
       </div>
+
+      <SystemUpdateCard />
     </div>
   );
 }

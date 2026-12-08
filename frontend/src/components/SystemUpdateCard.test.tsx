@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -41,17 +41,35 @@ function status(over: Partial<SystemUpdateStatus> & { state?: SystemUpdateStatus
 
 function renderIt() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const view = render(
     <QueryClientProvider client={qc}>
       <SystemUpdateCard />
     </QueryClientProvider>,
   );
+  // The card is hidden behind a small "ตัวเลือกผู้ดูแลระบบ" link.
+  const reveal = screen.queryByRole("button", { name: "ตัวเลือกผู้ดูแลระบบ" });
+  if (reveal) fireEvent.click(reveal);
+  return view;
 }
 
 describe("SystemUpdateCard", () => {
   beforeEach(() => {
     fetchSystemUpdate.mockReset();
     requestSystemUpdate.mockReset();
+  });
+
+  it("is hidden behind a small link until an administrator opens it", () => {
+    mockUser = makeUser("administrator");
+    fetchSystemUpdate.mockResolvedValue(status());
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <SystemUpdateCard />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole("button", { name: "ตัวเลือกผู้ดูแลระบบ" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /อัพเดท/ })).toBeNull();
+    expect(fetchSystemUpdate).not.toHaveBeenCalled();
   });
 
   it("renders nothing and never fetches for a non-administrator", () => {
@@ -71,6 +89,8 @@ describe("SystemUpdateCard", () => {
     await userEvent.click(screen.getByRole("button", { name: "อัพเดทเป็น aaaaaaa" }));
     expect(screen.getByRole("dialog")).toHaveTextContent("08:00");
     expect(requestSystemUpdate).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "ยืนยันอัพเดท" })).toBeDisabled();
+    await userEvent.type(screen.getByLabelText("พิมพ์รหัสเวอร์ชันเพื่อยืนยัน"), "aaaaaaa");
     await userEvent.click(screen.getByRole("button", { name: "ยืนยันอัพเดท" }));
     await waitFor(() => expect(requestSystemUpdate).toHaveBeenCalledWith(AV));
     await waitFor(() => expect(screen.getByTestId("update-state")).toHaveTextContent("รอคิวอัพเดท"));

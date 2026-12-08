@@ -19,6 +19,7 @@ const STATE_TEXT: Record<UpdateState, string> = {
 function SystemUpdateInner() {
   const qc = useQueryClient();
   const [confirm, setConfirm] = useState(false);
+  const [typed, setTyped] = useState("");
   const q = useQuery({
     queryKey: ["system-update"],
     queryFn: fetchSystemUpdate,
@@ -43,8 +44,11 @@ function SystemUpdateInner() {
   const restarting = q.isError && active;
 
   return (
-    <section className="surface flex flex-col gap-2 rounded-xl border p-4" aria-label="อัพเดทระบบ">
-      <h2 className="text-sm font-semibold">อัพเดทระบบ</h2>
+    <section
+      className="flex flex-col gap-2 rounded-xl border-2 border-dashed border-red-500/60 bg-red-500/5 p-4"
+      aria-label="อัพเดทระบบ"
+    >
+      <h2 className="text-sm font-semibold text-red-600">⚠ อัพเดทระบบ (ผู้ดูแลระบบ)</h2>
       {q.isLoading && <div className="text-sm text-[var(--text-muted)]">กำลังโหลด...</div>}
       {q.isError && !restarting && (
         <div role="alert" className="text-sm text-status-repair">
@@ -76,9 +80,12 @@ function SystemUpdateInner() {
           </div>
           <button
             type="button"
-            className="min-h-[44px] self-start rounded-lg border px-3 py-2 text-sm disabled:opacity-50"
+            className="min-h-[44px] self-start rounded-lg border-2 border-red-600 px-3 py-2 text-sm font-semibold text-red-600 disabled:border-[var(--border)] disabled:text-[var(--text-muted)] disabled:opacity-50"
             disabled={!canPress}
-            onClick={() => setConfirm(true)}
+            onClick={() => {
+              setTyped("");
+              setConfirm(true);
+            }}
           >
             {canPress && availableSha ? `อัพเดทเป็น ${short(availableSha)}` : upToDate ? "เป็นเวอร์ชันล่าสุดแล้ว" : "อัพเดท"}
           </button>
@@ -109,13 +116,24 @@ function SystemUpdateInner() {
             <p className="text-amber-500">
               ไม่ควรอัพเดทช่วงเปลี่ยนกะ (ประมาณ 08:00 และ 20:00) ควรอัพเดทเมื่อไม่มีการเบิก-คืนเครื่อง
             </p>
+            <label className="flex flex-col gap-1">
+              พิมพ์ <span className="font-mono font-semibold">{short(availableSha)}</span> เพื่อยืนยัน
+              <input
+                aria-label="พิมพ์รหัสเวอร์ชันเพื่อยืนยัน"
+                className="rounded-lg border bg-transparent px-2 py-1 font-mono"
+                autoComplete="off"
+                value={typed}
+                onChange={(e) => setTyped(e.target.value.trim().toLowerCase())}
+              />
+            </label>
             <div className="flex justify-end gap-2">
               <button type="button" className="min-h-[44px] rounded-lg border px-3" onClick={() => setConfirm(false)}>
                 ยกเลิก
               </button>
               <button
                 type="button"
-                className="min-h-[44px] rounded-lg border px-3"
+                className="min-h-[44px] rounded-lg bg-red-600 px-3 font-semibold text-white disabled:opacity-40"
+                disabled={typed !== short(availableSha)}
                 onClick={() => {
                   setConfirm(false);
                   m.mutate(availableSha);
@@ -131,8 +149,17 @@ function SystemUpdateInner() {
   );
 }
 
+// Hidden behind a small link at the bottom of Settings so it is not pressed by accident.
 export function SystemUpdateCard() {
   const { user } = useAuth();
+  const [open, setOpen] = useState(false);
   if (!canRunSystemUpdate(user)) return null;
+  if (!open) {
+    return (
+      <button type="button" className="self-end text-xs text-[var(--text-muted)] underline" onClick={() => setOpen(true)}>
+        ตัวเลือกผู้ดูแลระบบ
+      </button>
+    );
+  }
   return <SystemUpdateInner />;
 }
