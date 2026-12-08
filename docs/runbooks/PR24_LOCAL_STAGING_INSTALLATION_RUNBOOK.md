@@ -387,7 +387,8 @@ deployment\local-staging\backups\
 
 ```powershell
 .\install-update-agent.ps1 -Install   # สร้างโฟลเดอร์ C:\MEP\update-control และงานตั้งเวลา "MEP Update Agent" (ทุก 1 นาที)
-.\update.ps1                          # รีสตาร์ตครั้งแรกเพื่อให้ backend เห็นโฟลเดอร์ /mep-update
+# ไม่ต้องรีสตาร์ต ถ้าเพิ่งอัพเดทเป็นเวอร์ชันนี้ด้วย update-online.ps1 (backend ได้ mount /mep-update แล้ว)
+# ห้ามใช้ .\update.ps1 เพื่อรีสตาร์ต: มันไม่รู้ sha จึง build image เองบนเครื่อง (ช้าและอาจล้ม)
 ```
 
 หลังจากนั้น ผู้ดูแลระบบ (administrator) กดปุ่ม "อัพเดทระบบ" ในหน้าตั้งค่าได้เอง (ไม่ควรกดช่วงเปลี่ยนกะ ~08:00/20:00 เพราะแอปจะรีสตาร์ตประมาณ 1 นาที).
