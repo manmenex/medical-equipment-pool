@@ -7,7 +7,7 @@ Access for the two downloads is Equipment Pool staff + Administrator
 """
 
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Literal
 
@@ -61,6 +61,7 @@ async def get_daily_summary_xlsx(
 ):
     timing = report_export_service.ExportTiming()
     report = None
+    night_report = None
     outcome = "error"
     try:
         report = await _build(db, report_date, grace_minutes)
@@ -89,7 +90,7 @@ async def get_daily_summary_xlsx(
             output_format="xlsx",
             actor_user_id=actor.id,
             outcome=outcome,
-            row_count=len(report.events) if report else None,
+            row_count=(len(report.events) + (len(night_report.events) if night_report else 0)) if report else None,
             duration_ms=timing.elapsed_ms(),
         )
     filename = f"daily-summary-{report.report_date.isoformat()}.xlsx"
@@ -110,7 +111,11 @@ async def get_daily_forms_pdf(
     outcome = "error"
     try:
         report = await _build(db, report_date, grace_minutes)
-        content = await daily_report_forms_service.render_forms_pdf_bounded(report, kind, shift)
+        # D44: Night of date D = 20:00 D -> 08:00 D+1, i.e. the Night instance of report D+1.
+        night_report = None
+        if shift in ("night", "both"):
+            night_report = await _build(db, report.report_date + timedelta(days=1), grace_minutes)
+        content = await daily_report_forms_service.render_forms_pdf_bounded(report, kind, shift, night_report)
     except ExportTooLargeError:
         outcome = "row_limit_exceeded"
         raise
@@ -125,7 +130,7 @@ async def get_daily_forms_pdf(
             output_format="pdf",
             actor_user_id=actor.id,
             outcome=outcome,
-            row_count=len(report.events) if report else None,
+            row_count=(len(report.events) + (len(night_report.events) if night_report else 0)) if report else None,
             duration_ms=timing.elapsed_ms(),
         )
     filename = f"daily-forms-{report.report_date.isoformat()}-{shift}-{kind}.pdf"
