@@ -45,7 +45,7 @@ function SystemUpdateInner() {
 
   return (
     <section
-      className="flex flex-col gap-2 rounded-xl border-2 border-dashed border-red-500/60 bg-red-500/5 p-4"
+      className="mb-24 flex flex-col gap-2 rounded-xl border-2 border-dashed border-red-500/60 bg-red-500/5 p-4"
       aria-label="อัพเดทระบบ"
     >
       <h2 className="text-sm font-semibold text-red-600">⚠ อัพเดทระบบ (ผู้ดูแลระบบ)</h2>
@@ -156,7 +156,7 @@ export function SystemUpdateCard() {
   if (!canRunSystemUpdate(user)) return null;
   if (!open) {
     return (
-      <button type="button" className="self-end text-xs text-[var(--text-muted)] underline" onClick={() => setOpen(true)}>
+      <button type="button" className="mb-24 min-h-[44px] self-end px-2 text-xs text-[var(--text-muted)] underline" onClick={() => setOpen(true)}>
         ตัวเลือกผู้ดูแลระบบ
       </button>
     );

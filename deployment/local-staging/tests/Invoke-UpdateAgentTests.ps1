@@ -182,6 +182,12 @@ Test-Case 'request: a forged available.json plus a matching request is refused' 
     Assert-Equal $head (Resolve-MepUpdateRequest -Json (@{ sha = $head } | ConvertTo-Json) -StateSha $head -VerifiedSha $head) 'legitimate request accepted'
 }
 
+Test-Case 'agent invokes update-online.ps1 non-interactively (-Force -Yes, all streams logged)' {
+    # Owner 2026-12-08: without -Yes the child hit the "Proceed?" prompt under -NonInteractive and exited 1.
+    $agentText = Get-Content -Raw -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'update-agent.ps1')
+    Assert-True ($agentText -match "-SourceZip \$zip -Version \$sha -Force -Yes \*>&1") 'fixed params include -Yes and capture all streams'
+}
+
 Write-Host ''
 Write-Host "Passed: $script:Passed   Failed: $script:Failed" -ForegroundColor $(if ($script:Failed -eq 0) { 'Green' } else { 'Red' })
 if ($script:Failed -gt 0) {

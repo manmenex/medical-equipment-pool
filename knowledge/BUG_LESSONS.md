@@ -144,6 +144,11 @@ Format per entry: **Symptom** → **Cause** → **Fix** (PR) → **Prevent**.
     - Fix: the service reuses `mep-local-staging-backend:local` with `pull_policy: never` and no `build`; Invoke-MepBuildImages never builds it.
     - Prevent: services sharing a build context share one image name; never add a second build for the same source.
 
+- **The in-app update failed with exit code 1 on its first use (2026-12-08)**
+  - Cause: the host agent ran `update-online.ps1 -Force` under `-NonInteractive`. `-Force` does not skip the "Proceed?" confirmation; only `-Yes` does. The prompt failed, so the run exited 1. The log stopped early because `2>&1` does not capture `Write-Host`.
+  - Fix: the agent passes `-Force -Yes` and redirects all streams (`*>&1`), and a test pins that call.
+  - Prevent: any script started by a scheduler must be run once, end to end, non-interactively before it ships. A unit test of the pure functions is not enough.
+
 ## Process
 
 26. **Unrelated changes leaked into a PR**
