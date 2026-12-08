@@ -15,7 +15,8 @@ The task runs the agent with fixed arguments only. The agent never reads a path,
 command or argument from the folder's request file. -Remove deletes the task only;
 the folder, backups, .env and volumes are never touched.
 
-After the first install, restart the stack once (.\update.ps1 or .\start.ps1) so the
+After the first install, no restart is needed when the stack was updated to this version with
+update-online.ps1 (it already recreated the backend with the mount); otherwise restart with .\start.ps1 so the
 backend container gets the /mep-update mount.
 
 .EXAMPLE
@@ -102,7 +103,7 @@ try {
         }
         finally { $plain = $null }
         Write-Host "Update agent registered (every minute). Control folder: $ControlDir" -ForegroundColor Green
-        Write-Host 'Restart the stack once (.\update.ps1) so the backend gets the /mep-update mount.' -ForegroundColor Yellow
+        Write-Host 'If this version was installed with update-online.ps1, no restart is needed. Do NOT run .\update.ps1 for this (it rebuilds locally).' -ForegroundColor Yellow
         exit 0
     }
 
