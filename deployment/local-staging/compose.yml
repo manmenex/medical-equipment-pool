@@ -135,6 +135,16 @@ services:
       LOGIN_LOCKOUT_ENABLED: "${LOGIN_LOCKOUT_ENABLED:-false}"
       LOGIN_LOCKOUT_MAX_ATTEMPTS: "${LOGIN_LOCKOUT_MAX_ATTEMPTS:-5}"
       LOGIN_LOCKOUT_MINUTES: "${LOGIN_LOCKOUT_MINUTES:-10}"
+      UPDATE_CONTROL_DIR: /mep-update
+    # D45: folder shared with the host update agent (update-agent.ps1). Mounted
+    # READ-ONLY, except its requests/ subfolder, the only place the app can write
+    # (request.json). The agent's authoritative state is outside any mount and it
+    # re-verifies every request against GitHub, so the app cannot forge a deploy.
+    # Docker creates absent host folders, so an install that predates the agent still
+    # starts; install-update-agent.ps1 creates them.
+    volumes:
+      - "${MEP_UPDATE_CONTROL_DIR:-C:/MEP/update-control}:/mep-update:ro"
+      - "${MEP_UPDATE_CONTROL_DIR:-C:/MEP/update-control}/requests:/mep-update/requests"
     depends_on:
       postgres:
         condition: service_healthy

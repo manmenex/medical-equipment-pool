@@ -97,6 +97,11 @@ export function canViewPerf(user: RoleLike): boolean {
   return hasRole(user, "administrator");
 }
 
+// D45: "อัพเดทระบบ" card (GET/POST /admin/update, administrator only; usability only).
+export function canRunSystemUpdate(user: RoleLike): boolean {
+  return hasRole(user, "administrator");
+}
+
 // Export API key administration (backend export_keys.py, administrator only).
 export function canManageExportKeys(user: RoleLike): boolean {
   return hasRole(user, "administrator");
