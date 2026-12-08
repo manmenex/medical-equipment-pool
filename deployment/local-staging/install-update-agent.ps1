@@ -31,7 +31,6 @@ param(
     [string]$ControlDir = 'C:\MEP\update-control',
     # The agent's AUTHORITATIVE state lives here, outside any container mount.
     [string]$StateDir = 'C:\MEP\update-agent',
-    [string]$StateDir = 'C:\MEP\update-agent',
     [string]$UserName = "$env:USERDOMAIN\$env:USERNAME"
 )
 
