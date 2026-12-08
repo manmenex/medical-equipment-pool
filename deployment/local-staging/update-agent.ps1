@@ -162,9 +162,11 @@ try {
             Invoke-WebRequest -Uri (Get-MepUpdateZipUrl $sha) -OutFile $zip -TimeoutSec 600 -ErrorAction Stop
             Add-AgentLog 'running update-online.ps1'
             $pwsh = (Get-Process -Id $PID).Path
-            # Fixed parameters only. Output goes to the log, scrubbed line by line.
+            # Fixed parameters only (-Yes: no console here to answer the Proceed prompt;
+            # the admin's typed confirmation in the app is that answer). All streams
+            # (*>&1, incl. Write-Host and errors) go to the log, scrubbed line by line.
             & $pwsh -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'update-online.ps1') `
-                -SourceZip $zip -Version $sha -Force 2>&1 | ForEach-Object {
+                -SourceZip $zip -Version $sha -Force -Yes *>&1 | ForEach-Object {
                 Add-Content -LiteralPath $logPath -Value (Protect-MepUpdateLogLine "$_") -Encoding utf8
             }
             $exit = $LASTEXITCODE
