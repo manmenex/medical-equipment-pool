@@ -10228,3 +10228,27 @@ opening-balance transactions are created.
   (form pages dated D and D+1); "ทั้งสองกะ" prints Day D, then that Night. The
   Day shift is unchanged. The 2-shift Excel summary ("สรุปรวมยอด") keeps its
   PR30 window (Night D-1 + Day D), which its column headers state with times.
+
+## 2026-12-08 — Admin "อัพเดทระบบ" button; a host-side agent runs the update (D45)
+
+- **Facts (Owner request, 2026-12-08):** every update needs someone to type the
+  PowerShell update command on the department host. The Owner wants to start
+  an update from the app.
+- **Decision (Owner, 2026-12-08):** **D45.**
+  - Settings gains an admin-only "อัพเดทระบบ" card. It shows the running
+    version, the newest available version, and the state and log tail of the
+    last update. Pressing "อัพเดท" (with a confirm step) is the Owner's
+    authorization to deploy that version (Production GO stays the Owner's/admin's
+    decision; non-admin roles cannot see or call it). Every request is audited.
+  - The app never runs host commands and never calls GitHub. It only writes an
+    update request file into a dedicated folder shared with the host, and reads
+    the status files there.
+  - A host-side agent (Windows Task Scheduler, every minute, installed once by
+    the Owner) finds the newest version: the head of the base branch whose
+    required checks are all green. It writes that to the shared folder, and runs the
+    existing `update-online.ps1` for a requested version only when that version
+    equals the published available one. One update at a time. It records
+    state and a log tail with no secrets. A failed update leaves the running app as
+    today's update script does.
+  - Out of scope: automatic (unrequested) updates, rollback buttons, updating
+    the host agent itself from the app.
