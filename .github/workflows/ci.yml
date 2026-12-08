@@ -751,6 +751,11 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File deployment/local-staging/tests/Invoke-HostSetupTests.ps1
 
+      # D45: update agent pure functions (sha validation, check runs, scrub).
+      - name: Run PowerShell update agent tests
+        shell: pwsh
+        run: pwsh -NoProfile -File deployment/local-staging/tests/Invoke-UpdateAgentTests.ps1
+
       # PR24D-L2 Fix Round 2 (P1-A): Fix Round 1 shipped
       # `docker compose run --no-build`, a flag that does not exist -- so
       # the migration could never have run anywhere. Structural tests

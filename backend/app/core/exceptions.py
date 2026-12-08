@@ -985,3 +985,10 @@ class SwitchActionNotAvailableError(DomainError):
 
     code = "SWITCH_ACTION_NOT_AVAILABLE"
     status_code = 409
+
+
+class UpdateControlUnavailableError(DomainError):
+    """D45: the folder shared with the host update agent is missing/unwritable."""
+
+    code = "UPDATE_CONTROL_UNAVAILABLE"
+    status_code = 503

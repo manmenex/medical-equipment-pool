@@ -56,6 +56,9 @@ AUDIT_ACTION_WARD_CORRECTION = "ward_correction"
 AUDIT_ACTION_HN_REVEAL = "hn_reveal"
 # Roadmap PR33 (D14): administrator "คืนผู้ให้ยืม" of a demo/loan device.
 AUDIT_ACTION_RETURN_TO_OWNER = "return_to_owner"
+# D45: an administrator requested a system update (the version only).
+AUDIT_ACTION_SYSTEM_UPDATE_REQUEST = "system_update_request"
+AUDIT_ENTITY_SYSTEM_UPDATE = "system_update"
 # Roadmap PR34 (D15): an HN added later to an existing open dispatch. Never
 # carries the value (only has_hn / transaction id).
 AUDIT_ACTION_HN_ADD = "hn_add"

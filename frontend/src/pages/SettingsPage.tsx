@@ -18,6 +18,7 @@ import { ExportKeysSection } from "@/components/ExportKeysSection";
 import { CollapsibleSection } from "@/components/CollapsibleSection";
 import { PerfSection } from "@/components/PerfSection";
 import { VersionCard } from "@/components/VersionCard";
+import { SystemUpdateCard } from "@/components/SystemUpdateCard";
 import { QuickPresetsSection } from "@/components/QuickPresetEditors";
 
 type HubCard = { to: string; icon: string; title: string; description: string; badge?: number };
@@ -161,6 +162,8 @@ export function SettingsPage() {
       <PerfSection />
 
       <VersionCard />
+
+      <SystemUpdateCard />
 
       <div className="surface rounded-xl border p-4 text-sm text-[var(--text-muted)]">
         Medical Equipment Pool v1.0 · Offline-ready PWA

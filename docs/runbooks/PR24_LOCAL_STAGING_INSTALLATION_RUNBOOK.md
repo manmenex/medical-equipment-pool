@@ -381,6 +381,21 @@ deployment\local-staging\backups\
 ระบบแสดงจำนวนแถวที่ทำเครื่องหมายไว้พร้อมคำเตือน เจ้าหน้าที่ **ห้ามจ่ายอุปกรณ์ที่ไม่ได้อยู่บนชั้นจริง** และการยืมก่อนเริ่มใช้ระบบ
 รับคืนในระบบไม่ได้ เมื่ออุปกรณ์นั้นถูกส่งคืน ไม่ต้องบันทึกอะไร
 
+## 8.6 อัพเดทระบบจากหน้าตั้งค่า (D45)
+
+ติดตั้ง agent ครั้งเดียวบนเครื่องโฮสต์ (PowerShell 7, ใน `C:\MEP\app\deployment\local-staging`):
+
+```powershell
+.\install-update-agent.ps1 -Install   # สร้างโฟลเดอร์ C:\MEP\update-control และงานตั้งเวลา "MEP Update Agent" (ทุก 1 นาที)
+.\update.ps1                          # รีสตาร์ตครั้งแรกเพื่อให้ backend เห็นโฟลเดอร์ /mep-update
+```
+
+หลังจากนั้น ผู้ดูแลระบบ (administrator) กดปุ่ม "อัพเดทระบบ" ในหน้าตั้งค่าได้เอง (ไม่ควรกดช่วงเปลี่ยนกะ ~08:00/20:00 เพราะแอปจะรีสตาร์ตประมาณ 1 นาที).
+Agent ตรวจ head ของ base branch ทุก ~10 นาที และประกาศเป็น "เวอร์ชันล่าสุด" เมื่อ check ทั้งหมดผ่าน (success/skipped/neutral และมีอย่างน้อย 1 รายการ).
+ไฟล์ในโฟลเดอร์: `request.json` (เขียนโดยแอป — agent ไม่เชื่อถือ ยอมรับเฉพาะ SHA 40 ตัวที่เท่ากับ `available.json`), `available.json`, `status.json`, `update.log` (เขียนโดย agent เท่านั้น).
+Agent เรียก `update-online.ps1 -SourceZip -Version -Force` ด้วยพารามิเตอร์ตายตัว ไม่แตะ volume, `.env` หรือ backup.
+ถอนการติดตั้ง: `.\install-update-agent.ps1 -Remove` (ไม่ลบโฟลเดอร์). ทดสอบฟังก์ชันของ agent: `pwsh -NoProfile -File tests/Invoke-UpdateAgentTests.ps1`.
+
 ## 9. ข้อจำกัดที่ทราบ (Known limitations)
 
 1. **ยังไม่มีขั้นตอนกู้คืนข้อมูลจริง (live recovery)** — `restore.ps1` ทำได้เฉพาะการซ้อม

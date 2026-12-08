@@ -81,6 +81,9 @@ class Settings(BaseSettings):
 
     PROJECT_NAME: str = "Medical Equipment Pool"
 
+    # D45: folder shared with the host update agent (compose bind mount).
+    UPDATE_CONTROL_DIR: str = "/mep-update"
+
     # D32: hospital N Smart asset-page URL form accepted for Item No QR lookup.
     # Both must be set to enable it; empty = only a bare Item No is accepted.
     # Host only (no scheme/port); path exactly as in the sticker URL.
