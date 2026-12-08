@@ -18,6 +18,7 @@ OLD = "b" * 40
 def ctl(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "UPDATE_CONTROL_DIR", str(tmp_path))
     monkeypatch.setenv("APP_VERSION", OLD)
+    (tmp_path / "requests").mkdir()
     return tmp_path
 
 
@@ -60,9 +61,9 @@ async def test_request_happy_path_writes_file_and_audits(client, seeded_users, c
     r = await client.post(URL, headers=admin, json={"sha": AV.upper()})
     assert r.status_code == 202, r.text
     assert r.json()["status"]["state"] == "queued"
-    req = json.loads((ctl / "request.json").read_text())
+    req = json.loads((ctl / "requests" / "request.json").read_text())
     assert req["sha"] == AV and req["requested_by_user_id"] and req["requested_at"]
-    assert not [p for p in ctl.iterdir() if p.name.endswith(".tmp")]
+    assert not [p for p in (ctl / "requests").iterdir() if p.name != "request.json"]
     logs = (await db_session.execute(select(AuditLog).where(AuditLog.entity_type == "system_update"))).scalars().all()
     assert len(logs) == 1 and logs[0].after_data == {"sha": AV}
     # A second request while the first is pending is refused.
@@ -74,7 +75,7 @@ async def test_request_sha_rejected(client, seeded_users, ctl, sha):
     _put(ctl, "available.json", {"sha": AV, "checked_at": "x"})
     r = await client.post(URL, headers=await auth_headers(client), json={"sha": sha})
     assert r.status_code in (400, 422)
-    assert not (ctl / "request.json").exists()
+    assert not (ctl / "requests" / "request.json").exists()
 
 
 async def test_request_without_available_or_same_as_running(client, seeded_users, ctl):
@@ -89,4 +90,11 @@ async def test_request_refused_while_running(client, seeded_users, ctl):
     _put(ctl, "status.json", {"state": "running", "sha": AV})
     r = await client.post(URL, headers=await auth_headers(client), json={"sha": AV})
     assert r.status_code == 409
-    assert not (ctl / "request.json").exists()
+    assert not (ctl / "requests" / "request.json").exists()
+
+
+async def test_missing_requests_folder_is_503(client, seeded_users, ctl):
+    (ctl / "requests").rmdir()
+    _put(ctl, "available.json", {"sha": AV, "checked_at": "x"})
+    r = await client.post(URL, headers=await auth_headers(client), json={"sha": AV})
+    assert r.status_code == 503

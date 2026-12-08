@@ -29,6 +29,9 @@ param(
     [switch]$Install,
     [switch]$Remove,
     [string]$ControlDir = 'C:\MEP\update-control',
+    # The agent's AUTHORITATIVE state lives here, outside any container mount.
+    [string]$StateDir = 'C:\MEP\update-agent',
+    [string]$StateDir = 'C:\MEP\update-agent',
     [string]$UserName = "$env:USERDOMAIN\$env:USERNAME"
 )
 
@@ -45,9 +48,9 @@ function Initialize-MepUpdateControlDir {
     if (-not (Test-Path -LiteralPath $Path)) { New-Item -ItemType Directory -Path $Path -Force | Out-Null }
     try {
         # Best effort: no inherited "Users" write access. SYSTEM, Administrators and
-        # the task account keep full control. Docker Desktop's bind mount does not
-        # distinguish the backend from the agent, so the agent's own validation of
-        # request.json (not these ACLs) is the real trust boundary.
+        # the task account keep full control. The backend container only gets
+        # requests\ read-write (compose.yml); the agent's own re-verification against GitHub
+        # is the real trust boundary, not these ACLs.
         $acl = Get-Acl -LiteralPath $Path
         $acl.SetAccessRuleProtection($true, $false)
         foreach ($id in @('NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators', $User)) {
@@ -79,9 +82,14 @@ try {
         $agent = Join-Path $PSScriptRoot 'update-agent.ps1'
         if (-not (Test-Path -LiteralPath $agent)) { throw "update-agent.ps1 not found at $agent" }
         Initialize-MepUpdateControlDir -Path $ControlDir -User $UserName
+        Initialize-MepUpdateControlDir -Path $StateDir -User $UserName
+        # The only folder the backend container may write (mounted read-write; the rest of
+        # $ControlDir is mounted read-only into it).
+        $requestsDir = Join-Path $ControlDir 'requests'
+        if (-not (Test-Path -LiteralPath $requestsDir)) { New-Item -ItemType Directory -Path $requestsDir -Force | Out-Null }
         $securePassword = Read-Host -Prompt "Windows password for $UserName (needed so the task runs when no one is logged in)" -AsSecureString
         $action = New-ScheduledTaskAction -Execute (Get-MepPwshPath) `
-            -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -File `"$agent`" -ControlDir `"$ControlDir`"" `
+            -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -File `"$agent`" -ControlDir `"$ControlDir`" -StateDir `"$StateDir`"" `
             -WorkingDirectory $PSScriptRoot
         $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 1)
         $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable `

@@ -113,6 +113,75 @@ Test-Case 'atomic json: writes and leaves no temp file' {
     finally { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
+# --- Verification against GitHub (review blockers on PR #372) -----------------
+
+function New-Runs { param([string[]]$Names, $Conclusion = 'success') @($Names | ForEach-Object { [pscustomobject]@{ name = $_; status = 'completed'; conclusion = $Conclusion } }) }
+$prNames = @($Script:MepRequiredPrChecks)
+$imgNames = @($Script:MepRequiredImageChecks)
+
+Test-Case 'required checks: the list is the 18 documented check runs' {
+    Assert-Equal 18 $prNames.Count 'count'
+    Assert-Equal 18 @($prNames | Select-Object -Unique).Count 'unique'
+    Assert-True ($prNames -contains 'PowerShell script validation') 'PowerShell job'
+    Assert-True ($prNames -contains 'Backend tests (non-PostgreSQL)') 'non-PG gate'
+    Assert-True ($prNames -contains 'Backend tests (PostgreSQL)') 'PG gate'
+}
+Test-Case 'required checks: a single green run is not enough' {
+    Assert-True (-not (Test-MepRequiredChecksGreen (New-Runs @('Frontend build')) $prNames -Total 1)) 'one green run'
+    Assert-True (-not (Test-MepRequiredChecksGreen (New-Runs ($prNames | Select-Object -First 17)) $prNames -Total 17)) 'one required name missing (gate not yet created)'
+}
+Test-Case 'required checks: all present and green passes; one pending or failed does not' {
+    Assert-True (Test-MepRequiredChecksGreen (New-Runs $prNames) $prNames -Total 18) 'all green'
+    $pending = (New-Runs $prNames); $pending[3].status = 'in_progress'; $pending[3].conclusion = $null
+    Assert-True (-not (Test-MepRequiredChecksGreen $pending $prNames -Total 18)) 'pending'
+    $failed = (New-Runs $prNames); $failed[5].conclusion = 'failure'
+    Assert-True (-not (Test-MepRequiredChecksGreen $failed $prNames -Total 18)) 'failed'
+}
+Test-Case 'required checks: more than 100 runs fails closed' {
+    Assert-True (-not (Test-MepRequiredChecksGreen (New-Runs $prNames) $prNames -Total 101)) 'truncated list'
+}
+
+$head = 'c' * 40
+$prHead = 'd' * 40
+function New-FakeFetch {
+    param($ImageRuns, $PrRuns, [bool]$Merged = $true, $MergeSha = $head)
+    $map = @{
+        "branches/b" = [pscustomobject]@{ commit = [pscustomobject]@{ sha = $head } }
+        "commits/$head/check-runs?filter=latest&per_page=100" = [pscustomobject]@{ total_count = @($ImageRuns).Count; check_runs = $ImageRuns }
+        "commits/$head/pulls" = @([pscustomobject]@{ merge_commit_sha = $MergeSha; merged_at = $(if ($Merged) { '2026-12-08T00:00:00Z' } else { $null }); head = [pscustomobject]@{ sha = $prHead } })
+        "commits/$prHead/check-runs?filter=latest&per_page=100" = [pscustomobject]@{ total_count = @($PrRuns).Count; check_runs = $PrRuns }
+    }
+    return { param($p) $map[$p] }.GetNewClosure()
+}
+Test-Case 'verified head: published only when images and the merged PR head are all green' {
+    $f = New-FakeFetch -ImageRuns (New-Runs $imgNames) -PrRuns (New-Runs $prNames)
+    Assert-Equal $head (Get-MepVerifiedGreenSha -Fetch $f -Branch 'b') 'green'
+}
+Test-Case 'verified head: a single green check run is not published' {
+    $f = New-FakeFetch -ImageRuns (New-Runs @('Build and push backend image')) -PrRuns (New-Runs $prNames)
+    Assert-True ($null -eq (Get-MepVerifiedGreenSha -Fetch $f -Branch 'b')) 'only one image build present'
+    $f2 = New-FakeFetch -ImageRuns (New-Runs $imgNames) -PrRuns (New-Runs @('Frontend build'))
+    Assert-True ($null -eq (Get-MepVerifiedGreenSha -Fetch $f2 -Branch 'b')) 'CI of the PR head incomplete'
+}
+Test-Case 'verified head: not a merged PR merge commit is refused' {
+    $f = New-FakeFetch -ImageRuns (New-Runs $imgNames) -PrRuns (New-Runs $prNames) -Merged $false
+    Assert-True ($null -eq (Get-MepVerifiedGreenSha -Fetch $f -Branch 'b')) 'unmerged'
+    $f2 = New-FakeFetch -ImageRuns (New-Runs $imgNames) -PrRuns (New-Runs $prNames) -MergeSha ('e' * 40)
+    Assert-True ($null -eq (Get-MepVerifiedGreenSha -Fetch $f2 -Branch 'b')) 'different merge commit'
+}
+
+Test-Case 'request: a forged available.json plus a matching request is refused' {
+    $forged = 'f' * 40
+    $req = @{ sha = $forged } | ConvertTo-Json
+    # Authoritative state (outside the mount) says $head; the shared available.json was forged to $forged.
+    Assert-True ($null -eq (Resolve-MepUpdateRequest -Json $req -StateSha $head -VerifiedSha $head)) 'request for a sha the agent never published'
+    # Even if state were somehow forged too, GitHub's verified head disagrees.
+    Assert-True ($null -eq (Resolve-MepUpdateRequest -Json $req -StateSha $forged -VerifiedSha $head)) 'GitHub does not verify it'
+    Assert-True ($null -eq (Resolve-MepUpdateRequest -Json (@{ sha = $head } | ConvertTo-Json) -StateSha $head -VerifiedSha $null)) 'nothing verified now (head not green)'
+    Assert-True ($null -eq (Resolve-MepUpdateRequest -Json (@{ sha = $head } | ConvertTo-Json) -StateSha $head -VerifiedSha ('e' * 40))) 'head moved on since publish'
+    Assert-Equal $head (Resolve-MepUpdateRequest -Json (@{ sha = $head } | ConvertTo-Json) -StateSha $head -VerifiedSha $head) 'legitimate request accepted'
+}
+
 Write-Host ''
 Write-Host "Passed: $script:Passed   Failed: $script:Failed" -ForegroundColor $(if ($script:Failed -eq 0) { 'Green' } else { 'Red' })
 if ($script:Failed -gt 0) {

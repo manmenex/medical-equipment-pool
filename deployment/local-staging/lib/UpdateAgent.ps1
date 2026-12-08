@@ -114,3 +114,84 @@ function Get-MepUpdateZipUrl {
     if (-not (Test-MepUpdateSha $Sha)) { throw 'Refusing to build a download URL from a value that is not a 40-hex commit id.' }
     return "https://github.com/$Script:MepUpdateRepo/archive/$Sha.zip"
 }
+
+# ---------------------------------------------------------------------------
+# Verification against GitHub (review blockers on PR #372)
+# ---------------------------------------------------------------------------
+
+# The 18 required CI check runs of a PR head (docs/PROJECT_WORKFLOW.md). CI runs
+# on pull requests only, so these are read from the merged PR's head commit.
+$Script:MepRequiredPrChecks = @(
+    (0..4 | ForEach-Object { "Backend tests (non-PostgreSQL) shard $_/5" })
+    'Backend tests (non-PostgreSQL)'
+    (0..2 | ForEach-Object { "Backend tests (PostgreSQL) shard $_/3" })
+    'Backend tests (PostgreSQL)'
+    'Alembic migration upgrade validation'
+    'Backend production Docker image (build + runtime smoke test)'
+    'Frontend build'
+    'Offline browser drills (Playwright)'
+    'Frontend image healthcheck (build + container health)'
+    'Dependency lock drift'
+    'git diff --check'
+    'PowerShell script validation'
+)
+# The prebuilt-images workflow runs on the base-branch commit itself (push).
+$Script:MepRequiredImageChecks = @('Build and push backend image', 'Build and push frontend image')
+
+function Test-MepRequiredChecksGreen {
+    <#
+    .SYNOPSIS
+    True only when EVERY required check name is present among the runs and is
+    completed with success/skipped/neutral, no run at all is failing or pending,
+    and the list was not truncated (Total > 100 fails closed). One green run
+    among many missing ones is NOT enough.
+    #>
+    param($CheckRuns, [Parameter(Mandatory)] [string[]]$RequiredNames, [int]$Total = -1)
+    $runs = @($CheckRuns | Where-Object { $null -ne $_ })
+    if ($Total -gt 100 -or ($Total -ge 0 -and $Total -ne $runs.Count)) { return $false }
+    if (-not (Test-MepCheckRunsGreen $runs)) { return $false }
+    $names = @($runs | ForEach-Object { "$($_.name)" })
+    foreach ($required in $RequiredNames) {
+        if ($names -cnotcontains $required) { return $false }
+    }
+    return $true
+}
+
+function Get-MepVerifiedGreenSha {
+    <#
+    .SYNOPSIS
+    The base-branch head SHA when (and only when) it is safe to deploy, else $null:
+      * its image builds (prebuilt-images) all succeeded, and
+      * it is the merge commit of a merged PR whose head had all 18 required
+        checks green.
+    -Fetch is a scriptblock taking a repo-relative API path and returning parsed
+    JSON (injected so tests never touch the network).
+    #>
+    param([Parameter(Mandatory)] [scriptblock]$Fetch, [Parameter(Mandatory)] [string]$Branch)
+    $head = (& $Fetch "branches/$Branch").commit.sha
+    if (-not (Test-MepUpdateSha $head)) { return $null }
+    $img = & $Fetch "commits/$head/check-runs?filter=latest&per_page=100"
+    if (-not (Test-MepRequiredChecksGreen $img.check_runs $Script:MepRequiredImageChecks -Total ([int]$img.total_count))) { return $null }
+    $pr = @(& $Fetch "commits/$head/pulls") | Where-Object { $_.merge_commit_sha -ceq $head -and $_.merged_at } | Select-Object -First 1
+    if (-not $pr) { return $null }
+    $prHead = $pr.head.sha
+    if (-not (Test-MepUpdateSha $prHead)) { return $null }
+    $ci = & $Fetch "commits/$prHead/check-runs?filter=latest&per_page=100"
+    if (-not (Test-MepRequiredChecksGreen $ci.check_runs $Script:MepRequiredPrChecks -Total ([int]$ci.total_count))) { return $null }
+    return $head
+}
+
+function Resolve-MepUpdateRequest {
+    <#
+    .SYNOPSIS
+    The SHA to deploy, or $null. The request must equal BOTH the agent's own
+    authoritative state (kept outside the shared folder) AND the head GitHub
+    verifies as green right now. The shared available.json is display-only and
+    is never an input here.
+    #>
+    param([Parameter(Mandatory)] [string]$Json, [AllowNull()] [string]$StateSha, [AllowNull()] [string]$VerifiedSha)
+    $sha = Get-MepAcceptedUpdateRequest -Json $Json -AvailableSha $StateSha
+    if (-not $sha) { return $null }
+    if (-not (Test-MepUpdateSha $VerifiedSha) -or $sha -cne $VerifiedSha) { return $null }
+    return $sha
+}

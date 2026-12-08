@@ -5,25 +5,30 @@ D45: host-side update agent. Run every minute by Task Scheduler
 Settings > "อัพเดทระบบ" instead of typing the update command on this host.
 
 .DESCRIPTION
-Each run (single instance, lock file):
-  1. Every ~10 minutes (or when available.json is missing) asks GitHub's public
-     REST API for the head of the base branch and its check runs. Only when at
-     least one check exists and ALL are completed with success/skipped/neutral
-     is the SHA published to available.json.
-  2. If request.json exists: it is UNTRUSTED. It is accepted only when it holds a
-     40-hex SHA equal to the available.json SHA this agent published. Nothing
-     else in it (paths, commands, arguments) is ever used. Otherwise it is
-     discarded and logged.
-  3. For an accepted request: status=running, download that commit's ZIP from the
-     fixed public GitHub URL, run .\update-online.ps1 -SourceZip -Version -Force
-     with FIXED parameters, copy its output (secret-scrubbed) to update.log, and
-     set status succeeded/failed with the exit code.
-It never touches volumes, .env or backups; update-online.ps1 owns those rules
-(a failed update leaves the running app as that script does today).
+TRUST MODEL. The backend container can write only <ControlDir>\requests\ (the
+rest of the shared folder is mounted read-only into it, and the agent never
+trusts anything in the shared folder anyway):
+  * The AUTHORITATIVE published version lives in <StateDir>\state.json, outside
+    any mount. <ControlDir>\available.json is a display-only copy.
+  * A request is acted on only when its sha is a 40-hex string equal to the
+    authoritative state AND equal to the base-branch head that GitHub verifies as
+    deployable RIGHT NOW. Nothing else in the file (paths, commands, arguments)
+    is ever used.
 
-Files in the control folder (default C:\MEP\update-control):
-  request.json  written by the app (untrusted)
-  available.json, status.json, update.log, agent.lock  written by this agent only.
+Each run (single instance, lock file in StateDir):
+  1. Every ~10 minutes (or without state) asks GitHub's public REST API for the
+     base-branch head and publishes it only when: its prebuilt-image builds
+     succeeded, it is the merge commit of a merged PR, and that PR's head has all
+     18 required CI checks completed green (>100 runs fails closed).
+  2. If requests\request.json exists: it is consumed (deleted), re-verified as
+     above, then status=running, the commit's ZIP is downloaded from the fixed
+     public URL and .\update-online.ps1 -SourceZip -Version -Force runs with
+     FIXED parameters. Output (secret-scrubbed) goes to update.log; status ends
+     succeeded/failed with the exit code.
+It never touches volumes, .env or backups; update-online.ps1 owns those rules.
+
+Shared folder files (default C:\MEP\update-control): requests\request.json is
+written by the app; available.json, status.json, update.log by this agent only.
 
 Out of scope: automatic (unrequested) updates, rollback, updating this agent.
 #>
@@ -31,6 +36,7 @@ Out of scope: automatic (unrequested) updates, rollback, updating this agent.
 [CmdletBinding()]
 param(
     [string]$ControlDir = $(if ($env:MEP_UPDATE_CONTROL_DIR) { $env:MEP_UPDATE_CONTROL_DIR } else { 'C:\MEP\update-control' }),
+    [string]$StateDir = 'C:\MEP\update-agent',
     [string]$Branch = 'claude/medical-equipment-pool-0c7fz0',
     [int]$CheckIntervalMinutes = 10
 )
@@ -67,21 +73,32 @@ function Set-AgentStatus {
         })
 }
 
-if (-not (Test-Path -LiteralPath $ControlDir)) { New-Item -ItemType Directory -Path $ControlDir -Force | Out-Null }
+function Publish-AgentState {
+    param([string]$Sha)
+    $obj = [ordered]@{ sha = $Sha; checked_at = (& $nowIso) }
+    Write-MepJsonAtomic -Path $statePath -Object $obj        # authoritative, outside the mount
+    Write-MepJsonAtomic -Path $availablePath -Object $obj    # display copy for the app
+}
+
+foreach ($d in @($ControlDir, $StateDir, (Join-Path $ControlDir 'requests'))) {
+    if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+}
 $availablePath = Join-Path $ControlDir 'available.json'
-$requestPath = Join-Path $ControlDir 'request.json'
-$processingPath = Join-Path $ControlDir 'request.processing.json'
+$requestPath = Join-Path (Join-Path $ControlDir 'requests') 'request.json'
 $statusPath = Join-Path $ControlDir 'status.json'
 $logPath = Join-Path $ControlDir 'update.log'
-$lockPath = Join-Path $ControlDir 'agent.lock'
+$statePath = Join-Path $StateDir 'state.json'
+$processingPath = Join-Path $StateDir 'request.processing'
+$lockPath = Join-Path $StateDir 'agent.lock'
+$branchPath = [uri]::EscapeDataString($Branch).Replace('%2F', '/')
+$fetch = { param($p) Get-MepGitHubJson $p }
+$nowIso = { (Get-Date).ToUniversalTime().ToString('o') }
 
 # Single instance: an exclusive file handle held for the whole run.
 $lock = $null
 try { $lock = [System.IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None') } catch { exit 0 }
 
 try {
-    $nowIso = { (Get-Date).ToUniversalTime().ToString('o') }
-
     # A previous run that died mid-update leaves status=running; we hold the lock,
     # so nothing else is running it. Record that instead of looking stuck forever.
     $st = Read-MepJsonFile $statusPath
@@ -90,20 +107,19 @@ try {
         Remove-Item -LiteralPath $processingPath -Force -ErrorAction SilentlyContinue
     }
 
-    # 1. Publish the newest green version (every ~10 minutes).
-    $available = Read-MepJsonFile $availablePath
-    $last = if ($available -and $available.PSObject.Properties['checked_at']) { $available.checked_at } else { $null }
-    if (-not $available -or -not (Test-MepUpdateSha "$($available.sha)") -or (Test-MepCheckDue -LastCheckedAt $last -IntervalMinutes $CheckIntervalMinutes)) {
+    # 1. Publish the newest verified version (every ~10 minutes).
+    $state = Read-MepJsonFile $statePath
+    $last = if ($state -and $state.PSObject.Properties['checked_at']) { $state.checked_at } else { $null }
+    if (-not $state -or -not (Test-MepUpdateSha "$($state.sha)") -or (Test-MepCheckDue -LastCheckedAt $last -IntervalMinutes $CheckIntervalMinutes)) {
         try {
-            $head = (Get-MepGitHubJson "branches/$([uri]::EscapeDataString($Branch).Replace('%2F','/'))").commit.sha
-            if (-not (Test-MepUpdateSha $head)) { throw 'GitHub returned a head value that is not a 40-hex commit id.' }
-            $checks = Get-MepGitHubJson "commits/$head/check-runs?per_page=100"
-            if ((Test-MepCheckRunsGreen $checks.check_runs) -and [int]$checks.total_count -le 100) {
-                Write-MepJsonAtomic -Path $availablePath -Object ([ordered]@{ sha = $head; checked_at = (& $nowIso) })
-            }
-            elseif ($available -and (Test-MepUpdateSha "$($available.sha)")) {
-                # Newest head is not green yet: keep the previous published version, refresh the check time.
-                Write-MepJsonAtomic -Path $availablePath -Object ([ordered]@{ sha = "$($available.sha)"; checked_at = (& $nowIso) })
+            $verified = Get-MepVerifiedGreenSha -Fetch $fetch -Branch $branchPath
+            if ($verified) { Publish-AgentState $verified }
+            elseif ($state -and (Test-MepUpdateSha "$($state.sha)")) { Publish-AgentState "$($state.sha)" }
+            # Keep the display copy in step with the authoritative state (it may have been tampered with).
+            $state = Read-MepJsonFile $statePath
+            if ($state -and (Test-MepUpdateSha "$($state.sha)")) {
+                Copy-Item -LiteralPath $statePath -Destination "$availablePath.tmp" -Force
+                Move-Item -LiteralPath "$availablePath.tmp" -Destination $availablePath -Force
             }
         }
         catch {
@@ -114,14 +130,22 @@ try {
 
     # 2. Handle a request (untrusted input).
     if (Test-Path -LiteralPath $requestPath -PathType Leaf) {
-        $available = Read-MepJsonFile $availablePath
-        $availableSha = if ($available) { "$($available.sha)" } else { '' }
+        $state = Read-MepJsonFile $statePath
+        $stateSha = if ($state) { "$($state.sha)" } else { '' }
         $raw = $null
         try { $raw = Get-Content -LiteralPath $requestPath -Raw -ErrorAction Stop } catch { $raw = $null }
         Remove-Item -LiteralPath $requestPath -Force -ErrorAction SilentlyContinue
-        $sha = if ($null -ne $raw) { Get-MepAcceptedUpdateRequest -Json $raw -AvailableSha $availableSha } else { $null }
+        $sha = $null
+        if ($null -ne $raw) {
+            try {
+                $verifiedNow = Get-MepVerifiedGreenSha -Fetch $fetch -Branch $branchPath
+                $sha = Resolve-MepUpdateRequest -Json $raw -StateSha $stateSha -VerifiedSha $verifiedNow
+            }
+            catch { Add-AgentLog "re-verification failed: $($_.Exception.Message)" }
+        }
         if (-not $sha) {
-            Add-AgentLog 'ignored an update request that did not match the available version'
+            Add-AgentLog 'ignored an update request that is not the verified, published version'
+            Set-AgentStatus 'failed' '' (& $nowIso) (& $nowIso) 'คำขอไม่ผ่านการตรวจสอบเวอร์ชัน / request was not the verified available version'
             Limit-AgentLog
             return
         }
@@ -154,8 +178,8 @@ try {
             Remove-Item -LiteralPath $processingPath -Force -ErrorAction SilentlyContinue
         }
         Limit-AgentLog
-        $state = if ($exit -eq 0) { 'succeeded' } else { 'failed' }
-        Set-AgentStatus $state $sha $started (& $nowIso) (Protect-MepUpdateLogLine $message)
+        $outState = if ($exit -eq 0) { 'succeeded' } else { 'failed' }
+        Set-AgentStatus $outState $sha $started (& $nowIso) (Protect-MepUpdateLogLine $message)
     }
 }
 finally {

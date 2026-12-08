@@ -391,8 +391,9 @@ deployment\local-staging\backups\
 ```
 
 หลังจากนั้น ผู้ดูแลระบบ (administrator) กดปุ่ม "อัพเดทระบบ" ในหน้าตั้งค่าได้เอง (ไม่ควรกดช่วงเปลี่ยนกะ ~08:00/20:00 เพราะแอปจะรีสตาร์ตประมาณ 1 นาที).
-Agent ตรวจ head ของ base branch ทุก ~10 นาที และประกาศเป็น "เวอร์ชันล่าสุด" เมื่อ check ทั้งหมดผ่าน (success/skipped/neutral และมีอย่างน้อย 1 รายการ).
-ไฟล์ในโฟลเดอร์: `request.json` (เขียนโดยแอป — agent ไม่เชื่อถือ ยอมรับเฉพาะ SHA 40 ตัวที่เท่ากับ `available.json`), `available.json`, `status.json`, `update.log` (เขียนโดย agent เท่านั้น).
+Agent ตรวจ head ของ base branch ทุก ~10 นาที และประกาศเป็น "เวอร์ชันล่าสุด" เฉพาะเมื่อ image build ของ head สำเร็จ, head เป็น merge commit ของ PR ที่ merge แล้ว และ PR นั้นมี required check ครบทั้ง 18 รายการผ่านหมด (ถ้ามีเกิน 100 รายการถือว่าไม่ผ่าน).
+ความปลอดภัย: backend เห็นโฟลเดอร์ `C:\MEP\update-control` แบบอ่านอย่างเดียว ยกเว้น `requests\` ที่เขียนได้ (ที่เก็บ `request.json`). สถานะที่ agent เชื่อถือจริงเก็บที่ `C:\MEP\update-agent\state.json` นอก mount; `available.json` เป็นสำเนาไว้แสดงผลเท่านั้น. ก่อนอัพเดท agent ตรวจกับ GitHub อีกครั้งว่า sha ที่ขอเท่ากับ head ปัจจุบันที่ผ่านเกณฑ์ ไม่เช่นนั้นปฏิเสธ.
+`status.json` และ `update.log` เขียนโดย agent เท่านั้น.
 Agent เรียก `update-online.ps1 -SourceZip -Version -Force` ด้วยพารามิเตอร์ตายตัว ไม่แตะ volume, `.env` หรือ backup.
 ถอนการติดตั้ง: `.\install-update-agent.ps1 -Remove` (ไม่ลบโฟลเดอร์). ทดสอบฟังก์ชันของ agent: `pwsh -NoProfile -File tests/Invoke-UpdateAgentTests.ps1`.
 

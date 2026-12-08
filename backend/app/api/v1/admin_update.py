@@ -1,7 +1,7 @@
 """D45: admin-only "อัพเดทระบบ".
 
 The app never runs host commands and never calls GitHub. It only writes
-`request.json` into the folder shared with the host update agent and reads the
+`requests/request.json` into the folder shared with the host update agent and reads the
 agent's files (`available.json`, `status.json`, `update.log`). The agent owns
 those three files; it treats the request as untrusted and re-validates it.
 """
@@ -108,7 +108,7 @@ def _load(d: Path) -> UpdateStatusOut:
     state = st.get("state")
     if state not in {"idle", "queued", "running", "succeeded", "failed"}:
         state = "idle"
-    pending = (d / "request.json").is_file()
+    pending = (d / "requests" / "request.json").is_file()
     if pending and state not in ACTIVE_STATES:
         state = "queued"  # request written, the agent has not picked it up yet
     return UpdateStatusOut(
@@ -170,6 +170,9 @@ async def request_update(
     actor=Depends(require_roles(*ADMINISTRATOR_ONLY_ROLES)),
 ):
     d = _control_dir()
+    requests_dir = d / "requests"
+    if not requests_dir.is_dir():
+        raise UpdateControlUnavailableError("ไม่พบโฟลเดอร์ requests ของตัวช่วยอัพเดท / update requests folder is not available")
     current = _load(d)
     if current.available is None or current.available.sha != payload.sha:
         raise InvalidInputError("เวอร์ชันที่ขอไม่ตรงกับเวอร์ชันล่าสุดที่พร้อมอัพเดท / requested version is not the available version")
@@ -183,7 +186,7 @@ async def request_update(
         "requested_at": datetime.now(timezone.utc).isoformat(),
     }
     try:
-        _atomic_write(d / "request.json", body)
+        _atomic_write(requests_dir / "request.json", body)
     except OSError as exc:
         raise UpdateControlUnavailableError("เขียนคำขอลงโฟลเดอร์อัพเดทไม่ได้ / cannot write the update request") from exc
     await record_audit_event(
