@@ -886,3 +886,38 @@ async def test_demo_and_loan_devices_are_left_off_printed_forms_and_checklist(db
     pool_disp = [e for e in report.events if e.kind == "dispatch" and e.source == "pool"]
     assert [e.form_position for e in pool_disp] == ["แบบบันทึกส่งเครื่อง แถว 1", "แบบบันทึกส่งเครื่อง แถว 2"]
     assert all(e.form_position == "" for e in report.events if e.source != "pool")
+
+
+@pytest.mark.asyncio
+async def test_night_forms_for_date_d_are_the_night_starting_on_d(client, seeded_users, db_session):
+    """D44 regression (Owner 2026-12-08): choosing 28 Jul + Night printed the night
+    of 27->28. Night of date D must be 20:00 D -> 08:00 D+1 (forms dated D and D+1)."""
+    w = await _world(db_session, seeded_users)
+    await _tx(db_session, w, ward=w.w6, category=w.pump, dispatched=at(27, 22), op_d=w.bme_a, checks_d=STD_OK, bcm="BCM-PREVNIGHT")
+    await _tx(db_session, w, ward=w.w6, category=w.pump, dispatched=at(28, 10), op_d=w.bme_a, checks_d=STD_OK, bcm="BCM-DAY")
+    await _tx(db_session, w, ward=w.w6, category=w.pump, dispatched=at(28, 22), op_d=w.bme_a, checks_d=STD_OK, bcm="BCM-NIGHT-EVE")
+    await _tx(db_session, w, ward=w.w6, category=w.pump, dispatched=at(29, 2), op_d=w.bme_a, checks_d=STD_OK, bcm="BCM-NIGHT-AM")
+    await db_session.commit()
+    import pdfplumber
+
+    staff = await _auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF)
+
+    def text(resp) -> str:
+        assert resp.status_code == 200
+        with pdfplumber.open(io.BytesIO(resp.content)) as doc:
+            return "\n".join(p.extract_text() or "" for p in doc.pages)
+
+    night = text(await client.get("/api/v1/reports/daily-forms.pdf", headers=staff,
+                                  params={"date": "2026-07-28", "kind": "dispatch", "shift": "night"}))
+    assert "BCM-NIGHT-EVE" in night and "BCM-NIGHT-AM" in night
+    assert "BCM-PREVNIGHT" not in night and "BCM-DAY" not in night
+    assert "28/Jul/2026" in night and "29/Jul/2026" in night and "27/Jul/2026" not in night
+
+    day = text(await client.get("/api/v1/reports/daily-forms.pdf", headers=staff,
+                                params={"date": "2026-07-28", "kind": "dispatch", "shift": "day"}))
+    assert "BCM-DAY" in day and "BCM-PREVNIGHT" not in day and "BCM-NIGHT-EVE" not in day
+
+    both = text(await client.get("/api/v1/reports/daily-forms.pdf", headers=staff,
+                                 params={"date": "2026-07-28", "kind": "dispatch", "shift": "both"}))
+    assert "BCM-PREVNIGHT" not in both and "27/Jul/2026" not in both
+    assert both.index("BCM-DAY") < both.index("BCM-NIGHT-EVE")  # Day of D, then the Night starting on D

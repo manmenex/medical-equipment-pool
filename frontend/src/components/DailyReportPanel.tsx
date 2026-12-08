@@ -110,7 +110,7 @@ export function ShiftFormsPanel({ grace, graceValid }: GraceProps) {
         </button>
       </div>
       <p className="mt-2 text-xs opacity-70">
-        สรุปรวมยอด = ดาวน์โหลด Excel ของ 2 กะ พร้อมพิมพ์ใบส่ง/ใบรับกะกลางวัน · สรุปกะกลางคืน = พิมพ์ใบส่งและใบรับของกะกลางคืนของวันที่เลือก
+        สรุปรวมยอด = ดาวน์โหลด Excel ของ 2 กะ พร้อมพิมพ์ใบส่ง/ใบรับกะกลางวัน · สรุปกะกลางคืน = พิมพ์ใบส่งและใบรับของกะกลางคืนที่เริ่ม 20:00 ของวันที่เลือก (ถึง 08:00 วันถัดไป)
       </p>
       <ErrorLine error={error} graceValid={graceValid} />
     </section>

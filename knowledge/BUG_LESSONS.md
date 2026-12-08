@@ -40,6 +40,12 @@ Format per entry: **Symptom** → **Cause** → **Fix** (PR) → **Prevent**.
    - Fix: per-shift keys, plus migration 0048 copying the old value into both (#345, #346).
    - Prevent: ask whether a setting is per-shift or per-date before storing it globally.
 
+- **Night forms printed the wrong night (2026-12-08)**
+  - Symptom: Reports page, date 7 Dec, "สรุปกะกลางคืน" printed the night of 6→7 Dec (forms dated 06 and 07).
+  - Cause: two meanings of "date D". The daily report (PR30) defines D as Night(D-1 20:00) + Day(D), while the page default date, PR16 `business_date`, Standby and staff all mean "the Night of D starts 20:00 on D". The forms endpoint used the report's Night instance directly.
+  - Fix (D44): the forms PDF builds report D+1 for the Night part, so Night of D = 20:00 D → 08:00 D+1; "ทั้งสองกะ" = Day D then that Night. Regression test `test_night_forms_for_date_d_are_the_night_starting_on_d`.
+  - Prevent: any date+shift selector must state which 12 hours it means and be tested with events just before and after 20:00 on D-1 and D. Never reuse a "report date" window for a "shift date" selector.
+
 ## Backend: tests and CI
 
 7. **CI failed after a rule change**

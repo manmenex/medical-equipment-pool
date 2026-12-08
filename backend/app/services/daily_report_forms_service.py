@@ -332,21 +332,30 @@ def _form_groups(report: DailyReport, shift: Shift) -> list[tuple[date, list[Dai
     return [(fd, [e for e in events if e.local.date() == fd]) for fd in dates]
 
 
-def render_forms_html(report: DailyReport, kind: str, shift: str = "both") -> str:
+def render_forms_html(report: DailyReport, kind: str, shift: str = "both", night_report: DailyReport | None = None) -> str:
     """``kind``: "dispatch", "receipt" or "both" (dispatch form then receipt
-    form). ``shift``: "day", "night" or "both" (Night then Day)."""
+    form). ``shift``: "day", "night" or "both" (Day then Night).
+
+    D44: the Night shift printed for date D is the one that STARTS 20:00 on D
+    (as on every other page). The caller passes the report of D+1 as
+    ``night_report`` (its Night instance is D 20:00 -> D+1 08:00); without it
+    the Night part comes from ``report`` itself (tests / legacy callers)."""
     kinds = ["dispatch", "receipt"] if kind == "both" else [kind]
-    shifts = {"day": [Shift.DAY], "night": [Shift.NIGHT], "both": [Shift.NIGHT, Shift.DAY]}[shift]
+    parts = {
+        "day": [(report, Shift.DAY)],
+        "night": [(night_report or report, Shift.NIGHT)],
+        "both": [(report, Shift.DAY), (night_report or report, Shift.NIGHT)],
+    }[shift]
     sections = []
-    for sh in shifts:
-        groups = _form_groups(report, sh)
+    for rep, sh in parts:
+        groups = _form_groups(rep, sh)
         for k in kinds:
             for form_date, group in groups:
                 events = [e for e in group if e.kind == k]
                 chunks = [events[i : i + FORM_ROWS_PER_PAGE] for i in range(0, len(events), FORM_ROWS_PER_PAGE)] or [[]]
                 sections.extend(_page_html(chunk, k, form_date) for chunk in chunks)
         if "receipt" in kinds:
-            sections.extend(_checklist_pages(report, sh))
+            sections.extend(_checklist_pages(rep, sh))
     return f"""<!DOCTYPE html>
 <html lang="th"><head><meta charset="utf-8"><style>
 {report_pdf_service._FONT_FACE_CSS}
@@ -388,10 +397,12 @@ tbody tr {{ height: {ROW_H}pt; }}
 </style></head><body>{"".join(sections)}</body></html>"""
 
 
-def render_forms_pdf(report: DailyReport, kind: str, shift: str = "both") -> bytes:
-    return weasyprint.HTML(string=render_forms_html(report, kind, shift)).write_pdf()
+def render_forms_pdf(report: DailyReport, kind: str, shift: str = "both", night_report: DailyReport | None = None) -> bytes:
+    return weasyprint.HTML(string=render_forms_html(report, kind, shift, night_report)).write_pdf()
 
 
-async def render_forms_pdf_bounded(report: DailyReport, kind: str, shift: str = "both") -> bytes:
+async def render_forms_pdf_bounded(
+    report: DailyReport, kind: str, shift: str = "both", night_report: DailyReport | None = None
+) -> bytes:
     """PR18 admission control (shared PDF semaphore, deadline, slot accounting)."""
-    return await report_pdf_service.run_bounded(render_forms_pdf, report, kind, shift)
+    return await report_pdf_service.run_bounded(render_forms_pdf, report, kind, shift, night_report)
