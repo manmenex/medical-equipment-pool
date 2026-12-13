@@ -106,6 +106,25 @@ Rules that save tokens without slowing work:
   check).
 - **Short Owner reports:** what merged, the update command, what to check.
 
+No repeat mistakes (Owner 2026-12-13). Each past orchestrator error has a
+mechanical guard, not a promise:
+
+- **Merged with a red check (#374)** → merge only through
+  `scripts/safe-merge.sh <pr> <sha>`. It re-reads GitHub at merge time
+  and refuses unless head == reviewed SHA, all 18 runs exist and are all
+  `success`, and the PR is `clean`. Never call the merge API directly.
+- **Test or script written but never run (#372 duplicate parameter, #374
+  quoting)** → code that cannot run locally (PowerShell here) is S-lane
+  never; it is M/L, and its CI job must be green before review is asked.
+  Run every test you add at least once locally when the toolchain exists.
+- **Host-run script failed on first real use (#372 `-Yes`)** → any script a
+  scheduler runs must be exercised non-interactively end to end (CI or a
+  harness that invokes it the way the scheduler does) before merge.
+- **Wrong meaning of a date or shift (#369)** → every date/shift selector
+  change carries a test with events just before and after 08:00/20:00.
+- **Before writing any fix,** search `knowledge/BUG_LESSONS.md` for the
+  area and follow its "Prevent" lines; every bug-fix PR adds an entry.
+
 ## Non-negotiables
 
 - **CI is the hard gate.** Implementer and reviewer are models from the
