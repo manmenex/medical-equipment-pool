@@ -50,7 +50,7 @@ Owner request
    disjoint slice; the shard gates still prove every test ran exactly once.
    PostgreSQL shards stay serial because they share one scratch database.
    A new push to a PR cancels that PR's superseded CI run.
-5. **Review.** The reviewer agent reviews the green head SHA against
+5. **Review.** (S-lane PRs: orchestrator self-review, see Token budget.) The reviewer agent reviews the green head SHA against
    `docs/DEFINITION_OF_DONE.md`: correctness, security, database and
    transaction safety, test quality, and conformance to the business rules
    and guardrails. A process or governance change is reviewed in the same
@@ -65,26 +65,80 @@ Owner request
 
 | Agent | Model | At most | Does | Does not |
 |---|---|---|---|---|
-| Orchestrator | Claude (the session the Owner talks to) | 1 | Plans, assigns, merges, reports | Skip CI or review; merge its own unreviewed code |
+| Orchestrator | Claude (the session the Owner talks to) | 1 | Plans, assigns, merges, reports | Skip CI; merge its own code without review (S-lane: self-review of the diff only; CI still required) |
 | Implementer | Sonnet, low effort | 5 at once (Owner 2026-11-29; split by files so no two touch the same file) | Code and tests for one PR in its own worktree | Merge; review its own PR; touch another agent's files |
-| Reviewer | Opus, low effort | 1 | Reviews green PRs; approves or returns findings | Write the fix it asks for; review a red or pending head |
+| Reviewer | Opus, low effort | 1 per PR, started fresh (see Token budget) | Reviews green M/L PRs from the diff; approves or returns findings | Write the fix it asks for; review a red or pending head |
 | Helper | Haiku, low effort | 5 at once | Read-only and mechanical work: searching code, summarising CI logs, checking links and wording | Write application code or tests that merge without the reviewer |
 
 The Repository Owner sets direction, makes business decisions, and alone
 authorizes Production deployment. (D45, 2026-12-08: the Owner delegates the GO for a version to admin accounts through the in-app "อัพเดทระบบ" button; the orchestrator tells the Owner in chat when a merged version is ready to update.)
+
+## Token budget (Owner 2026-12-13: same speed, about half the tokens)
+
+Every PR is sized into one of three lanes. The orchestrator picks the lane
+and states it in the PR body.
+
+| Lane | When | Who writes | Who reviews |
+|---|---|---|---|
+| S (small) | Docs, messages, one-file UI tweaks, test fixes, config; about 50 changed lines or fewer, no migration, no auth/HN/export/host-script logic | Orchestrator directly, no implementer agent | Orchestrator self-review of the diff; CI is the gate |
+| M (medium) | Ordinary features and fixes | One implementer agent | A fresh reviewer agent per PR |
+| L (risky) | Migrations, auth/roles, HN, export API, host/update scripts, security | One implementer agent | A fresh reviewer agent per PR, thorough |
+
+Rules that save tokens without slowing work:
+
+- **No long-lived agents.** Start each reviewer fresh per PR and give it the
+  PR number, head SHA and a 3–5 line brief; it reads the diff, not the
+  history. Resuming one agent across many PRs makes every call re-read its
+  whole growing context. An implementer is resumed only for fix rounds on
+  its own PR.
+- **Diff-only review.** The reviewer reads the PR diff and only the files
+  the diff touches, replies `APPROVE <sha>` or a numbered must-fix list in
+  at most 15 lines, and omits praise and restatements.
+- **Tight implementer briefs.** Name the files, the acceptance criteria and
+  the tests to run; the implementer runs targeted tests only (CI runs the
+  full suite) and reports the head SHA plus at most 10 lines.
+- **Batch small items.** Related S-lane items from one Owner message go in
+  one PR.
+- **One CI watcher per head,** in the background, printing one summary line
+  when done; never poll in the foreground.
+- **Merge only on the watcher's all-green line.** A watcher output with any
+  non-success line blocks the merge (2026-12-08: #374 merged with one red
+  check).
+- **Short Owner reports:** what merged, the update command, what to check.
+
+No repeat mistakes (Owner 2026-12-13). Each past orchestrator error has a
+mechanical guard, not a promise:
+
+- **Merged with a red check (#374)** → merge only through
+  `scripts/safe-merge.sh <pr> <sha>`. It re-reads GitHub at merge time
+  and refuses unless head == reviewed SHA, all 18 runs exist and are all
+  `success`, and the PR is `clean`. Never call the merge API directly.
+- **Test or script written but never run (#372 duplicate parameter, #374
+  quoting)** → code that cannot run locally (PowerShell here) is S-lane
+  never; it is M/L, and its CI job must be green before review is asked.
+  Run every test you add at least once locally when the toolchain exists.
+- **Host-run script failed on first real use (#372 `-Yes`)** → any script a
+  scheduler runs must be exercised non-interactively end to end (CI or a
+  harness that invokes it the way the scheduler does) before merge.
+- **Wrong meaning of a date or shift (#369)** → every date/shift selector
+  change carries a test with events just before and after 08:00/20:00.
+- **Before writing any fix,** search `knowledge/BUG_LESSONS.md` for the
+  area and follow its "Prevent" lines; every bug-fix PR adds an entry.
 
 ## Non-negotiables
 
 - **CI is the hard gate.** Implementer and reviewer are models from the
   same family and can share blind spots; the test suite is the check that
   does not. Nothing merges unless every CI check is green on the exact head
-  SHA. The reviewer never approves a red or pending head.
+  SHA. The reviewer never approves a red or pending head. For S-lane PRs
+  CI is the only independent check.
 - **Loop limit.** If one problem has taken 5 fix rounds, stop that
   approach: write down what was tried and why it failed, then change
   approach. If the new approach also fails after 5 rounds, stop and report
   to the Owner instead of continuing.
 - **New commits invalidate review.** A commit pushed after review needs a
-  new review of the new head SHA before merge.
+  new review of the new head SHA before merge (S-lane: a fresh self-review
+  plus green CI on the new head).
 - **Squash merge with an expected-head-SHA guard.**
 - **Production deployment is the Owner's decision.** Merging to the base
   branch is not a deployment; nothing in this pipeline deploys to
