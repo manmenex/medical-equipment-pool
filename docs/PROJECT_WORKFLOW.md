@@ -65,7 +65,7 @@ Owner request
 
 | Agent | Model | At most | Does | Does not |
 |---|---|---|---|---|
-| Orchestrator | Claude (the session the Owner talks to) | 1 | Plans, assigns, merges, reports | Skip CI or review; merge its own unreviewed code |
+| Orchestrator | Claude (the session the Owner talks to) | 1 | Plans, assigns, merges, reports | Skip CI; merge its own code without review (S-lane: self-review of the diff only; CI still required) |
 | Implementer | Sonnet, low effort | 5 at once (Owner 2026-11-29; split by files so no two touch the same file) | Code and tests for one PR in its own worktree | Merge; review its own PR; touch another agent's files |
 | Reviewer | Opus, low effort | 1 per PR, started fresh (see Token budget) | Reviews green M/L PRs from the diff; approves or returns findings | Write the fix it asks for; review a red or pending head |
 | Helper | Haiku, low effort | 5 at once | Read-only and mechanical work: searching code, summarising CI logs, checking links and wording | Write application code or tests that merge without the reviewer |
@@ -111,13 +111,15 @@ Rules that save tokens without slowing work:
 - **CI is the hard gate.** Implementer and reviewer are models from the
   same family and can share blind spots; the test suite is the check that
   does not. Nothing merges unless every CI check is green on the exact head
-  SHA. The reviewer never approves a red or pending head.
+  SHA. The reviewer never approves a red or pending head. For S-lane PRs
+  CI is the only independent check.
 - **Loop limit.** If one problem has taken 5 fix rounds, stop that
   approach: write down what was tried and why it failed, then change
   approach. If the new approach also fails after 5 rounds, stop and report
   to the Owner instead of continuing.
 - **New commits invalidate review.** A commit pushed after review needs a
-  new review of the new head SHA before merge.
+  new review of the new head SHA before merge (S-lane: a fresh self-review
+  plus green CI on the new head).
 - **Squash merge with an expected-head-SHA guard.**
 - **Production deployment is the Owner's decision.** Merging to the base
   branch is not a deployment; nothing in this pipeline deploys to
