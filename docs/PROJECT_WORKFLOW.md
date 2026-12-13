@@ -50,7 +50,7 @@ Owner request
    disjoint slice; the shard gates still prove every test ran exactly once.
    PostgreSQL shards stay serial because they share one scratch database.
    A new push to a PR cancels that PR's superseded CI run.
-5. **Review.** The reviewer agent reviews the green head SHA against
+5. **Review.** (S-lane PRs: orchestrator self-review, see Token budget.) The reviewer agent reviews the green head SHA against
    `docs/DEFINITION_OF_DONE.md`: correctness, security, database and
    transaction safety, test quality, and conformance to the business rules
    and guardrails. A process or governance change is reviewed in the same
@@ -67,11 +67,44 @@ Owner request
 |---|---|---|---|---|
 | Orchestrator | Claude (the session the Owner talks to) | 1 | Plans, assigns, merges, reports | Skip CI or review; merge its own unreviewed code |
 | Implementer | Sonnet, low effort | 5 at once (Owner 2026-11-29; split by files so no two touch the same file) | Code and tests for one PR in its own worktree | Merge; review its own PR; touch another agent's files |
-| Reviewer | Opus, low effort | 1 | Reviews green PRs; approves or returns findings | Write the fix it asks for; review a red or pending head |
+| Reviewer | Opus, low effort | 1 per PR, started fresh (see Token budget) | Reviews green M/L PRs from the diff; approves or returns findings | Write the fix it asks for; review a red or pending head |
 | Helper | Haiku, low effort | 5 at once | Read-only and mechanical work: searching code, summarising CI logs, checking links and wording | Write application code or tests that merge without the reviewer |
 
 The Repository Owner sets direction, makes business decisions, and alone
 authorizes Production deployment. (D45, 2026-12-08: the Owner delegates the GO for a version to admin accounts through the in-app "อัพเดทระบบ" button; the orchestrator tells the Owner in chat when a merged version is ready to update.)
+
+## Token budget (Owner 2026-12-13: same speed, about half the tokens)
+
+Every PR is sized into one of three lanes. The orchestrator picks the lane
+and states it in the PR body.
+
+| Lane | When | Who writes | Who reviews |
+|---|---|---|---|
+| S (small) | Docs, messages, one-file UI tweaks, test fixes, config; about 50 changed lines or fewer, no migration, no auth/HN/export/host-script logic | Orchestrator directly, no implementer agent | Orchestrator self-review of the diff; CI is the gate |
+| M (medium) | Ordinary features and fixes | One implementer agent | A fresh reviewer agent per PR |
+| L (risky) | Migrations, auth/roles, HN, export API, host/update scripts, security | One implementer agent | A fresh reviewer agent per PR, thorough |
+
+Rules that save tokens without slowing work:
+
+- **No long-lived agents.** Start each reviewer fresh per PR and give it the
+  PR number, head SHA and a 3–5 line brief; it reads the diff, not the
+  history. Resuming one agent across many PRs makes every call re-read its
+  whole growing context. An implementer is resumed only for fix rounds on
+  its own PR.
+- **Diff-only review.** The reviewer reads the PR diff and only the files
+  the diff touches, replies `APPROVE <sha>` or a numbered must-fix list in
+  at most 15 lines, and omits praise and restatements.
+- **Tight implementer briefs.** Name the files, the acceptance criteria and
+  the tests to run; the implementer runs targeted tests only (CI runs the
+  full suite) and reports the head SHA plus at most 10 lines.
+- **Batch small items.** Related S-lane items from one Owner message go in
+  one PR.
+- **One CI watcher per head,** in the background, printing one summary line
+  when done; never poll in the foreground.
+- **Merge only on the watcher's all-green line.** A watcher output with any
+  non-success line blocks the merge (2026-12-08: #374 merged with one red
+  check).
+- **Short Owner reports:** what merged, the update command, what to check.
 
 ## Non-negotiables
 
