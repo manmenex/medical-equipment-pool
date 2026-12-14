@@ -10313,14 +10313,27 @@ opening-balance transactions are created.
     phone's own face or fingerprint check unlocks a key that never leaves the
     device. The app never receives or stores any face or fingerprint data, only
     the public key, its credential id, a label and last-used time.
-  - **Users register their own passkeys** after a normal password sign-in, from
-    Settings ("เปิดใช้สแกนหน้า/ลายนิ้วมือบนเครื่องนี้"); several devices per
-    user are allowed; a user can list and delete their own passkeys.
-  - The relying party is the configured public `https` origin only. On any
-    other address (LAN IP, plain http) the passkey button is hidden and the
-    password still works.
+  - **Users register their own passkeys** from Settings
+    ("เปิดใช้สแกนหน้า/ลายนิ้วมือบนเครื่องนี้"), and registration first asks for
+    the password again (a fresh re-check, not just an active session); several
+    devices per user are allowed; a user can list and delete their own
+    passkeys. An administrator sees only how many passkeys a user has and
+    removes them through "ออกจากระบบทุกเครื่อง"; there is no per-key admin view.
+  - **Security rules (server-enforced):** user verification is required
+    (`userVerification: "required"`; an assertion without the UV flag is
+    rejected, so a presence-only tap never signs in); the RP ID is pinned to
+    the configured public hostname and the server checks `origin` and
+    `rpIdHash` exactly on registration and sign-in; challenges are single-use
+    and expire after 5 minutes; the signature counter is checked to reject
+    replays.
+  - On any other address (LAN IP, plain http) the passkey button is also
+    hidden in the UI and the password still works; the feature is off until
+    the public origin is configured.
   - A passkey sign-in starts the same 30-day session as a password (D46) and
-    obeys the same lockout, deactivation and audit rules. Registration,
+    obeys the same deactivation and audit rules. Login lockout is currently off
+    by Owner decision, so failed passkey attempts are limited by the same
+    request rate limit as password attempts; if lockout is turned on later,
+    failed passkey attempts count toward the same counter. Registration,
     deletion and sign-in are audited (no key material).
   - **"ออกจากระบบทุกเครื่อง" (D46), a password reset, and deactivating a user
     also delete all of that user's passkeys.** The user signs in with the
