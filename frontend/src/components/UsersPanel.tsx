@@ -186,7 +186,12 @@ export function UsersPanel({ currentUserId }: { currentUserId?: string }) {
                         ))}
                       </select>
                     </td>
-                    <td className="p-2">{u.is_active ? "ใช้งาน" : "ปิดใช้งาน"}</td>
+                    <td className="p-2">
+                      {u.is_active ? "ใช้งาน" : "ปิดใช้งาน"}
+                      {u.passkey_count ? (
+                        <span className="ml-1 text-xs text-[var(--text-muted)]">· สแกนหน้า/นิ้ว {u.passkey_count} เครื่อง</span>
+                      ) : null}
+                    </td>
                     <td className="flex flex-wrap gap-2 p-2">
                       <button
                         disabled={isSelf || patchMutation.isPending}

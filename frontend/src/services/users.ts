@@ -8,6 +8,7 @@ export interface ManagedUser {
   email: string | null;
   role: Role;
   is_active: boolean;
+  passkey_count?: number; // D48: count only
 }
 
 export interface CreateUserInput {

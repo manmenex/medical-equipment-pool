@@ -59,6 +59,11 @@ AUDIT_ACTION_RETURN_TO_OWNER = "return_to_owner"
 # D46: every session of a user was revoked (actor = who pressed it, entity = the
 # target user). Never carries token values.
 AUDIT_ACTION_SESSIONS_REVOKED = "sessions_revoked"
+# D48: passkey registered / deleted / used to sign in (entity = the user; never
+# carries credential ids, keys or challenges).
+AUDIT_ACTION_PASSKEY_REGISTER = "passkey_register"
+AUDIT_ACTION_PASSKEY_DELETE = "passkey_delete"
+AUDIT_ACTION_PASSKEY_LOGIN = "passkey_login"
 # D45: an administrator requested a system update (the version only).
 AUDIT_ACTION_SYSTEM_UPDATE_REQUEST = "system_update_request"
 AUDIT_ENTITY_SYSTEM_UPDATE = "system_update"

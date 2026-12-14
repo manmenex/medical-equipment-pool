@@ -10,6 +10,13 @@ vi.mock("@/services/auth", () => ({
   login: (...args: unknown[]) => login(...args),
 }));
 
+const passkeys = vi.hoisted(() => ({ supported: false, enabled: false }));
+vi.mock("@/services/passkeys", () => ({
+  passkeysSupported: () => passkeys.supported,
+  fetchPasskeyStatus: () => Promise.resolve(passkeys.enabled),
+  signInWithPasskey: vi.fn(),
+}));
+
 const whenLogoutWipeDone = vi.fn(() => Promise.resolve());
 vi.mock("@/store/authStore", () => ({
   whenLogoutWipeDone: () => whenLogoutWipeDone(),
@@ -208,5 +215,34 @@ describe("LoginPage remember username", () => {
     await user.type(screen.getByLabelText("รหัสผ่าน"), "pw");
     await user.click(screen.getByRole("button", { name: /เข้าสู่ระบบ/ }));
     await waitFor(() => expect(localStorage.getItem(KEY)).toBe("bob"));
+  });
+});
+
+describe("LoginPage passkey button (D48)", () => {
+  beforeEach(() => {
+    passkeys.supported = false;
+    passkeys.enabled = false;
+  });
+  const label = "เข้าด้วยสแกนหน้า/ลายนิ้วมือ";
+
+  it("is hidden when the browser/page does not support passkeys", async () => {
+    passkeys.enabled = true;
+    renderPage();
+    await Promise.resolve();
+    expect(screen.queryByRole("button", { name: label })).toBeNull();
+  });
+
+  it("is hidden when the server reports passkeys disabled", async () => {
+    passkeys.supported = true;
+    renderPage();
+    await Promise.resolve();
+    expect(screen.queryByRole("button", { name: label })).toBeNull();
+  });
+
+  it("is shown when supported, https and enabled by the server", async () => {
+    passkeys.supported = true;
+    passkeys.enabled = true;
+    renderPage();
+    expect(await screen.findByRole("button", { name: label })).toBeInTheDocument();
   });
 });

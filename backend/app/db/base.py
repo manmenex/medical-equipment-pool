@@ -25,4 +25,5 @@ from app.models import (  # noqa: E402,F401
     system_heartbeat,
     transaction,
     user,
+    user_passkey,
 )

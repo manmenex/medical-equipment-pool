@@ -1,9 +1,10 @@
 import axios from "axios";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { apiErrorCode, apiErrorMessage } from "@/services/api";
 import { login } from "@/services/auth";
+import { fetchPasskeyStatus, passkeysSupported, signInWithPasskey } from "@/services/passkeys";
 import type { ApiError } from "@/types";
 import { useAuthStore, whenLogoutWipeDone } from "@/store/authStore";
 
@@ -53,6 +54,42 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // D48: offer the passkey button only on a passkey-capable https page AND when
+  // the server reports passkeys enabled (never calls the server otherwise).
+  const [passkeyAvailable, setPasskeyAvailable] = useState(false);
+  useEffect(() => {
+    if (!passkeysSupported()) return;
+    let alive = true;
+    void fetchPasskeyStatus().then((ok) => {
+      if (alive) setPasskeyAvailable(ok);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const handlePasskey = async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      await whenLogoutWipeDone();
+      const { access_token } = await signInWithPasskey();
+      setAccessToken(access_token);
+      navigate("/", { replace: true });
+    } catch (err) {
+      if (apiErrorCode(err) === "ACCOUNT_LOCKED") {
+        const data = axios.isAxiosError(err)
+          ? (err.response?.data as ApiError | undefined)
+          : (err as { response?: { data?: ApiError } })?.response?.data;
+        setError(lockedMessage(data?.details));
+      } else {
+        setError("เข้าด้วยสแกนหน้า/ลายนิ้วมือไม่สำเร็จ ลองใหม่หรือใช้รหัสผ่าน");
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -157,6 +194,16 @@ export function LoginPage() {
         >
           {loading ? "กำลังเข้าสู่ระบบ..." : "เข้าสู่ระบบ"}
         </button>
+        {passkeyAvailable && (
+          <button
+            type="button"
+            onClick={handlePasskey}
+            disabled={loading}
+            className="mt-3 block w-full rounded-lg border border-[var(--border)] py-2.5 font-medium disabled:opacity-60 sm:mx-auto sm:w-auto sm:min-w-[12rem] sm:px-8"
+          >
+            เข้าด้วยสแกนหน้า/ลายนิ้วมือ
+          </button>
+        )}
       </form>
     </div>
   );

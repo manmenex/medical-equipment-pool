@@ -48,6 +48,11 @@ httpx>=0.27.0
 # Sheets REST calls themselves go through httpx. Not used by the web app.
 google-auth>=2.30.0
 
+# RUNTIME dependency (D48, passkey sign-in): server-side WebAuthn registration
+# and assertion verification (py_webauthn). Exact-pinned: it parses attestation
+# and CBOR data from the network, so an untested release is not picked up silently.
+webauthn==2.7.1
+
 # testing / local sqlite fallback for fast unit tests
 aiosqlite>=0.20.0
 pytest>=8.3.0

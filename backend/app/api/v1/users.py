@@ -1,5 +1,7 @@
 import uuid
 
+import sqlalchemy as sa
+
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,12 +16,20 @@ from app.crud import user as user_crud
 from app.services import auth_service
 from app.db.session import get_db
 from app.models.user import ROLE_ADMINISTRATOR, Role
+from app.models.user_passkey import UserPasskey
 from app.scripts.bootstrap_admin import generate_temporary_password
 from app.schemas.master_data import UserCreate, UserOut, UserUpdate
 
 router = APIRouter(prefix="/users", tags=["users"])
 
 AUDIT_ACTION_PASSWORD_RESET_ADMIN = "PASSWORD_RESET_ADMIN"
+
+
+async def _passkey_count(db: AsyncSession, user_id) -> int:
+    # D48: admins see only how many passkeys a user has, never the keys.
+    return (
+        await db.execute(sa.select(sa.func.count()).select_from(UserPasskey).where(UserPasskey.user_id == user_id))
+    ).scalar_one()
 
 
 async def _serialize(db: AsyncSession, user) -> UserOut:
@@ -31,6 +41,7 @@ async def _serialize(db: AsyncSession, user) -> UserOut:
         email=user.email,
         role=role.name if role else "",
         is_active=user.is_active,
+        passkey_count=await _passkey_count(db, user.id),
     )
 
 
@@ -99,6 +110,7 @@ async def update_user(
         user = await user_crud.update(db, user, data=payload.model_dump(exclude_unset=True), role_id=role_id)
         if payload.is_active is False or payload.password:
             user.session_version = (user.session_version or 0) + 1  # D46
+            await auth_service.delete_all_passkeys(db, user.id)  # D48
     await record_audit_event(
         db,
         actor_user_id=actor.id,
@@ -136,6 +148,7 @@ async def reset_user_password(
     user.failed_login_attempts = 0
     user.locked_until = None
     user.session_version = (user.session_version or 0) + 1  # D46
+    await auth_service.delete_all_passkeys(db, user.id)  # D48
     await record_audit_event(
         db,
         actor_user_id=actor.id,
