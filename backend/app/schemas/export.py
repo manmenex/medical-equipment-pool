@@ -211,6 +211,19 @@ class NsmartDeviceBatch(BaseModel):
     items: list[NsmartDeviceIn] = Field(max_length=2000)
 
 
+class NsmartFullSyncComplete(BaseModel):
+    """Sent once after every batch of one full N Smart pass was posted.
+    ``started_at`` = the ``synced_at`` used for those batches."""
+    model_config = ConfigDict(extra="forbid")
+
+    started_at: AwareDatetime
+
+
+class NsmartFullSyncResult(BaseModel):
+    marked_missing: int
+    still_missing: int
+
+
 class NsmartDeviceResult(BaseModel):
     inserted: int
     updated: int

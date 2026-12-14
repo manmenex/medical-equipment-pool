@@ -32,3 +32,6 @@ class NsmartDevice(UUIDPKMixin, Base):
     nsmart_status: Mapped[str | None] = mapped_column(String(100))
     first_seen_at: Mapped[datetime] = mapped_column(UTCDateTime, server_default=func.now(), nullable=False)
     synced_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    # Set when a completed full sync did not include this device ("ไม่พบใน N Smart");
+    # cleared as soon as the device is sent again. Never deleted.
+    missing_since: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)

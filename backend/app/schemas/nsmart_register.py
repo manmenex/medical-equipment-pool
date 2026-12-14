@@ -17,6 +17,7 @@ class NsmartDeviceOut(BaseModel):
     department: str | None
     nsmart_status: str | None
     synced_at: datetime
+    missing_since: datetime | None
     # Linked Pool device (same BCM Code, equipment_source = pool); never demo/loan.
     pool_equipment_id: uuid.UUID | None
 

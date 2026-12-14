@@ -33,7 +33,7 @@ def upgrade() -> None:
         "item_no VARCHAR(64), equipment_name VARCHAR(255), equipment_type VARCHAR(255), "
         "brand VARCHAR(255), model VARCHAR(255), serial_number VARCHAR(255), department VARCHAR(255), "
         "nsmart_status VARCHAR(100), first_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(), "
-        "synced_at TIMESTAMPTZ NOT NULL)"
+        "synced_at TIMESTAMPTZ NOT NULL, missing_since TIMESTAMPTZ)"
     ))
     op.execute(sa.text("CREATE UNIQUE INDEX IF NOT EXISTS ix_nsmart_devices_bcm_key ON nsmart_devices (bcm_key)"))
 

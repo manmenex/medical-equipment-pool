@@ -147,3 +147,39 @@ async def test_synced_at_normalised_to_utc(client, ctx, db_session):
     d = (await db_session.execute(select(NsmartDevice))).scalar_one()
     stored = d.synced_at if d.synced_at.tzinfo else d.synced_at.replace(tzinfo=timezone.utc)
     assert abs(stored - local) < timedelta(seconds=1)
+
+
+DONE = "/api/v1/export/nsmart-devices/full-sync-complete"
+
+
+async def test_full_sync_marks_missing_and_resend_clears(client, ctx, db_session):
+    t0 = _now() - timedelta(hours=2)
+    await client.post(POST, headers=ctx["key"], json=_body(_dev("K1"), _dev("K2"), _dev("K3"), at=t0))
+    t1 = _now()
+    # Full pass in two batches; K3 is no longer in N Smart.
+    await client.post(POST, headers=ctx["key"], json=_body(_dev("K1"), at=t1))
+    await client.post(POST, headers=ctx["key"], json=_body(_dev("K2"), at=t1))
+    r = await client.post(DONE, headers=ctx["key"], json={"started_at": t1.isoformat()})
+    assert r.status_code == 200 and r.json() == {"marked_missing": 1, "still_missing": 1}
+    body = (await client.get(GET, headers=ctx["staff"], params={"missing": "true"})).json()
+    assert [d["bcm_code"] for d in body["items"]] == ["K3"] and body["items"][0]["missing_since"]
+    assert (await client.get(GET, headers=ctx["staff"], params={"missing": "false"})).json()["total"] == 2
+    first_mark = body["items"][0]["missing_since"]
+    # A second completed pass keeps the first missing_since.
+    r = await client.post(DONE, headers=ctx["key"], json={"started_at": t1.isoformat()})
+    assert r.json() == {"marked_missing": 0, "still_missing": 1}
+    assert (await client.get(GET, headers=ctx["staff"], params={"missing": "true"})).json()["items"][0]["missing_since"] == first_mark
+    # Device comes back: flag cleared and counted as an update.
+    r = await client.post(POST, headers=ctx["key"], json=_body(_dev("K3")))
+    assert r.json() == {"inserted": 0, "updated": 1, "unchanged": 0}
+    assert (await client.get(GET, headers=ctx["staff"], params={"missing": "true"})).json()["total"] == 0
+    assert len((await db_session.execute(select(NsmartDevice))).scalars().all()) == 3  # never deleted
+
+
+async def test_full_sync_complete_auth(client, ctx):
+    body = {"started_at": _now().isoformat()}
+    assert (await client.post(DONE, json=body)).status_code == 401
+    assert (await client.post(DONE, headers=ctx["admin"], json=body)).status_code == 401
+    assert (await client.post(DONE, headers=ctx["keying"], json=body)).status_code == 403
+    assert (await client.post(DONE, headers=ctx["key"], json={"started_at": "2026-12-14T10:00:00"})).status_code == 422
+    assert (await client.post(DONE, headers=ctx["key"], json={**body, "x": 1})).status_code == 422

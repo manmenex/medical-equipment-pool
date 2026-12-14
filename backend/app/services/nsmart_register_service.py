@@ -10,7 +10,7 @@ here changes equipment, transactions or any state, and nothing calls N Smart.
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.equipment import EQUIPMENT_SOURCE_POOL, Equipment
@@ -61,6 +61,9 @@ async def upsert_devices(db: AsyncSession, synced_at: datetime, items) -> Upsert
         for f, v in values.items():
             setattr(row, f, v)
         row.synced_at = at
+        if row.missing_since is not None:
+            row.missing_since = None
+            changed = True
         if changed:
             result.updated += 1
         else:
@@ -69,7 +72,26 @@ async def upsert_devices(db: AsyncSession, synced_at: datetime, items) -> Upsert
     return result
 
 
-async def list_devices(db: AsyncSession, *, q: str | None, linked: bool | None, offset: int, limit: int):
+async def complete_full_sync(db: AsyncSession, started_at: datetime) -> tuple[int, int]:
+    """Mark every device not sent since ``started_at`` as missing from N Smart.
+    Already-missing devices keep their first ``missing_since``. Returns
+    (newly marked, total missing). Does not commit."""
+    at = _utc(started_at)
+    now = datetime.now(timezone.utc)
+    marked = (await db.execute(
+        update(NsmartDevice)
+        .where(NsmartDevice.synced_at < at, NsmartDevice.missing_since.is_(None))
+        .values(missing_since=now)
+        .execution_options(synchronize_session=False)
+    )).rowcount or 0
+    total = (await db.execute(
+        select(func.count()).select_from(NsmartDevice).where(NsmartDevice.missing_since.is_not(None))
+    )).scalar_one()
+    return marked, total
+
+
+async def list_devices(db: AsyncSession, *, q: str | None, linked: bool | None, offset: int, limit: int,
+                       missing: bool | None = None):
     pool_eq = (
         select(Equipment.id.label("eq_id"), func.lower(func.trim(Equipment.bcm_code)).label("k"))
         .where(Equipment.equipment_source == EQUIPMENT_SOURCE_POOL, Equipment.deleted_at.is_(None),
@@ -85,6 +107,10 @@ async def list_devices(db: AsyncSession, *, q: str | None, linked: bool | None, 
             func.lower(func.coalesce(NsmartDevice.department, "")).like(like),
             func.lower(func.coalesce(NsmartDevice.serial_number, "")).like(like),
         ))
+    if missing is True:
+        base = base.where(NsmartDevice.missing_since.is_not(None))
+    elif missing is False:
+        base = base.where(NsmartDevice.missing_since.is_(None))
     if linked is True:
         base = base.where(pool_eq.c.eq_id.is_not(None))
     elif linked is False:

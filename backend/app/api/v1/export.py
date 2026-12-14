@@ -11,7 +11,7 @@ from app.core.audit import AUDIT_ACTION_EXPORT_HN_READ, record_audit_event
 from app.core.export_hn import HN_STATE_KEY
 from app.core.exceptions import ExportCursorAheadError
 from app.db.session import get_db
-from app.schemas.export import ExportCursorOut, ExportEventsPage, KeyingStatusBatch, KeyingStatusResult, NsmartMismatchBatch, NsmartMismatchResult, TypeCountsBatch, TypeCountsResult, NsmartDeviceBatch, NsmartDeviceResult
+from app.schemas.export import ExportCursorOut, ExportEventsPage, KeyingStatusBatch, KeyingStatusResult, NsmartMismatchBatch, NsmartMismatchResult, TypeCountsBatch, TypeCountsResult, NsmartDeviceBatch, NsmartDeviceResult, NsmartFullSyncComplete, NsmartFullSyncResult
 from app.services import export_service, nsmart_mismatch_service, nsmart_register_service
 
 router = APIRouter(prefix="/export", tags=["export"])
@@ -145,3 +145,19 @@ async def post_nsmart_devices(
     r = await nsmart_register_service.upsert_devices(db, payload.synced_at, payload.items)
     await db.commit()
     return NsmartDeviceResult(inserted=r.inserted, updated=r.updated, unchanged=r.unchanged)
+
+
+@router.post("/nsmart-devices/full-sync-complete", response_model=NsmartFullSyncResult)
+async def post_nsmart_full_sync_complete(
+    payload: NsmartFullSyncComplete,
+    db: AsyncSession = Depends(get_db),
+    key=Depends(require_export_key),
+):
+    """D55: the connector finished one full pass over N Smart. Devices not sent
+    since ``started_at`` are marked "ไม่พบใน N Smart" (never deleted). Needs the
+    ``nsmart_sync`` key scope."""
+    if not key.scope_nsmart_sync:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
+    marked, total = await nsmart_register_service.complete_full_sync(db, payload.started_at)
+    await db.commit()
+    return NsmartFullSyncResult(marked_missing=marked, still_missing=total)
