@@ -112,6 +112,11 @@ services:
       # install/update when absent. Deliberately optional here: without it HN
       # writes are rejected with a clear error and the rest of the app works.
       HN_ENCRYPTION_KEY: "${HN_ENCRYPTION_KEY:-}"
+      # D48: passkey sign-in. Off unless both are set to the public https
+      # address staff use (e.g. WEBAUTHN_RP_ID=host.tailnet.ts.net,
+      # WEBAUTHN_ORIGIN=https://host.tailnet.ts.net). Not secrets.
+      WEBAUTHN_RP_ID: "${WEBAUTHN_RP_ID:-}"
+      WEBAUTHN_ORIGIN: "${WEBAUTHN_ORIGIN:-}"
       # D29 (Owner Governance 2026-11-27): dedicated export listener that is
       # the ONLY place the read-only export API may return a patient HN, and
       # only to an hn-scoped key. Disabled while EXPORT_HN_PORT is empty. The
