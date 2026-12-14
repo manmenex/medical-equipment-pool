@@ -5,6 +5,8 @@ export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: 1,
+      // Must be >= the persister maxAge (24h) or restored queries are garbage-collected.
+      gcTime: 24 * 60 * 60_000,
       refetchOnWindowFocus: false,
       // staleTime stays 0 (default) for every transactional/status key.
     },

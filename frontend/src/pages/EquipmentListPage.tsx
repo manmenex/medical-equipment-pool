@@ -1,5 +1,6 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ListSkeleton } from "@/components/Skeleton";
+import { UpdatingHint } from "@/components/UpdatingHint";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -52,6 +53,7 @@ export function EquipmentListPage() {
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.next_cursor,
     staleTime: 30_000,
+    placeholderData: keepPreviousData,
   });
   const [visible, setVisible] = useState(PAGE_SIZE);
   const filterKey = [debouncedQ, status, source, categoryId, includeReturned].join("|");
@@ -175,6 +177,7 @@ export function EquipmentListPage() {
           </Link>
         ))}
         {query.isLoading && <ListSkeleton rows={8} rowClassName="h-14" />}
+        <UpdatingHint active={query.isFetching && !query.isFetchingNextPage && !query.isLoading} />
         {items.length === 0 && !query.isLoading && (
           <div className="px-4 py-8 text-center text-sm text-[var(--text-muted)]">ไม่พบเครื่องมือที่ค้นหา</div>
         )}
