@@ -12,6 +12,7 @@ import {
 } from "@/hooks/useAuth";
 import { fetchSyncConflicts } from "@/services/syncReview";
 import { HealthAlertsBanner } from "@/components/HealthAlertsBanner";
+import { SignOutAllDevices } from "@/components/SignOutAllDevices";
 import { ThemeSettings } from "@/components/ThemeSettings";
 import { DeviceFontSettings } from "@/components/DeviceFontSettings";
 import { ExportKeysSection } from "@/components/ExportKeysSection";
@@ -125,6 +126,7 @@ export function SettingsPage() {
         >
           เปลี่ยนรหัสผ่าน
         </Link>
+        <SignOutAllDevices />
       </CollapsibleSection>
 
       <ThemeSettings />

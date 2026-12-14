@@ -25,6 +25,9 @@ vi.mock("@/services/system", () => ({
   fetchServerVersion: () => Promise.resolve({ version: "dev", build_time: "" }),
 }));
 
+const revokeMySessions = vi.fn();
+vi.mock("@/services/auth", () => ({ revokeMySessions: () => revokeMySessions() }));
+
 let mockUser: UserProfile | null = null;
 vi.mock("@/hooks/useAuth", async () => {
   const actual = await vi.importActual<typeof import("@/hooks/useAuth")>("@/hooks/useAuth");
@@ -235,5 +238,17 @@ describe("SettingsPage hub", () => {
     // removing updates the preview too
     await userEvent.click(screen.getByRole("button", { name: "ลบ เหตุผลทดสอบ" }));
     expect(within(reasonPreview).queryByText("เหตุผลทดสอบ")).not.toBeInTheDocument();
+  });
+
+  it("D46: own account area signs out every device after confirm", async () => {
+    mockUser = makeUser("read_only");
+    revokeMySessions.mockReset().mockResolvedValue(undefined);
+    renderPage();
+    await expand("บัญชีผู้ใช้");
+    await userEvent.click(screen.getByRole("button", { name: "ออกจากระบบทุกเครื่อง" }));
+    expect(revokeMySessions).not.toHaveBeenCalled();
+    const dlg = screen.getByRole("dialog", { name: "ยืนยันการออกจากระบบทุกเครื่อง" });
+    await userEvent.click(within(dlg).getByRole("button", { name: "ยืนยัน" }));
+    await waitFor(() => expect(revokeMySessions).toHaveBeenCalledTimes(1));
   });
 });

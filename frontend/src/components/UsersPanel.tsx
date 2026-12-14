@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { roleLabel } from "@/hooks/useAuth";
 import { apiErrorMessage } from "@/services/api";
-import { createUser, listUsers, resetUserPassword, updateUser } from "@/services/users";
+import { createUser, listUsers, resetUserPassword, revokeUserSessions, updateUser } from "@/services/users";
 import type { ManagedUser, PasswordResetResult } from "@/services/users";
 import type { Role } from "@/types";
 import { ModalBackdrop } from "@/components/ModalBackdrop";
@@ -19,6 +19,8 @@ export function UsersPanel({ currentUserId }: { currentUserId?: string }) {
   // Held only in component state while the dialog is open; cleared on close.
   const [tempResult, setTempResult] = useState<PasswordResetResult | null>(null);
   const [copied, setCopied] = useState(false);
+  const [signOutUser, setSignOutUser] = useState<ManagedUser | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
@@ -65,6 +67,20 @@ export function UsersPanel({ currentUserId }: { currentUserId?: string }) {
     },
   });
 
+  const revokeMutation = useMutation({
+    mutationFn: (id: string) => revokeUserSessions(id),
+    onSuccess: () => {
+      setError(null);
+      setNotice(`ออกจากระบบทุกเครื่องของ ${signOutUser?.employee_code ?? ""} แล้ว`);
+      setSignOutUser(null);
+    },
+    onError: (err) => {
+      setSignOutUser(null);
+      setNotice(null);
+      setError(apiErrorMessage(err, "ออกจากระบบทุกเครื่องไม่สำเร็จ"));
+    },
+  });
+
   const copyPassword = async () => {
     if (!tempResult) return;
     try {
@@ -87,6 +103,11 @@ export function UsersPanel({ currentUserId }: { currentUserId?: string }) {
       {error && (
         <p role="alert" className="text-sm text-red-600">
           {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="text-sm text-green-700">
+          {notice}
         </p>
       )}
       {isLoading ? (
@@ -190,6 +211,17 @@ export function UsersPanel({ currentUserId }: { currentUserId?: string }) {
                       >
                         รีเซ็ตรหัสผ่าน
                       </button>
+                      <button
+                        disabled={isSelf}
+                        onClick={() => {
+                          setNotice(null);
+                          setSignOutUser(u);
+                        }}
+                        className="surface rounded-lg border px-2 py-1 disabled:opacity-50"
+                        aria-label={`ออกจากระบบทุกเครื่อง ${u.employee_code}`}
+                      >
+                        ออกจากระบบทุกเครื่อง
+                      </button>
                     </td>
                   </tr>
                 );
@@ -212,6 +244,28 @@ export function UsersPanel({ currentUserId }: { currentUserId?: string }) {
               <button
                 onClick={() => resetMutation.mutate(confirmUser.id)}
                 disabled={resetMutation.isPending}
+                className="rounded-lg bg-status-borrowed px-3 py-1.5 text-white"
+              >
+                ยืนยัน
+              </button>
+            </div>
+          </div>
+        </ModalBackdrop>
+      )}
+
+      {signOutUser && (
+        <ModalBackdrop role="dialog" aria-modal="true" aria-label="ยืนยันการออกจากระบบทุกเครื่อง">
+          <div className="surface flex max-w-sm flex-col gap-3 rounded-xl border p-4">
+            <p>
+              ต้องการให้ {signOutUser.employee_code} ({signOutUser.full_name}) ออกจากระบบทุกเครื่องหรือไม่? ต้องเข้าสู่ระบบใหม่ทุกเครื่อง
+            </p>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setSignOutUser(null)} className="surface rounded-lg border px-3 py-1.5">
+                ยกเลิก
+              </button>
+              <button
+                onClick={() => revokeMutation.mutate(signOutUser.id)}
+                disabled={revokeMutation.isPending}
                 className="rounded-lg bg-status-borrowed px-3 py-1.5 text-white"
               >
                 ยืนยัน
