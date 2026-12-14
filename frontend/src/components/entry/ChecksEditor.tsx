@@ -95,7 +95,7 @@ export function ChecksEditor({ checks, onChange, issuedCuffs }: ChecksEditorProp
                       onChange={(e) => setCuff(c.key, e.target.checked ? Math.max(1, n || (issuedCuffs ? max : 1)) : 0)}
                     />
                     {/* "Back/Hip/Rib" has no spaces: allow a break after each slash. */}
-                    <span className="min-w-0 flex-1 leading-tight">{c.label.replaceAll("/", "/\u200b")}</span>
+                    <span className="min-w-0 flex-1 leading-tight">{c.label.split("/").join("/\u200b")}</span>
                     </label>
                     <input
                       type="number"
