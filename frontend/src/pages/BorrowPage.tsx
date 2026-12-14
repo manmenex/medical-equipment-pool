@@ -380,6 +380,7 @@ export function BorrowPage() {
         wards={wards}
         wardId={wardId}
         onWardChange={setWardId}
+        suggestKind="dispatch"
         contact={contact}
         onContact={setContact}
         collapsed={wardCollapsed}
