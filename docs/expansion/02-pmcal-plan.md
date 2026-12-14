@@ -1,0 +1,78 @@
+# Expansion: PM/CAL Module — PR Plan (Draft)
+
+> DRAFT — starts only after the Governance PR adopting `00-decisions.md`
+> is merged. Reference implementation: the Owner's NsmartPMCAL tool
+> (Apps Script `Code.gs` + `Index.html`, Python service exe).
+
+## PR 0 — Governance (docs only)
+
+Adopt D49–D60 into `docs/DECISION_LOG.md`, `AGENTS.md`,
+`docs/BUSINESS_RULES.md`, `docs/ARCHITECTURE_GUARDRAILS.md`,
+`docs/ROADMAP.md`.
+**Done when:** guardrails no longer forbid PM/CAL/Repair/Recall or the
+connector; Pool rules otherwise unchanged.
+
+## PR 1 — Hospital-wide equipment register
+
+- Table for N Smart devices keyed by BCM Code; link Pool devices by BCM Code.
+- Worker-scoped API key + upsert endpoint.
+- **Tests:** upsert idempotent; Pool device links; demo/loan never linked;
+  non-worker key rejected.
+
+## PR 2 — Connector worker skeleton + PM/CAL read sync
+
+- Worker process: N Smart login (central account from host secrets),
+  scheduled sync (default Mon–Sat 08:00–18:00 hourly), pushes PM, CAL,
+  attachment flags, close-form options; heartbeat; last-sync status.
+- **Tests:** API side with recorded fixtures (no live N Smart in CI); failed
+  sync keeps previous data and shows the error.
+
+## PR 3 — PM/CAL screens
+
+- Overview, calendar, by department, checklist; filters; export
+  Excel/CSV; Thai/English; attachment link to N Smart; open repairs per device.
+- **Tests:** API filters/paging; export never contains HN; frontend tests for
+  each view.
+
+## PR 4 — Reschedule
+
+- Fixed reasons (ช่าง/Vendor เลื่อน, BME เลื่อน, แผนกเลื่อน, PO ไม่ออก,
+  หาเครื่องไม่เจอ/ส่งซ่อม, อื่นๆ — "อื่นๆ" needs a note), optional time,
+  full history, cancel.
+- **Tests:** validation; latest-wins; history count; cancel.
+
+## PR 5 — N Smart command queue: close / bulk close
+
+- Queue model + API + UI; shadow/live switch (admin); duplicate guard;
+  cancel while pending; worker executes and re-reads to confirm.
+- **Tests:** state machine; duplicate/skip reasons in bulk; ≤ 60 limit;
+  shadow never sends; `uncertain` not retried.
+
+## PR 6 — Attach file through the queue
+
+- Upload photo/doc (≤ 15 MB each) to temp storage → worker attaches →
+  file deleted.
+- **Tests:** size/type limits; deletion after done and after cancel.
+
+## PR 7 — Battery due dates
+
+- Derived from the battery master list + closed battery-replacement repairs
+  (repair date from result text, else close date; checks do not count);
+  manual Y/N decisions for unclear jobs.
+- Full use needs Repair sync; until then, master list only.
+- **Tests:** derivation rules; manual decision overrides.
+
+## PR 8 — Pool dispatch warning
+
+- Badge on dispatch for open repair / overdue PM/CAL; dispatch still allowed.
+- **Tests:** warning shown/not shown; dispatch succeeds either way; Pool
+  perf suite green.
+
+## Cut-over
+
+Run alongside the legacy PM/CAL web app; Owner switches when satisfied;
+then stop the legacy service's queue writes so only one writer exists.
+
+## Not in this phase
+
+E-Cert (D60) · Repair module · Recall module.
