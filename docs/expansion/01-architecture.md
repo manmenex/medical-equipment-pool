@@ -32,7 +32,7 @@
 | Repair work orders | N Smart → synced | open jobs shown on PM/CAL and Pool |
 | Attachment presence | N Smart → synced | flag + link only, no file stored |
 | Reschedules | **this system** | history rows, latest wins, cancel allowed |
-| Battery due / change dates | **this system** (derived) | from master list + closed battery repairs |
+| Battery due / change dates | legacy NsmartRepair → uploaded | NsmartRepair posts `battery_effective.json` to the API (scoped key); derivation moves here with the Repair module |
 | N Smart command queue | **this system** | audited, see below |
 | Close-form dropdown options | N Smart → synced | refreshed each sync |
 

@@ -58,12 +58,15 @@ connector; Pool rules otherwise unchanged.
 
 - Use the battery data the legacy NsmartRepair tool already produces today
   (`battery_effective.json`: master list + closed battery-replacement
-  repairs, with its manual Y/N decisions). The connector worker pushes it
-  as-is each sync; no waiting for the Repair module (Owner 2026-12-14).
+  repairs, with its manual Y/N decisions). **NsmartRepair itself uploads
+  the file to this system's API** after each of its syncs, with its own
+  scoped key (`battery_upload`); no waiting for the Repair module
+  (Owner 2026-12-14). Requires a small change in the legacy NsmartRepair
+  tool (outside this repo).
 - When the Repair module replaces NsmartRepair, the derivation (repair date
   from result text, else close date; checks do not count; manual Y/N for
   unclear jobs) moves into this system.
-- **Tests:** import upsert by BCM Code; due/overdue display; stale-data notice when the legacy file is old.
+- **Tests:** upload rejected without the `battery_upload` key / bad JSON; import upsert by BCM Code; due/overdue display; stale-data notice when the legacy file is old.
 
 ## PR 8 — Pool dispatch warning
 
