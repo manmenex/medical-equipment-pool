@@ -226,6 +226,15 @@ class VoidRequest(CorrectionReasonMixin):
     model_config = {"extra": "forbid"}
 
 
+class EditChecksRequest(CorrectionReasonMixin):
+    """D28 edit-checks correction: the corrected checklist of this transaction's
+    own event (dispatch checks for a dispatch, receipt checks for a receipt)."""
+
+    checks: Checks
+
+    model_config = {"extra": "forbid"}
+
+
 class ChangeDeviceRequest(CorrectionReasonMixin):
     equipment_id: UUID
     # Same meaning as on a dispatch: confirms the D8 warning when the correct

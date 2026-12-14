@@ -262,6 +262,12 @@ export async function voidTransaction(transactionId: string, reason: string): Pr
   return data;
 }
 
+export async function editTransactionChecks(transactionId: string, reason: string, checks: Checks): Promise<CorrectionOut> {
+  const data = (await api.post<CorrectionOut>(`/transactions/${transactionId}/edit-checks`, { reason, checks })).data;
+  void invalidateOperationalData();
+  return data;
+}
+
 export async function changeTransactionDevice(
   transactionId: string,
   payload: { reason: string; equipment_id: string; acknowledge_status_warning?: boolean }

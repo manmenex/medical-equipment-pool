@@ -10,6 +10,7 @@ import {
 import { AddHnAction } from "@/components/entry/AddHnAction";
 import { HnReveal } from "@/components/entry/HnField";
 import { SourceBadge } from "@/components/SourceBadge";
+import { EditJobChecksModal } from "@/components/EditJobChecksModal";
 import { MonitorJobDialog } from "@/components/MonitorJobDialog";
 import { KeyingBadge, useKeyingStatus } from "@/components/KeyingBadge";
 import { TransactionCorrectionMenu, type CorrectionMode } from "@/components/TransactionCorrectionMenu";
@@ -258,6 +259,7 @@ export function MonitorPage() {
   const [category, setCategory] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [jobKey, setJobKey] = useState<string | null>(null);
+  const [checksEdit, setChecksEdit] = useState<{ jobKey: string; eventId?: string } | null>(null);
   const [focus, setFocus] = useState<{ id: string; kind: MonitorKind } | null>(null);
   const [choice, setChoice] = useState<MonitorRangeChoice>(() => loadChoice());
   const q = useDebounce(search.trim(), 300);
@@ -614,6 +616,15 @@ export function MonitorPage() {
                         แก้ไขงานนี้
                       </button>
                     )}
+                    {s.events.some((e) => !e.voided) && (
+                      <button
+                        type="button"
+                        onClick={() => setChecksEdit({ jobKey: s.key })}
+                        className="mr-2 min-h-11 shrink-0 whitespace-nowrap rounded-lg border border-[var(--border)] px-3 text-xs font-medium"
+                      >
+                        แก้ไขเครื่องมือเสริม
+                      </button>
+                    )}
                     </div>
                     {expanded && (
                       <ul className="border-t px-3 py-2 text-sm">
@@ -653,6 +664,15 @@ export function MonitorPage() {
                               <span className="ml-2">
                                 <AddHnAction transactionId={e.id} onAdded={() => void active.refetch()} />
                               </span>
+                            )}
+                            {!e.voided && (
+                              <button
+                                type="button"
+                                onClick={() => setChecksEdit({ jobKey: s.key, eventId: e.id })}
+                                className="ml-2 min-h-11 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium"
+                              >
+                                แก้ไขเครื่องมือเสริม
+                              </button>
                             )}
                             {!e.voided && (
                               <MonitorCorrection
@@ -719,6 +739,15 @@ export function MonitorPage() {
               />
             ) : null;
           })()}
+          {checksEdit && (
+            <EditJobChecksModal
+              jobs={groups.flatMap((g) => g.submissions).map((x) => ({ key: x.key, label: `${x.ward} · ${x.time}`, events: x.events }))}
+              initialJobKey={checksEdit.jobKey}
+              initialEventId={checksEdit.eventId}
+              onClose={() => setChecksEdit(null)}
+              onSaved={() => void invalidateOperationalData()}
+            />
+          )}
           {partial && (
             <button
               type="button"
