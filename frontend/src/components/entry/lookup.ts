@@ -1,13 +1,43 @@
-import { searchCachedBcm } from "@/offline/localOps";
+import { searchCachedBcm, stripBcmPrefix } from "@/offline/localOps";
 import { searchBcmSuggestions } from "@/services/equipment";
 import type { BcmSuggestion } from "@/types";
 
-/** Exact BCM match wins; otherwise a single suggestion is taken; else null. */
+/** Widest page the BCM search allows, so an exact code is never cut off by longer partial matches. */
+const LOOKUP_LIMIT = 20;
+
+function bcmBody(code: string): string {
+  return stripBcmPrefix(code).toUpperCase();
+}
+
+/**
+ * Picks the device whose BCM Code is exactly the scanned/typed text, or null.
+ *
+ * The search behind it is a substring search (for the suggestion list), so its results can hold
+ * other devices: a scan of "BCM03206" must never be accepted as BCM03203 or any other near code.
+ * Only two forms count as the same code:
+ * - the same code, with or without the "BCM" prefix, any letter case ("bcm03206" = "BCM03206");
+ * - an all-digit body with its leading zeros left off ("3206" = "BCM03206"), when exactly one
+ *   device matches that way.
+ * Anything else, including a single partial match, is "not found".
+ */
+export function pickExactBcm(list: BcmSuggestion[], text: string): BcmSuggestion | null {
+  const q = bcmBody(text);
+  if (!q) return null;
+  const exact = list.filter((s) => bcmBody(s.bcm_code) === q);
+  if (exact.length === 1) return exact[0];
+  if (exact.length > 1 || !/^\d+$/.test(q)) return null;
+  const n = q.replace(/^0+(?=\d)/, "");
+  const sameNumber = list.filter((s) => {
+    const b = bcmBody(s.bcm_code);
+    return /^\d+$/.test(b) && b.replace(/^0+(?=\d)/, "") === n;
+  });
+  return sameNumber.length === 1 ? sameNumber[0] : null;
+}
+
+/** Resolves typed or scanner-typed BCM text to one device by exact code only; null when none or ambiguous. */
 export async function resolveBcmText(text: string, offline: boolean): Promise<BcmSuggestion | null> {
   const q = text.trim();
   if (!q) return null;
-  const list = offline ? await searchCachedBcm(q) : await searchBcmSuggestions(q);
-  const exact = list.find((s) => s.bcm_code.trim().toLowerCase() === q.toLowerCase());
-  if (exact) return exact;
-  return list.length === 1 ? list[0] : null;
+  const list = offline ? await searchCachedBcm(q, LOOKUP_LIMIT) : await searchBcmSuggestions(q, LOOKUP_LIMIT);
+  return pickExactBcm(list, q);
 }
