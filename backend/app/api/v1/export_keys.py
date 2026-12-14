@@ -27,6 +27,7 @@ def _out(row: ExportApiKey) -> dict:
         "key_prefix": row.key_prefix,
         "scope_hn": row.scope_hn,
         "scope_keying_report": row.scope_keying_report,
+        "scope_nsmart_sync": row.scope_nsmart_sync,
         "created_at": row.created_at,
         "revoked_at": row.revoked_at,
         "last_used_at": row.last_used_at,
@@ -46,7 +47,7 @@ async def create_key(
     actor=Depends(require_roles(ROLE_ADMINISTRATOR)),
 ):
     row, key = await export_service.create_key(db, name=payload.name, created_by=actor.id, scope_hn=payload.scope_hn,
-        scope_keying_report=payload.scope_keying_report)
+        scope_keying_report=payload.scope_keying_report, scope_nsmart_sync=payload.scope_nsmart_sync)
     await record_audit_event(
         db,
         actor_user_id=actor.id,
@@ -54,7 +55,7 @@ async def create_key(
         entity_type=AUDIT_ENTITY_EXPORT_API_KEY,
         entity_id=row.id,
         after={"name": row.name, "key_prefix": row.key_prefix, "scope_hn": row.scope_hn,
-               "scope_keying_report": row.scope_keying_report},
+               "scope_keying_report": row.scope_keying_report, "scope_nsmart_sync": row.scope_nsmart_sync},
         request=request,
     )
     await db.commit()
@@ -81,8 +82,10 @@ async def revoke_key(
             action=AUDIT_ACTION_UPDATE,
             entity_type=AUDIT_ENTITY_EXPORT_API_KEY,
             entity_id=row.id,
-            before={"revoked": False, "scope_hn": row.scope_hn, "scope_keying_report": row.scope_keying_report},
-            after={"revoked": True, "scope_hn": row.scope_hn, "scope_keying_report": row.scope_keying_report},
+            before={"revoked": False, "scope_hn": row.scope_hn, "scope_keying_report": row.scope_keying_report,
+                    "scope_nsmart_sync": row.scope_nsmart_sync},
+            after={"revoked": True, "scope_hn": row.scope_hn, "scope_keying_report": row.scope_keying_report,
+                    "scope_nsmart_sync": row.scope_nsmart_sync},
             request=request,
         )
         await db.commit()

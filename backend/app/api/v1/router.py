@@ -24,6 +24,7 @@ from app.api.v1 import (
     legacy_reconciliation,
     master_data,
     me_preferences,
+    nsmart_register,
     monitor,
     notifications,
     report_options,
@@ -71,3 +72,4 @@ api_router.include_router(system.router)
 api_router.include_router(admin_perf.router)
 api_router.include_router(admin_update.router)
 api_router.include_router(me_preferences.router)
+api_router.include_router(nsmart_register.router)

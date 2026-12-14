@@ -112,6 +112,11 @@ class ExportApiKey(UUIDPKMixin, Base):
     scope_keying_report: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
+    # D52/D55: the N Smart connector worker may upsert the hospital-wide
+    # equipment register (never reads events or HN by virtue of this scope).
+    scope_nsmart_sync: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
 
 class NsmartTypeCount(Base):

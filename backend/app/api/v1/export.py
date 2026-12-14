@@ -11,8 +11,8 @@ from app.core.audit import AUDIT_ACTION_EXPORT_HN_READ, record_audit_event
 from app.core.export_hn import HN_STATE_KEY
 from app.core.exceptions import ExportCursorAheadError
 from app.db.session import get_db
-from app.schemas.export import ExportCursorOut, ExportEventsPage, KeyingStatusBatch, KeyingStatusResult, NsmartMismatchBatch, NsmartMismatchResult, TypeCountsBatch, TypeCountsResult
-from app.services import export_service, nsmart_mismatch_service
+from app.schemas.export import ExportCursorOut, ExportEventsPage, KeyingStatusBatch, KeyingStatusResult, NsmartMismatchBatch, NsmartMismatchResult, TypeCountsBatch, TypeCountsResult, NsmartDeviceBatch, NsmartDeviceResult
+from app.services import export_service, nsmart_mismatch_service, nsmart_register_service
 
 router = APIRouter(prefix="/export", tags=["export"])
 
@@ -129,3 +129,19 @@ async def post_nsmart_mismatches(
     accepted = await nsmart_mismatch_service.replace_snapshot(db, payload.snapshot_at, payload.items)
     await db.commit()
     return NsmartMismatchResult(accepted=accepted)
+
+
+@router.post("/nsmart-devices", response_model=NsmartDeviceResult)
+async def post_nsmart_devices(
+    payload: NsmartDeviceBatch,
+    db: AsyncSession = Depends(get_db),
+    key=Depends(require_export_key),
+):
+    """D52/D55: the N Smart connector worker upserts the hospital-wide equipment
+    register by BCM Code. Needs the ``nsmart_sync`` key scope. Changes no
+    equipment, transaction or state; this system never calls N Smart."""
+    if not key.scope_nsmart_sync:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
+    r = await nsmart_register_service.upsert_devices(db, payload.synced_at, payload.items)
+    await db.commit()
+    return NsmartDeviceResult(inserted=r.inserted, updated=r.updated, unchanged=r.unchanged)

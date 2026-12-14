@@ -62,6 +62,7 @@ class ExportKeyCreate(BaseModel):
     name: str
     scope_hn: bool = False
     scope_keying_report: bool = False
+    scope_nsmart_sync: bool = False
 
     model_config = ConfigDict(str_strip_whitespace=True, str_min_length=1, str_max_length=100)
 
@@ -72,6 +73,7 @@ class ExportKeyOut(BaseModel):
     key_prefix: str
     scope_hn: bool = False
     scope_keying_report: bool = False
+    scope_nsmart_sync: bool = False
     created_at: datetime
     revoked_at: datetime | None
     last_used_at: datetime | None
@@ -183,3 +185,33 @@ class NsmartMismatchBatch(BaseModel):
 
 class NsmartMismatchResult(BaseModel):
     accepted: int
+
+
+# --- D55 (PM/CAL PR1) hospital-wide register from N Smart -------------------
+
+class NsmartDeviceIn(BaseModel):
+    # extra="forbid": no HN or any other field is ever accepted.
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    bcm_code: str = Field(min_length=1, max_length=100)
+    item_no: str | None = Field(default=None, max_length=64)
+    equipment_name: str | None = Field(default=None, max_length=255)
+    equipment_type: str | None = Field(default=None, max_length=255)
+    brand: str | None = Field(default=None, max_length=255)
+    model: str | None = Field(default=None, max_length=255)
+    serial_number: str | None = Field(default=None, max_length=255)
+    department: str | None = Field(default=None, max_length=255)
+    nsmart_status: str | None = Field(default=None, max_length=100)
+
+
+class NsmartDeviceBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    synced_at: AwareDatetime
+    items: list[NsmartDeviceIn] = Field(max_length=2000)
+
+
+class NsmartDeviceResult(BaseModel):
+    inserted: int
+    updated: int
+    unchanged: int
