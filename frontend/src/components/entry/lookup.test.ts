@@ -11,9 +11,14 @@ vi.mock("@/offline/localOps", async (orig) => ({
   searchCachedBcm: (...a: unknown[]) => searchCachedBcm(...a),
 }));
 
-import { pickExactBcm, resolveBcmText } from "@/components/entry/lookup";
+import { fetchEquipmentForBcm, pickExactBcm, resolveBcmText, sameBcm } from "@/components/entry/lookup";
 
 const s = (bcm_code: string) => ({ id: `id-${bcm_code}`, bcm_code });
+
+beforeEach(() => {
+  searchBcmSuggestions.mockReset();
+  searchCachedBcm.mockReset();
+});
 
 describe("pickExactBcm", () => {
   it("never accepts a near code: a scan of 3206 is not 3203", () => {
@@ -67,5 +72,48 @@ describe("resolveBcmText", () => {
     searchCachedBcm.mockResolvedValue([s("BCM03206")]);
     expect((await resolveBcmText("BCM03206", false))?.id).toBe("id-BCM03206");
     expect((await resolveBcmText("BCM03206", true))?.id).toBe("id-BCM03206");
+  });
+});
+
+describe("resolveBcmText cache first", () => {
+  it("online: an exact cached match resolves without waiting for the network", async () => {
+    searchCachedBcm.mockResolvedValue([s("BCM03206")]);
+    searchBcmSuggestions.mockReturnValue(new Promise(() => {})); // never settles
+    expect((await resolveBcmText("BCM03206", false))?.id).toBe("id-BCM03206");
+    expect(searchBcmSuggestions).not.toHaveBeenCalled();
+  });
+
+  it("online: a cache miss or a near-code cache hit falls through to the server", async () => {
+    searchCachedBcm.mockResolvedValue([s("BCM03203")]);
+    searchBcmSuggestions.mockResolvedValue([s("BCM03206")]);
+    expect((await resolveBcmText("BCM03206", false))?.id).toBe("id-BCM03206");
+    expect(searchBcmSuggestions).toHaveBeenCalledTimes(1);
+  });
+
+  it("online: an unreadable cache still falls through to the server; empty text does nothing", async () => {
+    searchCachedBcm.mockRejectedValue(new Error("idb"));
+    searchBcmSuggestions.mockResolvedValue([s("BCM03206")]);
+    expect((await resolveBcmText("BCM03206", false))?.id).toBe("id-BCM03206");
+    expect(await resolveBcmText("  ", false)).toBeNull();
+  });
+});
+
+describe("fetchEquipmentForBcm (stale cache guard)", () => {
+  it("sameBcm follows the exact-code rule", () => {
+    expect(sameBcm("BCM03206", "3206")).toBe(true);
+    expect(sameBcm("BCM03203", "3206")).toBe(false);
+    expect(sameBcm(null, "3206")).toBe(false);
+  });
+
+  it("rejects a device whose code changed and nothing else holds the code", async () => {
+    searchBcmSuggestions.mockResolvedValue([s("BCM03206")]); // server still lists id-BCM03206 (same id)
+    const fetchById = vi.fn(async (id: string) => ({ id, bcm_code: "BCM999" }));
+    expect(await fetchEquipmentForBcm("BCM03206", s("BCM03206"), fetchById)).toBeNull();
+  });
+
+  it("re-resolves to the device that now holds the code", async () => {
+    searchBcmSuggestions.mockResolvedValue([{ id: "B", bcm_code: "BCM03206" }]);
+    const fetchById = vi.fn(async (id: string) => ({ id, bcm_code: id === "B" ? "BCM03206" : "BCM999" }));
+    expect((await fetchEquipmentForBcm("BCM03206", { id: "A", bcm_code: "BCM03206" }, fetchById))?.id).toBe("B");
   });
 });

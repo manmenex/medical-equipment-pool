@@ -5,9 +5,10 @@ import { useSearchParams } from "react-router-dom";
 import { CuffsOutstandingPanel } from "@/components/CuffsOutstandingPanel";
 import { ChecksEditor } from "@/components/entry/ChecksEditor";
 import { CheckGlyphs, ItemEditPanel } from "@/components/entry/ItemEditPanel";
-import { resolveBcmText } from "@/components/entry/lookup";
+import { fetchEquipmentForBcm, resolveBcmText } from "@/components/entry/lookup";
 import { ScanCountHeading } from "@/components/entry/ScanCountHeading";
 import { STATUS_LABELS } from "@/components/StatusBadge";
+import { ENTRY_ACCENT, PageTitle } from "@/components/entry/PageTitle";
 import { ScanBar, type ScanOutcome } from "@/components/entry/ScanBar";
 import { useWardRefs } from "@/components/entry/useWardRefs";
 import { WardSection } from "@/components/entry/WardSection";
@@ -190,10 +191,19 @@ export function ReturnPage() {
   );
 
   const addById = useCallback(
-    async (id: string) => {
+    async (id: string, typedBcm?: string) => {
       setAdding(true);
       try {
-        const eq = offline ? (await effectiveCachedEquipment(id)).equipment : await getEquipment(id);
+        const eq = offline
+          ? (await effectiveCachedEquipment(id)).equipment
+          : typedBcm
+            ? await fetchEquipmentForBcm(typedBcm, { id, bcm_code: typedBcm }, getEquipment)
+            : await getEquipment(id);
+        if (!eq) {
+          const m = `⛔ ไม่พบเครื่อง ${typedBcm} ไม่ถูกเพิ่ม`;
+          setNotice(m);
+          return problem(typedBcm ?? "", "ไม่พบ", m);
+        }
         return await addEquipment(eq);
       } catch (err) {
         const reason = err instanceof LocalOpError ? err.message : apiErrorMessage(err, "ไม่พบเครื่องมือ");
@@ -217,7 +227,7 @@ export function ReturnPage() {
           setNotice(m);
           return problem(text, "ไม่พบ", m);
         }
-        const r = await addById(s.id);
+        const r = await addById(s.id, text);
         // addById has no typed code for a failed lookup; label it with what was typed.
         return r && typeof r === "object" && !r.code ? { ...r, code: text } : r;
       } catch (err) {
@@ -350,7 +360,7 @@ export function ReturnPage() {
   return (
     <div className="mx-auto flex max-w-md flex-col gap-3 pb-6">
       {offline && <OfflineStaleGate />}
-      <h1 className="text-lg font-semibold">รับคืนเครื่องมือ</h1>
+      <PageTitle accent="return">รับคืนเครื่องมือ</PageTitle>
 
       <div role="tablist" className="grid grid-cols-2 gap-2">
         {(
@@ -364,7 +374,7 @@ export function ReturnPage() {
             role="tab"
             aria-selected={tab === k}
             onClick={() => setTab(k)}
-            className={`min-h-11 rounded-lg px-3 py-2 text-sm font-medium ${tab === k ? "bg-status-borrowed/15 text-status-borrowed" : "surface"}`}
+            className={`min-h-11 rounded-lg px-3 py-2 text-sm font-medium ${tab === k ? ENTRY_ACCENT.return.tab : "surface"}`}
           >
             {label}
           </button>
@@ -422,7 +432,7 @@ export function ReturnPage() {
             </section>
           )}
 
-          <section className="surface rounded-xl border p-3" aria-label="สแกนเครื่อง">
+          <section data-testid="scan-card" className={`surface rounded-xl border p-3 ${ENTRY_ACCENT.return.border}`} aria-label="สแกนเครื่อง">
             <ScanCountHeading count={items.length} />
             <ScanBar onBcm={addByBcm} onQr={(r) => addByQr(r)} busy={adding} offline={offline} onScanningChange={setWardCollapsed} />
             {notice && (
@@ -566,7 +576,7 @@ export function ReturnPage() {
               type="button"
               onClick={() => void submit()}
               disabled={submitting || items.length === 0}
-              className="w-full sm:w-auto sm:min-w-[12rem] sm:px-6 rounded-xl bg-status-available py-3 text-base font-semibold text-white disabled:opacity-50"
+              data-testid="confirm-button" className={`w-full sm:w-auto sm:min-w-[12rem] sm:px-6 rounded-xl py-3 text-base font-semibold text-white disabled:opacity-50 ${ENTRY_ACCENT.return.button}`}
             >
               {submitting ? "กำลังบันทึก..." : `ยืนยันการรับคืน (${items.length} เครื่อง)`}
             </button>

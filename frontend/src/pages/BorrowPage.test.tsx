@@ -148,6 +148,14 @@ async function addBcm(user: ReturnType<typeof userEvent.setup>, bcm: string) {
 }
 
 describe("dispatch screen layout", () => {
+  it("has the blue page colour identity on title, card and confirm button", async () => {
+    renderPage();
+    expect(screen.getByTestId("page-title")).toHaveAttribute("data-accent", "borrow");
+    expect(screen.getByTestId("page-title").className).toMatch(/blue/);
+    expect(screen.getByTestId("scan-card").className).toMatch(/blue/);
+    expect(screen.getByTestId("confirm-button").className).toMatch(/blue/);
+  });
+
   it("shows the 3 sections, shift chip, note input and no HN text until an item is open", async () => {
     renderPage();
     expect(screen.getByRole("heading", { name: "หอผู้ป่วย" })).toBeInTheDocument();
@@ -253,6 +261,15 @@ describe("scan flow", () => {
     await user.click(screen.getByRole("button", { name: "fake-qr-frame" }));
     expect(await screen.findByRole("button", { name: "แก้ไข BCM002" })).toBeInTheDocument();
     expect(resolveEquipmentByQr).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not add a device whose BCM Code no longer matches the scanned text (stale cache / reassigned code)", async () => {
+    getEquipment.mockImplementation(async (id: string) => ({ ...Object.values(EQ).find((e) => e.id === id)!, bcm_code: "BCM777" }));
+    const user = userEvent.setup();
+    renderPage();
+    await addBcm(user, "BCM001");
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("⛔ ไม่พบเครื่อง BCM001 ไม่ถูกเพิ่ม"));
+    expect(screen.getByRole("heading", { name: "สแกนเครื่อง (0 เครื่อง)" })).toBeInTheDocument();
   });
 
   it("shows a red notice for decommissioned and unknown equipment and does not add them", async () => {

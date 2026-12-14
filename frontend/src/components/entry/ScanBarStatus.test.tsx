@@ -19,6 +19,23 @@ describe("ScanBar status light", () => {
     expect(screen.queryByTestId("scan-status")).toBeNull();
   });
 
+  it("never searches on empty input (Enter, button, empty scan)", async () => {
+    const onBcm = vi.fn();
+    const user = userEvent.setup();
+    render(<ScanBar onBcm={onBcm} onQr={vi.fn()} />);
+    await user.type(screen.getByLabelText("รหัส BCM"), "   {Enter}");
+    expect(onBcm).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("scan-status")).toBeNull();
+  });
+
+  it("names the code being searched, so the status is never shown without something to search", async () => {
+    const onBcm = vi.fn(() => new Promise<string | undefined>(() => {}));
+    const user = userEvent.setup();
+    render(<ScanBar onBcm={onBcm} onQr={vi.fn()} />);
+    await user.type(screen.getByLabelText("รหัส BCM"), "BCM-9{Enter}");
+    expect(screen.getByTestId("scan-status")).toHaveTextContent("กำลังค้นหา BCM-9...");
+  });
+
   it("is orange 'searching' while pending, then green 'found' with a text label", async () => {
     let finish: (v?: string) => void = () => {};
     const onBcm = vi.fn(() => new Promise<string | undefined>((r) => (finish = r)));

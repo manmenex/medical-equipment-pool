@@ -89,24 +89,23 @@ export function ScanBar({ onBcm, onQr, busy, offline, showStatus = true, onScann
   }, []);
 
   /** Runs a lookup handler and mirrors its outcome in the status line (latest lookup wins). */
-  const track = useCallback((run: () => unknown): unknown => {
+  const track = useCallback((run: () => unknown, label?: string): unknown => {
     const id = ++seq.current;
     const settle = (s: ScanStatus, r?: unknown) => {
       if (!mounted.current || id !== seq.current) return;
       setStatus(s);
-if (isScanOutcome(r) && r.code) {
+      if (isScanOutcome(r) && r.code) {
         setStatusText(s === "problem" ? `${r.code} ${r.problem ?? "มีปัญหา"}` : `พบเครื่อง ${r.code}`);
         setStatusDetail(s === "found" && r.detail ? { text: r.detail, bad: !!r.detailBad } : undefined);
       } else {
         setStatusText(undefined);
-    setStatusDetail(undefined);
         setStatusDetail(undefined);
       }
     };
     // A rich outcome is mapped back to the legacy value (reason string / undefined) for callers.
     const legacy = (r: unknown) => (isScanOutcome(r) ? (r.problem !== undefined ? (r.message ?? `${r.code} ${r.problem}`) : undefined) : r);
     setStatus("searching");
-    setStatusText(undefined);
+    setStatusText(label ? `กำลังค้นหา ${label}...` : undefined);
     let out: unknown;
     try {
       out = run();
@@ -141,13 +140,15 @@ if (isScanOutcome(r) && r.code) {
 
   const submit = () => {
     const v = text.trim();
+    // Never start (or show) a lookup for empty input.
     if (!v) return;
-    void Promise.resolve(track(() => onBcm(v))).catch(() => undefined);
+    void Promise.resolve(track(() => onBcm(v), v)).catch(() => undefined);
     setText("");
   };
 
   const handleScan = useCallback(
     (raw: string): unknown => {
+      if (!raw.trim()) return undefined;
       const now = Date.now();
       if (last.current && last.current.raw === raw && now - last.current.at < 3000) return undefined;
       last.current = { raw, at: now };
