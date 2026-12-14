@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 import { queryClient } from "@/lib/queryClient";
+import { clearPersistedQueryCache } from "@/lib/queryPersist";
 import { DEFAULT_DEVICE_FONT, applyDeviceFont, clearDeviceFont } from "@/lib/deviceFont";
 import { applyPreferences, cachePreferences } from "@/lib/theme";
 import { wipeOnLogout } from "@/offline/offlineStore";
@@ -40,6 +41,7 @@ export async function deleteLegacyApiCache(): Promise<void> {
 async function wipeCachedData(): Promise<void> {
   try {
     queryClient.clear();
+    clearPersistedQueryCache();
   } catch {
     /* ignore */
   }

@@ -1,5 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ListSkeleton } from "@/components/Skeleton";
+import { UpdatingHint } from "@/components/UpdatingHint";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -552,6 +553,7 @@ export function MonitorPage() {
           </p>
 
           {active.isLoading && <ListSkeleton rows={5} rowClassName="h-12" />}
+          <UpdatingHint active={active.isFetching && !active.isFetchingNextPage && !active.isLoading} />
           {active.isError && <p role="alert">ไม่สามารถโหลดข้อมูลได้</p>}
           {!active.isLoading && !active.isError && groups.length === 0 && (
             <p>ไม่มีรายการ</p>

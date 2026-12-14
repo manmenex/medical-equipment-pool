@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { StatCardsSkeleton } from "@/components/Skeleton";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -85,6 +85,7 @@ export function DashboardPage() {
     queryKey: ["dashboard", "summary", source],
     queryFn: () => fetchSummary(source),
     refetchInterval: 15000,
+    placeholderData: keepPreviousData,
   });
 
   const breakdownLink = (status: string) => `/dashboard/breakdown?status=${status}&ownership=${source}`;
