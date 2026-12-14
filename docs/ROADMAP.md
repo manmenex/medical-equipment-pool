@@ -12,7 +12,7 @@
 `claude/medical-equipment-pool-0c7fz0` when this section was refreshed
 (previous refresh: `e1e57cd`, #257, 2026-11-28). A
 squash SHA becomes authoritative on merge; no separate "baseline adoption" PR
-is created. Owner decisions D1-D47 are merged (D30-D47 are GitHub PRs
+is created. Owner decisions D1-D47 are merged (D48 passkey sign-in approved 2026-12-14, in progress) (D30-D47 are GitHub PRs
 #258-#383; summary in `docs/BUSINESS_RULES.md`, history in `docs/DECISION_LOG.md`).
 
 **Chain since #150** (details in the Completed table below): #151–#153 docs
