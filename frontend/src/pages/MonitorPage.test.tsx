@@ -341,8 +341,17 @@ describe("MonitorPage expanded slip details", () => {
     const user = userEvent.setup();
     const slips = await screen.findAllByRole("button", { expanded: false });
     for (const b of slips.filter((x) => /ICU|ER|OR/.test(x.textContent ?? ""))) await user.click(b);
-    expect(screen.getAllByText(/ผู้รับ: Nurse A · ผู้คีย์: Somchai/).length).toBe(1);
-    expect(screen.getAllByText(/ผู้รับ: - · ผู้คีย์: Somchai/).length).toBe(2);
+    // Names are highlighted in their own spans (Owner 2026-12-14).
+    const headers = screen
+      .getAllByText("Somchai")
+      .map((el) => el.parentElement)
+      .filter((p) => /ผู้รับ: Nurse A · ผู้คีย์: Somchai/.test(p?.textContent ?? ""));
+    expect(headers.length).toBe(1);
+    expect(
+      screen
+        .getAllByText("Somchai")
+        .filter((el) => /ผู้รับ: - · ผู้คีย์: Somchai/.test(el.parentElement?.textContent ?? "")).length,
+    ).toBe(2);
     expect(screen.getByTestId("checks-standard")).toHaveTextContent("✓✗✓");
     expect(screen.getByTestId("checks-standard")).not.toHaveTextContent("หน้าจอ");
     expect(

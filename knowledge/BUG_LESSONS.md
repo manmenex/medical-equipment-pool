@@ -126,6 +126,11 @@ Format per entry: **Symptom** → **Cause** → **Fix** (PR) → **Prevent**.
 22. **iOS date inputs not tappable or overflowing**
     - Fix: CSS in `index.css` (#332), moved into `@layer base` (#344).
 
+- **`replaceAll` broke the frontend build (2026-12-14, #378)**
+  - Cause: the frontend `lib` target is older than ES2021, and the local `tsc` check was skipped because of unrelated missing-module noise (`pngjs`, `zxing-wasm`).
+  - Fix: use `split().join()`.
+  - Prevent: run `npx tsc --noEmit -p .` and filter only the known `barcodeCore` lines, never skip it. `safe-merge.sh` blocked the merge as designed.
+
 ## Deployment / operations
 
 23. **Red "database" light in the morning**
