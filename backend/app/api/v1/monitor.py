@@ -53,6 +53,7 @@ async def list_events(
     business_date_to: date | None = None,
     ward_id: str | None = None,
     q: str | None = None,
+    category: str | None = None,
     include_voided: bool = False,
     count_only: bool = False,
     limit: int = Query(default=50, ge=1, le=200),
@@ -95,6 +96,10 @@ async def list_events(
         if business_date_to is not None:
             filters.append(event_col < _local_8am_utc(business_date_to + timedelta(days=1)))
             filters.append(bd_expr <= business_date_to)
+    cat = category.strip() if category else ""
+    if cat:
+        # Owner 2026-12-14: filter by device type on the server, not on the loaded page.
+        filters.append(EquipmentCategory.name == cat)
     if q and q.strip():
         like = f"%{q.strip().lower()}%"
         contact_col = tx.dispatch_contact_name if is_dispatch else tx.receipt_contact_name
@@ -114,8 +119,10 @@ async def list_events(
     if cursor is None:
         count_filters = [*filters, not_voided] if include_voided else filters
         count_stmt = select(func.count()).select_from(tx).where(and_(*count_filters))
-        if q and q.strip():
+        if (q and q.strip()) or cat:
             count_stmt = count_stmt.join(Equipment, Equipment.id == tx.equipment_id).outerjoin(op, op.id == op_id_col)
+        if cat:
+            count_stmt = count_stmt.outerjoin(EquipmentCategory, EquipmentCategory.id == Equipment.category_id)
         total = (await db.execute(count_stmt)).scalar_one()
     if count_only:
         return MonitorEventsPage(items=[], next_cursor=None, total=total)
