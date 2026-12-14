@@ -186,13 +186,14 @@ describe("MonitorPage", () => {
     expect(screen.getByText("ชำรุด")).toHaveClass("bg-red-600");
   });
 
-  it("filters the loaded events by equipment category (ชนิดเครื่อง)", async () => {
-    fetchMonitorEvents.mockImplementation(async () => {
-      const items = [
+  it("sends the equipment category (ชนิดเครื่อง) to the server (Owner 2026-12-14)", async () => {
+    fetchMonitorEvents.mockImplementation(async (p: { category?: string }) => {
+      const all = [
         ev("1", { equipment: { id: "e1", bcm_code: "BCM-1", name: "Pump", category: "Infusion Pump" } }),
         ev("2", { equipment: { id: "e2", bcm_code: "BCM-2", name: "Vent", category: "Ventilator" } }),
       ];
-      return { items, next_cursor: null, total: 2 };
+      const items = p.category ? all.filter((i) => i.equipment.category === p.category) : all;
+      return { items, next_cursor: null, total: items.length };
     });
     listWards.mockResolvedValue([]);
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -203,6 +204,9 @@ describe("MonitorPage", () => {
     );
     await screen.findByRole("option", { name: "Ventilator" });
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "ชนิดเครื่อง" }), "Ventilator");
+    await waitFor(() =>
+      expect(fetchMonitorEvents).toHaveBeenCalledWith(expect.objectContaining({ category: "Ventilator" })),
+    );
     await userEvent.click(await screen.findByRole("button", { name: /ICU/ }));
     expect(screen.getByText("BCM-2")).toBeInTheDocument();
     expect(screen.queryByText("BCM-1")).not.toBeInTheDocument();

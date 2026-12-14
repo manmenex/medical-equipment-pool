@@ -64,6 +64,7 @@ export async function fetchMonitorEvents(params: {
   kind: MonitorKind;
   ward_id?: string;
   q?: string;
+  category?: string;
   include_voided?: boolean;
   // Count only: no rows are loaded (cheap total for the other tab's badge).
   count_only?: boolean;

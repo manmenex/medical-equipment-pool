@@ -253,3 +253,30 @@ async def test_system_note_text_never_returned_as_label_or_contact(client, seede
     await _force(db_session, t["id"], dispatch_keyer_label=junk, dispatch_contact_name=junk)
     d = (await client.get("/api/v1/monitor/events", headers=staff, params={"kind": "dispatch"})).json()["items"][0]
     assert d["keyer_label"] is None and d["ward_contact_name"] is None
+
+
+async def test_category_filter_is_server_side(client, seeded_users, db_session):
+    """Owner 2026-12-14: filtering by device type must not depend on which page is loaded."""
+    from app.models.equipment import Equipment
+    from app.models.master_data import EquipmentCategory
+
+    admin = await _auth_headers(client, ROLE_ADMINISTRATOR)
+    staff = await _auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF)
+    w = await _create_ward(client, admin, "W-CAT", "Ward Cat")
+    cryo = EquipmentCategory(name="CRYOTHERAPY SYSTEMS")
+    db_session.add(cryo)
+    await db_session.commit()
+    e1 = await _eq(client, admin, "AST-C-1", "BCM-C-1")
+    e2 = await _eq(client, admin, "AST-C-2", "BCM-C-2")
+    await db_session.execute(update(Equipment).where(Equipment.id == uuid.UUID(e1["id"])).values(category_id=cryo.id))
+    await db_session.commit()
+    await _dispatch(client, staff, e1["id"], w)
+    await _dispatch(client, staff, e2["id"], w)
+
+    body = (await client.get("/api/v1/monitor/events", headers=staff, params={"category": "CRYOTHERAPY SYSTEMS"})).json()
+    assert body["total"] == 1
+    assert [i["equipment"]["bcm_code"] for i in body["items"]] == ["BCM-C-1"]
+    count = (await client.get("/api/v1/monitor/events", headers=staff,
+                              params={"category": "CRYOTHERAPY SYSTEMS", "count_only": "true", "limit": 1})).json()
+    assert count["total"] == 1
+    assert (await client.get("/api/v1/monitor/events", headers=staff)).json()["total"] == 2

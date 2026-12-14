@@ -292,13 +292,14 @@ export function MonitorPage() {
   const filters = {
     ward_id: wardId ?? undefined,
     q: q || undefined,
+    category: category || undefined,
     business_date_from: from,
     business_date_to: to,
   };
 
   // Only the active tab is polled in full; the other tab fetches just its count.
   const active = useInfiniteQuery({
-    queryKey: ["monitor-events", kind, wardId, q, from, to],
+    queryKey: ["monitor-events", kind, wardId, q, category, from, to],
     queryFn: ({ pageParam }) =>
       fetchMonitorEvents({
         kind,
@@ -318,7 +319,7 @@ export function MonitorPage() {
   });
   const otherKind: MonitorKind = kind === "dispatch" ? "receipt" : "dispatch";
   const otherCount = useQuery({
-    queryKey: ["monitor-count", otherKind, wardId, q, from, to],
+    queryKey: ["monitor-count", otherKind, wardId, q, category, from, to],
     queryFn: () =>
       // count_only: the server runs one COUNT, no rows, cuffs or correction links.
       fetchMonitorEvents({ kind: otherKind, ...filters, count_only: true, limit: 1 }),
@@ -351,8 +352,8 @@ export function MonitorPage() {
     [allItems, categories.data],
   );
   const loadedItems = useMemo(
-    () => (category ? allItems.filter((i) => i.equipment.category === category) : allItems),
-    [allItems, category],
+    () => allItems, // category is filtered on the server
+    [allItems],
   );
   const groups = useMemo(() => groupEvents(loadedItems), [loadedItems]);
   // Badges only render inside an expanded submission, so look up just those rows.
