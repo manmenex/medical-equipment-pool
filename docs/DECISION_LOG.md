@@ -10303,3 +10303,27 @@ opening-balance transactions are created.
   Like the other D28 corrections it applies only to the latest event (dispatch
   or receipt) of the latest transaction. Staff open it from a job-picker
   window on the Monitor (history) page that lists every device of the job.
+
+## 2026-12-14 — Sign in with a passkey (face or fingerprint) (D48)
+
+- **Facts (Owner, 2026-12-14):** staff use their own phones and always open the
+  app at its single `https://…ts.net` address. Typing the password is slow.
+- **Decision (Owner, 2026-12-14):** **D48.**
+  - Besides the password, a user may sign in with a **passkey** (WebAuthn): the
+    phone's own face or fingerprint check unlocks a key that never leaves the
+    device. The app never receives or stores any face or fingerprint data, only
+    the public key, its credential id, a label and last-used time.
+  - **Users register their own passkeys** after a normal password sign-in, from
+    Settings ("เปิดใช้สแกนหน้า/ลายนิ้วมือบนเครื่องนี้"); several devices per
+    user are allowed; a user can list and delete their own passkeys.
+  - The relying party is the configured public `https` origin only. On any
+    other address (LAN IP, plain http) the passkey button is hidden and the
+    password still works.
+  - A passkey sign-in starts the same 30-day session as a password (D46) and
+    obeys the same lockout, deactivation and audit rules. Registration,
+    deletion and sign-in are audited (no key material).
+  - **"ออกจากระบบทุกเครื่อง" (D46), a password reset, and deactivating a user
+    also delete all of that user's passkeys.** The user signs in with the
+    password and registers again.
+  - The password is not removed; it stays the fallback and the only way to
+    register the first passkey.
