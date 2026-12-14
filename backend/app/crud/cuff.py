@@ -98,3 +98,31 @@ async def reverse_return(db: AsyncSession, *, transaction_id: uuid.UUID, cuff_ty
         .execution_options(synchronize_session=False)
     )
     return result.rowcount == 1
+
+
+async def set_issued(db: AsyncSession, *, transaction_id: uuid.UUID, cuff_type: str, count: int) -> bool:
+    """D28 edit-checks: set ``issued_count`` for one type (insert the row when
+    none exists). Refused (False) when it would drop below ``returned_count``."""
+    existing = (
+        await db.execute(
+            select(TransactionCuff).where(
+                TransactionCuff.transaction_id == transaction_id, TransactionCuff.cuff_type == cuff_type
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is None:
+        if count > 0:
+            db.add(TransactionCuff(transaction_id=transaction_id, cuff_type=cuff_type, issued_count=count, returned_count=0))
+            await db.flush()
+        return True
+    result = await db.execute(
+        update(TransactionCuff)
+        .where(
+            TransactionCuff.transaction_id == transaction_id,
+            TransactionCuff.cuff_type == cuff_type,
+            TransactionCuff.returned_count <= count,
+        )
+        .values(issued_count=count)
+        .execution_options(synchronize_session=False)
+    )
+    return result.rowcount == 1
