@@ -53,7 +53,11 @@ vi.mock("@/services/cuffs", () => ({
 }));
 const getKeyingStatus = vi.fn();
 vi.mock("@/services/keyingStatus", () => ({ getKeyingStatus: (...a: unknown[]) => getKeyingStatus(...a) }));
-vi.mock("@/services/masterData", () => ({ listWards: (...a: unknown[]) => listWards(...a) }));
+const listCategories = vi.fn(async () => [{ id: "c9", name: "CRYOTHERAPY SYSTEMS", default_pm_interval_days: null, default_cal_interval_days: null }]);
+vi.mock("@/services/masterData", () => ({
+  listWards: (...a: unknown[]) => listWards(...a),
+  listCategories: () => listCategories(),
+}));
 
 function ev(id: string, over: Partial<MonitorEvent> = {}): MonitorEvent {
   return {
@@ -512,5 +516,10 @@ describe("correction display helpers", () => {
     expect(getKeyingStatus).not.toHaveBeenCalled(); // nothing expanded yet
     await userEvent.click(screen.getByRole("button", { name: /ICU/ }));
     await waitFor(() => expect(getKeyingStatus).toHaveBeenCalled());
+  });
+
+  it("type filter lists every category, not only those loaded (Owner 2026-12-14)", async () => {
+    setup();
+    expect(await screen.findByRole("option", { name: "CRYOTHERAPY SYSTEMS" })).toBeInTheDocument();
   });
 });

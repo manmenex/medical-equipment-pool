@@ -30,7 +30,7 @@ import {
   saveChoice,
   type MonitorRangeChoice,
 } from "@/lib/monitorRange";
-import { listWards } from "@/services/masterData";
+import { listCategories, listWards } from "@/services/masterData";
 import {
   fetchMonitorEvents,
   type MonitorCorrectionLink,
@@ -332,9 +332,17 @@ export function MonitorPage() {
     () => active.data?.pages.flatMap((p) => p.items) ?? [],
     [active.data],
   );
+  // Owner 2026-12-14: list every device type, not only the types on the pages loaded so far.
+  const categories = useQuery({ queryKey: ["categories"], queryFn: listCategories, staleTime: 10 * 60_000 });
   const categoryOptions = useMemo(
-    () => Array.from(new Set(allItems.map((i) => i.equipment.category).filter((c): c is string => !!c))).sort(),
-    [allItems],
+    () =>
+      Array.from(
+        new Set([
+          ...(categories.data ?? []).map((c) => c.name),
+          ...allItems.map((i) => i.equipment.category).filter((c): c is string => !!c),
+        ]),
+      ).sort(),
+    [allItems, categories.data],
   );
   const loadedItems = useMemo(
     () => (category ? allItems.filter((i) => i.equipment.category === category) : allItems),
