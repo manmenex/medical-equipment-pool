@@ -213,3 +213,14 @@ def test_local_staging_env_is_gitignored():
     assert ".env" in [p.strip() for p in patterns], (
         "the root .gitignore's `.env` pattern must still cover deployment/local-staging/.env"
     )
+
+
+def test_backend_passes_webauthn_settings_d48():
+    """D48: the host .env values must reach the backend, defaulting to empty (feature off)."""
+    import yaml
+    from pathlib import Path
+
+    compose = yaml.safe_load((Path(__file__).resolve().parents[2] / "deployment/local-staging/compose.yml").read_text())
+    env = compose["services"]["backend"]["environment"]
+    assert env["WEBAUTHN_RP_ID"] == "${WEBAUTHN_RP_ID:-}"
+    assert env["WEBAUTHN_ORIGIN"] == "${WEBAUTHN_ORIGIN:-}"
