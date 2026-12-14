@@ -131,6 +131,12 @@ Format per entry: **Symptom** → **Cause** → **Fix** (PR) → **Prevent**.
   - Fix: use `split().join()`.
   - Prevent: run `npx tsc --noEmit -p .` and filter only the known `barcodeCore` lines, never skip it. `safe-merge.sh` blocked the merge as designed.
 
+- **The scanner accepted the wrong device (2026-12-14)**
+  - Symptom: a sticker reading BCM03206 was accepted as BCM03203, which was out at Ward 7A. A rescan gave 3206.
+  - Cause: the camera loop accepted the first decode from a single frame, including the preprocessed (min/max-filtered) fallback pass and 1D formats, which can misdecode.
+  - Fix: a code is emitted only when two consecutive decoded frames agree (`acceptConfirmed` in `QRScanner.tsx`).
+  - Prevent: never act on one sensor frame for an identifier. Require agreement or a checksum.
+
 ## Deployment / operations
 
 23. **Red "database" light in the morning**
