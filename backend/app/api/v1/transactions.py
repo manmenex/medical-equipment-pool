@@ -24,6 +24,7 @@ from app.schemas.hn import HnInput
 from app.schemas.transaction import (
     ChangeDeviceRequest,
     CorrectionOut,
+    EditChecksRequest,
     JobAddDeviceRequest,
     JobMoveWardRequest,
     SwitchActionRequest,
@@ -313,6 +314,23 @@ async def void_transaction(
     """D28 Layer 3: void the latest transaction's dispatch or receipt."""
     tx = await borrow_service.void(
         db, transaction_id=transaction_id, user=user, reason=payload.reason, request=request
+    )
+    return CorrectionOut(transaction=tx)
+
+
+@router.post("/{transaction_id}/edit-checks", response_model=CorrectionOut)
+async def edit_transaction_checks(
+    transaction_id: uuid.UUID,
+    payload: EditChecksRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(require_roles(*EQUIPMENT_POOL_OPERATION_ROLES)),
+):
+    """D28 Layer 3: correct the accessory checklist ticks / cuff counts of the
+    latest transaction's dispatch or receipt."""
+    tx = await borrow_service.edit_checks(
+        db, transaction_id=transaction_id, user=user, reason=payload.reason, checks=payload.checks,
+        event=payload.event, request=request
     )
     return CorrectionOut(transaction=tx)
 

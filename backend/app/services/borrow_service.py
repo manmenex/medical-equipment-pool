@@ -848,6 +848,7 @@ EVENT_KIND_RECEIPT = "receipt"
 
 AUDIT_ACTION_UNDO = "transaction_undo"
 AUDIT_ACTION_VOID = "transaction_void"
+AUDIT_ACTION_EDIT_CHECKS = "transaction_edit_checks"
 AUDIT_ACTION_CHANGE_DEVICE = "transaction_change_device"
 AUDIT_ACTION_SWITCH_ACTION = "transaction_switch_action"
 
@@ -1132,6 +1133,65 @@ def _client_meta(request: Request | None) -> tuple[str | None, str | None]:
 
 def _parse_checks(raw: dict | None):
     return TypeAdapter(Checks).validate_python(raw) if raw else None
+
+
+async def edit_checks(
+    db: AsyncSession,
+    *,
+    transaction_id: uuid.UUID,
+    user,
+    reason: str,
+    checks: StandardChecks | CryoCuffChecks,
+    event: str,
+    request: Request | None = None,
+) -> BorrowTransaction:
+    """D28 "Edit checks (แก้ไขเครื่องมือเสริม)": corrects the accessory checklist
+    of the targeted event (dispatch checks of a dispatch, receipt checks of a
+    receipt). Same guards as void (reason, role/shift permission, latest
+    transaction, state guard) and one atomic audit entry. The cuff ledger follows
+    the corrected counts: a dispatch edit sets the issued counts (never below what
+    was already returned), a receipt edit swaps the returned counts."""
+    reason = _clean_reason(reason)
+    target = await _prepare_correction(db, transaction_id=transaction_id, user=user, undo=False)
+    tx = target.tx
+    if event != target.event:
+        raise CorrectionNotLatestError("Only the transaction's latest event can be edited.")
+    seen = (tx.status, tx.returned_at, tx.receipt_saved_at)
+    expected_kind = tx.checklist_kind or await checklist_service.kind_for_equipment(db, target.equipment)
+    checklist_service.ensure_kind_matches(checks, expected_kind)
+    is_dispatch = target.event == EVENT_KIND_DISPATCH
+    old_raw = tx.dispatch_checks if is_dispatch else tx.receipt_checks
+    before = {"event": target.event, "checks": old_raw}
+    new_cuffs = checks.cuffs if isinstance(checks, CryoCuffChecks) else CuffCounts()
+    old_cuffs = CuffCounts()
+    if isinstance(old_raw, dict) and old_raw.get("kind") == "cryo_cuff":
+        try:
+            old_cuffs = CryoCuffChecks.model_validate(old_raw).cuffs
+        except Exception:  # malformed stored JSON must not block a correction
+            old_cuffs = CuffCounts()
+    if is_dispatch:
+        for cuff_type, n in new_cuffs.as_dict().items():
+            if n != old_cuffs.as_dict()[cuff_type] and not await cuff_crud.set_issued(
+                db, transaction_id=tx.id, cuff_type=cuff_type, count=n
+            ):
+                await db.rollback()
+                raise InvalidInputError("Cannot issue fewer cuffs than were already returned for this transaction.")
+    elif new_cuffs != old_cuffs:
+        await cuff_service.reverse_receipt_return(db, tx.id, old_cuffs)
+        try:
+            await cuff_service.apply_return(db, tx.id, new_cuffs)
+        except Exception:
+            await db.rollback()
+            raise
+    if not await transaction_crud.set_checks(
+        db, tx, event=target.event, checks=checks.model_dump(mode="json"), checklist_kind=expected_kind,
+        expected_status=seen[0], expected_returned_at=seen[1], expected_receipt_saved_at=seen[2],
+    ):
+        await db.rollback()
+        raise CorrectionConflictError("The transaction was changed by someone else. Refresh and retry.")
+    after = {"event": target.event, "reason": reason, "checks": checks.model_dump(mode="json")}
+    await _audit(db, user=user, action=AUDIT_ACTION_EDIT_CHECKS, tx=tx, before=before, after=after, request=request)
+    return await _finish(db, transaction_id)
 
 
 async def change_device(
