@@ -1,10 +1,9 @@
 # Expansion: PM/CAL, Repair, Recall — Draft Decisions
 
-> **Status: DRAFT — awaiting Owner approval.** Nothing in this folder changes
-> any current guardrail. `AGENTS.md`, `docs/BUSINESS_RULES.md`,
-> `docs/ARCHITECTURE_GUARDRAILS.md` and `docs/ROADMAP.md` stay authoritative
-> until a Governance PR adopts these decisions (proposed IDs D49–D60, after
-> the latest logged D48).
+> **Status: approved by the Owner 2026-12-14; recorded as D49–D60 in
+> `docs/DECISION_LOG.md`, which controls.** D57 detail: no new role —
+> `administrator` and `equipment_pool_staff` use every module; the shadow/live
+> switch is administrator-only.
 
 Source: Owner discussion, 2026-12-14 (planning session, no code written).
 

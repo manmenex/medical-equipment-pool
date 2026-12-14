@@ -20,9 +20,10 @@ those decisions are history; where they conflict, the summary controls.
 
 Medical Equipment Pool is a browser/PWA system for Equipment Pool operators to
 issue pool equipment to the first receiving ward and record receipt back. It
-replaces an AppSheet spreadsheet process. It is not MEMS, Recall Monitor,
-patient/bed tracking, ward-to-ward location tracking, cleaning, PM,
-calibration, or a hospital-wide asset-lifecycle system.
+replaces an AppSheet spreadsheet process. It is not patient/bed tracking, ward-to-ward location tracking or
+cleaning. **Since D49–D60 (2026-12-14)** it also grows PM/CAL, Repair and
+Recall modules over N Smart data (N Smart stays the system of record, reached
+only by a connector worker); plan in `docs/expansion/`.
 
 Sources: `AGENTS.md`, `docs/BUSINESS_RULES.md`,
 `knowledge/adr/ADR-001-equipment-pool-scope.md`.
@@ -161,9 +162,9 @@ Durable facts as of the post-#150 state:
   code slices (through #179) are merged; PR25C (Cloudflare) is not started.
   PR26-PR34 (Owner decisions of 2026-11-25/26) are merged. As of 2026-11-28
   the baseline was `e1e57cd` (#257); as of 2026-12-14 it is `61f38a2` (#391),
-  Alembic head `0053`, Owner decisions D1-D47. Stage 2 (read-only
-  PM/CAL and Repair dashboards sourced from N Smart) is a confirmed direction
-  needing its own Governance PR. Stage 3 (replacing N Smart) is out of scope.
+  Alembic head `0053`, Owner decisions D1-D47. Stage 2 (PM/CAL →
+  Repair → Recall modules with an N Smart connector) is approved as D49–D60
+  (2026-12-14). Stage 3 (replacing N Smart) is out of scope.
 - Workflow (2026-10-13, `docs/PROJECT_WORKFLOW.md`): an Orchestrator plans,
   Sonnet implementers build, an Opus reviewer approves the exact green head
   SHA, and the Orchestrator squash-merges and reports to the Owner. Codex and

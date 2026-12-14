@@ -10340,3 +10340,72 @@ opening-balance transactions are created.
     password and registers again.
   - The password is not removed; it stays the fallback and the only way to
     register the first passkey.
+
+## 2026-12-14 — Expansion: PM/CAL, Repair and Recall modules; N Smart connector (D49–D60)
+
+- **Facts (Owner, 2026-12-14):** the Pool MVP is stable. The Owner runs three
+  standalone tools on the CES-BCM host (Python service + Google Apps Script
+  web app): NsmartPMCAL (most complete), NsmartRepair, NsmartRecall (has
+  problems: ECRI session loss, openFDA lag, matching errors). N Smart can no
+  longer be developed; re-entering ~5,000 devices and their attachments into
+  N Smart Plus is impractical. Wards report repairs in N Smart; technicians
+  accept them there; the team also opens its own repair jobs. Closing jobs in
+  N Smart is one-by-one and slow. Planning record: `docs/expansion/`.
+- **Decision (Owner, 2026-12-14):**
+  - **D49 — Repository.** Extend this repository as a modular system: Pool,
+    PM/CAL, Repair, Recall. No separate repository.
+  - **D50 — Scope.** PM/calibration, repair and recall workflows are in scope
+    as modules. Lifts "no PM/calibration/recall workflow"; ADR-001 is amended.
+  - **D51 — System of record.** N Smart stays the system of record for the
+    equipment register, repair/PM/CAL work orders and attachments. This
+    system reads it on a schedule and shows, tracks and acts on it. Stage 3
+    (replacing N Smart) stays out of scope.
+  - **D52 — Connector.** This system may read from and write to N Smart only
+    through a connector worker: a separate process, never on a web request
+    path. The core app never calls N Smart or any outside site. Writes (open
+    job, close job, bulk close ≤ 60, attach file) go through an audited
+    command queue (`pending → running → done | failed | uncertain |
+    cancelled`; `uncertain` never auto-retried) with an administrator switch
+    `shadow` (prepare, do not send) / `live`. Supersedes the 2026-10-13
+    "never writes to, calls, or depends on N Smart" and Stage 2's "read only".
+  - **D53 — Account.** The connector uses one central N Smart account; the
+    technician is chosen in the N Smart form; the signed-in user who queued
+    the command is recorded in this system's audit. Credentials live only in
+    host secrets, never in the repository or logs.
+  - **D54 — Attachments.** Attachments stay in N Smart; this system shows
+    links only. A file uploaded for "attach to N Smart" is held in temporary
+    storage (≤ 15 MB per file) only until the command is done or cancelled,
+    then deleted; its name is kept.
+  - **D55 — Register.** The equipment register covers every hospital device,
+    synced from N Smart and keyed by BCM Code. Demo/loan devices (D14/D27)
+    exist in the Pool only and are never matched to N Smart. The identifier
+    model (four identifiers) is unchanged.
+  - **D56 — States.** The four equipment states are unchanged and apply to
+    Pool devices only. Repair/PM/CAL status is separate data. At Pool
+    dispatch, a device with an open repair or overdue PM/CAL shows a warning
+    only; dispatch is not blocked (consistent with D8).
+  - **D57 — Users.** Pool staff, technicians, BME engineers and heads use the
+    same accounts. No new role: `administrator` and `equipment_pool_staff`
+    may use and edit every module, including queuing live N Smart writes;
+    `read_only` stays read-only; the shadow/live switch is
+    administrator-only. Ward staff remain non-users.
+  - **D58 — Recall worker.** The Recall worker runs on Windows (ECRI through
+    an Edge login, openFDA, Microsoft Word) and produces editable `.docx`
+    reports. It talks to the core app through the API like the connector.
+    Recall is redesigned, not ported.
+  - **D59 — Rollout.** Module order PM/CAL → Repair → Recall; each legacy
+    tool keeps running until its module replaces it, then its queue writes
+    stop so only one writer exists. No fixed deadline. Until the Repair
+    module exists, NsmartRepair uploads its battery due-date file to this
+    system's API with a scoped key.
+  - **D60 — E-Cert deferred.** E-Cert needs outside connections and is not in
+    use; not built in the PM/CAL phase.
+- **Unchanged:** HN rules (D1, D15, D29, D31) — HN never enters any module or
+  the connector; no cleaning state; receipt atomic; first-ward rule (D37);
+  Pool flows and the read-only export API.
+- **Amends:** `AGENTS.md` (MEMS/PM line), `docs/ARCHITECTURE_GUARDRAILS.md`
+  (MEMS bullet), `docs/BUSINESS_RULES.md` (rules at a glance; roles),
+  `knowledge/adr/ADR-001-equipment-pool-scope.md`, `docs/ROADMAP.md`
+  (Stage 2), `knowledge/PROJECT_MEMORY.md`.
+- **Source:** Owner planning discussion, 2026-12-14. **Status:** Approved by
+  the Owner; recorded on branch, not yet merged.

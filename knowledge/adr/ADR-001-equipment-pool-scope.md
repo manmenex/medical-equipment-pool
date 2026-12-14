@@ -1,6 +1,9 @@
 # ADR-001: Equipment Pool Scope
 
-Status: Accepted
+Status: Accepted — **amended by D49–D60 (Owner, 2026-12-14):** scope now
+also covers the PM/CAL, Repair and Recall modules over N Smart data through
+a connector worker; see `docs/DECISION_LOG.md` and `docs/expansion/`. The
+no-assignment-table rule below still applies to the Pool.
 
 ## Context
 

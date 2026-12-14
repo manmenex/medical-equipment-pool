@@ -478,10 +478,12 @@ the department host"). These items finish Roadmap PR24 on that host.
 
 Then PR24E (UAT), PR24F (Pilot) and PR24G (Go-Live) run on this host.
 
-**Stage 2 (confirmed direction, not scheduled):** bring the PM/CAL and
-Repair dashboards into this application **reading from N Smart only**.
-N Smart remains the system of record. Requires its own Governance PR that
-narrows "No MEMS integration" to "read from MEMS, never write".
+**Stage 2 (approved D49–D60, Owner 2026-12-14; superseding the earlier
+read-only wording):** PM/CAL, then Repair, then Recall as modules of this
+application. N Smart remains the system of record; a connector worker reads
+it and sends audited open/close/attach commands (shadow/live). E-Cert
+deferred. PR plan: `docs/expansion/02-pmcal-plan.md` (PM/CAL PR1–PR8; PR0 is
+this governance change). Repair and Recall plans follow.
 
 **Stage 3 (out of scope):** this system replacing N Smart as the hospital's
 system of record. Excluded by the Owner, 2026-10-13.

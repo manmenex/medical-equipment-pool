@@ -1,7 +1,7 @@
 # Expansion: PM/CAL Module — PR Plan (Draft)
 
-> DRAFT — starts only after the Governance PR adopting `00-decisions.md`
-> is merged. Reference implementation: the Owner's NsmartPMCAL tool
+> Approved direction (D49–D60, 2026-12-14); implementation starts after
+> this governance change is merged. Reference implementation: the Owner's NsmartPMCAL tool
 > (Apps Script `Code.gs` + `Index.html`, Python service exe).
 
 ## PR 0 — Governance (docs only)

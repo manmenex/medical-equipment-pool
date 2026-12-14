@@ -1,6 +1,6 @@
 # Expansion: Architecture (Draft)
 
-> DRAFT — depends on `00-decisions.md` being approved.
+> Approved direction (D49–D60, 2026-12-14). Plan, not yet built.
 
 ## Shape
 
@@ -14,7 +14,7 @@
                  │  N Smart connector worker (separate process) ───┼──► N Smart (HTTPS, central account)
                  └────────┼────────────────────────────────────────┘
                           │ same API
-                 Windows machine: Recall worker ──► openFDA, ECRI (Edge), Word (.docx)
+                 Windows (CES-BCM host or another): Recall worker ──► openFDA, ECRI (Edge), Word (.docx)
 ```
 
 - **Core app never calls N Smart or any outside site.** Workers pull work and
