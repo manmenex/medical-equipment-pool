@@ -34,7 +34,10 @@ vi.mock("@/hooks/useAuth", async () => {
 });
 vi.mock("@/hooks/useQuickPresets", () => ({ useQuickPresets: () => ({ wardIds: [], reasons: ["เสีย", "มีปัญหา", "ผิดเครื่อง", "คีย์ผิด"], canEdit: false }) }));
 vi.mock("@/services/monitor", () => ({ fetchMonitorEvents: (...a: unknown[]) => fetchMonitorEvents(...a) }));
-vi.mock("@/services/masterData", () => ({ listWards: async () => [{ id: "w1", code: "W1", name: "ICU", department_id: null }] }));
+vi.mock("@/services/masterData", () => ({
+  listWards: async () => [{ id: "w1", code: "W1", name: "ICU", department_id: null }],
+  listCategories: async () => [],
+}));
 
 function ev(id: string, over: Partial<MonitorEvent> = {}): MonitorEvent {
   return {
