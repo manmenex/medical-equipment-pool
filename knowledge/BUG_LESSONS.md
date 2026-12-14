@@ -46,6 +46,12 @@ Format per entry: **Symptom** → **Cause** → **Fix** (PR) → **Prevent**.
   - Fix (D44): the forms PDF builds report D+1 for the Night part, so Night of D = 20:00 D → 08:00 D+1; "ทั้งสองกะ" = Day D then that Night. Regression test `test_night_forms_for_date_d_are_the_night_starting_on_d`.
   - Prevent: any date+shift selector must state which 12 hours it means and be tested with events just before and after 20:00 on D-1 and D. Never reuse a "report date" window for a "shift date" selector.
 
+- **A new model was missing from `create_all` (2026-12-14, #394)**
+  - Symptom: the Playwright drills' backend failed with `no such table: user_passkeys`.
+  - Cause: `app/db/base.py` imports every model module explicitly, and the new `user_passkey` module was not added. pytest passed because the tests imported the model themselves.
+  - Fix: add the module to the `base.py` import list.
+  - Prevent: every new model file must be added to `app/db/base.py` in the same PR.
+
 ## Backend: tests and CI
 
 7. **CI failed after a rule change**
