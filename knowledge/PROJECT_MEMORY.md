@@ -8,11 +8,11 @@
 ## Current rules (read this first)
 
 The consolidated, current rule list is the "Current rules at a glance (as of
-2026-11-28)" section at the top of `docs/BUSINESS_RULES.md`. It covers states,
+2026-12-14)" section at the top of `docs/BUSINESS_RULES.md`. It covers states,
 identifiers (D14/D27), HN (D1/D15/D29), dispatch/receipt (D8, D28 corrections
 and the `voided` transaction status), Standby (D16/D25), daily reports and
 forms, legacy sheet sync (D19-D22) and the export API. Per-decision history is
-`docs/DECISION_LOG.md` (D1-D37 merged, D39, D40, D41, D42 and D43 approved; D43 demo/loan devices are excluded from the printed Equipment Verify Checklist and the printed/exported daily form "แบบบันทึกการเบิก-จ่าย Equipment Pool" (still visible in the app), and Standby per-ward count edits are saved per user and per shift (Night/Day), persist across dates until that user edits or presses "คืนค่าระบบ", with LINE text/Excel using the viewing/exporting user's values (amends D16/D40 storage); D42 the keying tool may report N Smart vs MEP mismatches (`POST /export/nsmart-mismatches`, `keying_report` scope, latest snapshot replaces the previous one), shown as a display-only list "ไม่ตรงกับ N Smart" in Reports; staff resolve through existing audited actions, no state change from this data, this system never calls N Smart; D41 defective devices need a reason (receipt and manual mark, ≤500 chars, no HN), pool staff may mark a defective device usable again (audited, optional note; not a repair workflow); D40 the Standby LINE ward selection is kept separately for Night and Day (edited counts already per date and cut-off), existing selection copied to both on migration; D39 admin may switch a device between pool and demo/loan; D37 the returning ward is stored as receipt_ward_id and used for the export receipt event, not transfer tracking; D36 the Standby LINE text is one of two different fixed templates by cut-off (Day / Night: own ward lists and order, date `dd/mm/yyyy` vs `d/m/yyyy`, Night has a blank line before BME, both end with BME / พร้อมใช้งาน / สายชาร์จ-Clamp / Pneumatic), zero shows "-", no Bed Alarms or source line in the LINE text (replaces the D35/#326 "same lines" wording); D35 the same tool may report N Smart per-type loan counts (`POST /export/type-counts`, `keying_report` scope; latest snapshot kept; Standby uses N Smart "ถูกยืม" for PNEUMATIC PUMP and the single type "ALARMS, OCCUPANCY, BED" ("Bed Alarms") in Excel + page (LINE text: only the pneumatic in-use number, D36), falls back to own count when older than 1 h) and amends D25 (Excel Stand By follows edits, system values in "ค่าระบบ", LINE text in sheet "ข้อความ LINE"); D34 the external keying tool may report keying status back (export-key scope `keying_report`, `POST /export/keying-status`), shown read-only per dispatch/receipt in Monitor and history, this system never calls N Smart; D30 long-outstanding read-only report,
+`docs/DECISION_LOG.md` (D1-D47 merged; D44 the Night shift of selected date D prints 20:00 D to 08:00 D+1 on the daily forms; D45 admin "อัพเดทระบบ" button delegates the Production GO per version to admin accounts; D46 30-day sign-in and admin sign-out on every device; D47 audited edit-checks correction; D43 demo/loan devices are excluded from the printed Equipment Verify Checklist and the printed/exported daily form "แบบบันทึกการเบิก-จ่าย Equipment Pool" (still visible in the app), and Standby per-ward count edits are saved per user and per shift (Night/Day), persist across dates until that user edits or presses "คืนค่าระบบ", with LINE text/Excel using the viewing/exporting user's values (amends D16/D40 storage); D42 the keying tool may report N Smart vs MEP mismatches (`POST /export/nsmart-mismatches`, `keying_report` scope, latest snapshot replaces the previous one), shown as a display-only list "ไม่ตรงกับ N Smart" in Reports; staff resolve through existing audited actions, no state change from this data, this system never calls N Smart; D41 defective devices need a reason (receipt and manual mark, ≤500 chars, no HN), pool staff may mark a defective device usable again (audited, optional note; not a repair workflow); D40 the Standby LINE ward selection is kept separately for Night and Day (edited counts already per date and cut-off), existing selection copied to both on migration; D39 admin may switch a device between pool and demo/loan; D37 the returning ward is stored as receipt_ward_id and used for the export receipt event, not transfer tracking; D36 the Standby LINE text is one of two different fixed templates by cut-off (Day / Night: own ward lists and order, date `dd/mm/yyyy` vs `d/m/yyyy`, Night has a blank line before BME, both end with BME / พร้อมใช้งาน / สายชาร์จ-Clamp / Pneumatic), zero shows "-", no Bed Alarms or source line in the LINE text (replaces the D35/#326 "same lines" wording); D35 the same tool may report N Smart per-type loan counts (`POST /export/type-counts`, `keying_report` scope; latest snapshot kept; Standby uses N Smart "ถูกยืม" for PNEUMATIC PUMP and the single type "ALARMS, OCCUPANCY, BED" ("Bed Alarms") in Excel + page (LINE text: only the pneumatic in-use number, D36), falls back to own count when older than 1 h) and amends D25 (Excel Stand By follows edits, system values in "ค่าระบบ", LINE text in sheet "ข้อความ LINE"); D34 the external keying tool may report keying status back (export-key scope `keying_report`, `POST /export/keying-status`), shown read-only per dispatch/receipt in Monitor and history, this system never calls N Smart; D30 long-outstanding read-only report,
 D31 HN retention and monthly backups; D33 ward correction emits export events (compensating correction + new dispatch) once the dispatch is visible; D32 Item No QR also accepts the one hospital N Smart asset-page URL form, strict parse, URL never stored/logged/fetched). The sections below that predate
 those decisions are history; where they conflict, the summary controls.
 
@@ -160,14 +160,27 @@ Durable facts as of the post-#150 state:
   (read-only export API, #156), PR25D (offline design, #154) and the PR25E
   code slices (through #179) are merged; PR25C (Cloudflare) is not started.
   PR26-PR34 (Owner decisions of 2026-11-25/26) are merged. As of 2026-11-28
-  the baseline is `e1e57cd` (#257). Stage 2 (read-only
+  the baseline was `e1e57cd` (#257); as of 2026-12-14 it is `61f38a2` (#391),
+  Alembic head `0053`, Owner decisions D1-D47. Stage 2 (read-only
   PM/CAL and Repair dashboards sourced from N Smart) is a confirmed direction
   needing its own Governance PR. Stage 3 (replacing N Smart) is out of scope.
 - Workflow (2026-10-13, `docs/PROJECT_WORKFLOW.md`): an Orchestrator plans,
   Sonnet implementers build, an Opus reviewer approves the exact green head
   SHA, and the Orchestrator squash-merges and reports to the Owner. Codex and
   ChatGPT are no longer part of the project. CI runs backend tests in
-  parallel shards.
+  parallel shards. Since 2026-12-13 ("Token budget", `docs/PROJECT_WORKFLOW.md`)
+  PRs are sized into lanes S/M/L and merged only through
+  `scripts/safe-merge.sh <pr> <sha>`, which re-checks head SHA, all 18 required
+  check-runs and mergeability at merge time.
+- Updates (D45, 2026-12-08): Settings has an admin-only "อัพเดทระบบ" card;
+  pressing it is the Owner's delegated Production GO for the newest green
+  base-branch version. The app only writes a request file; a host-side agent
+  (`deployment/local-staging/update-agent.ps1`, installed with
+  `install-update-agent.ps1`) runs `update-online.ps1`, which pulls
+  CI-prebuilt GHCR images (workflow `Prebuilt images (GHCR)`) and falls back to
+  a local build. Never use `update.ps1` to restart. D46 (2026-12-14): sign-ins
+  last 30 days; administrators can revoke all of a user's sessions
+  (`users.session_version`).
 - Security baseline now includes self-service password change, a temporary
   first-login password enforced by the backend, and account lockout (#144,
   #148). Backups run hourly with tiered retention (#143); the RPO <= 1h target

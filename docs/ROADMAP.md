@@ -7,12 +7,13 @@
 
 ## Current baseline
 
-**Current baseline (as of 2026-11-28): `e1e57cd`** — GitHub PR **#257**
-("D28 scan prompts, undo toast, correction menu"), the head of
-`claude/medical-equipment-pool-0c7fz0` when this section was refreshed. A
+**Current baseline (as of 2026-12-14): `61f38a2`** — GitHub PR **#391**
+("Smart ward suggestions on Borrow and Return ward chips"), the head of
+`claude/medical-equipment-pool-0c7fz0` when this section was refreshed
+(previous refresh: `e1e57cd`, #257, 2026-11-28). A
 squash SHA becomes authoritative on merge; no separate "baseline adoption" PR
-is created. Owner decisions D30 (long-outstanding report, GitHub PR #258)
-and D31 (HN retention, monthly backups, GitHub PR #263) are merged.
+is created. Owner decisions D1-D47 are merged (D30-D47 are GitHub PRs
+#258-#383; summary in `docs/BUSINESS_RULES.md`, history in `docs/DECISION_LOG.md`).
 
 **Chain since #150** (details in the Completed table below): #151–#153 docs
 consolidation → #155 PR25A → #156 PR25B → #154 PR25D design → #158–#179 PR25E
@@ -20,14 +21,18 @@ offline slices → #180–#184 CES-BCM host setup → #185–#198 demo/legacy sh
 sync, lockout toggle, Tailscale Funnel, admin user management, import helpers
 → #203–#217 Owner decisions D1–D16 (PR26–PR34) → #220–#251 reports, forms and
 sheet-sync refinements (D17–D27) → #252–#257 D28 undo/void/corrections, and
-D29 (HN to the N Smart keying tool; app/sheet origin on export events).
+D29 (HN to the N Smart keying tool; app/sheet origin on export events)
+→ #258–#391 D30–D47: reports, keying report-back (D34–D36, D42), receipt ward
+(D37), forms and Standby (D40, D43, D44), defective reason (D41), admin update
+button (D45), 30-day sessions (D46), edit-checks (D47), plus Monitor/entry UI
+and performance work, prebuilt GHCR images and the S/M/L token-budget workflow.
 
-**Where things stand (as of 2026-11-28):** Roadmap PR1–PR23 are complete.
+**Where things stand (as of 2026-12-14):** Roadmap PR1–PR23 are complete.
 PR25A, PR25B, PR25D and the PR25E code slices (B0–S6, D1, E1 code) are
 merged, as are PR26–PR34 (Owner decisions of 2026-11-25/26). The system runs
 on the CES-BCM Windows host (`C:\MEP\app`, `deployment/local-staging`) for
 UAT/demo, reached through Tailscale Funnel (PR25C-demo); updates go through
-`update-online.ps1` with a GitHub ZIP. The legacy Google Sheet shadow sync
+`update-online.ps1` with a GitHub ZIP (CI-prebuilt GHCR images, local-build fallback), started by an administrator from Settings "อัพเดทระบบ" via the host update agent since D45. The legacy Google Sheet shadow sync
 runs alongside the app. Login lockout is off by Owner decision (#191).
 PR25C (Cloudflare Tunnel + Access), PR24E (UAT), PR24F (Pilot) and PR24G
 (Go-Live) are not complete and no Production Go decision has been authorized;
