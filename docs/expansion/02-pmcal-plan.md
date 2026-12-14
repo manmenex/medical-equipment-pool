@@ -56,11 +56,14 @@ connector; Pool rules otherwise unchanged.
 
 ## PR 7 — Battery due dates
 
-- Derived from the battery master list + closed battery-replacement repairs
-  (repair date from result text, else close date; checks do not count);
-  manual Y/N decisions for unclear jobs.
-- Full use needs Repair sync; until then, master list only.
-- **Tests:** derivation rules; manual decision overrides.
+- Use the battery data the legacy NsmartRepair tool already produces today
+  (`battery_effective.json`: master list + closed battery-replacement
+  repairs, with its manual Y/N decisions). The connector worker pushes it
+  as-is each sync; no waiting for the Repair module (Owner 2026-12-14).
+- When the Repair module replaces NsmartRepair, the derivation (repair date
+  from result text, else close date; checks do not count; manual Y/N for
+  unclear jobs) moves into this system.
+- **Tests:** import upsert by BCM Code; due/overdue display; stale-data notice when the legacy file is old.
 
 ## PR 8 — Pool dispatch warning
 
