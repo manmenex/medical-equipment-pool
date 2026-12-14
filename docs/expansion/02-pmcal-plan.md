@@ -32,9 +32,13 @@ connector; Pool rules otherwise unchanged.
 - **Status (2026-12-14, on branch):** API side and worker (`backend/app/connector`,
   `python -m app.connector --once|--loop`, off unless
   `NSMART_CONNECTOR_ENABLED=true`) done and tested with a fake N Smart.
-  **Open:** the N Smart login/page parsing (`HtmlNsmartSource`) must be ported
-  from the NsmartPMCAL Python source, which was not supplied (only the built
-  exe); until then the worker reports "not ported" and sends no data.
+  N Smart login + PM/CAL list parsing ported from the NsmartPMCAL source
+  (`app/connector/nsmart_http.py`, `nsmart_pages.py`, `html_source.py`;
+  read-only GET guard kept; TLS verified by default, `NSMART_VERIFY_TLS`).
+  `has_attachment` = N Smart Document filter ("any file"); the legacy
+  per-job document-page check is not ported. **Open:** the hospital-wide
+  register reader is in NsmartRepair, not NsmartPMCAL, so the `devices` job
+  reports "not ported" until that code is supplied.
   Deployment wiring (compose service) not yet added.
 
 ## PR 3 — PM/CAL screens

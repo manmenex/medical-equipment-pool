@@ -35,6 +35,8 @@ class ConnectorConfig:
     nsmart_password: str
     schedule: Schedule
     host: str
+    pmcal_year: int
+    verify_tls: bool
     batch_size: int = 500
 
     def __repr__(self) -> str:  # never print secrets
@@ -61,7 +63,11 @@ def load_config(env=os.environ) -> ConnectorConfig:
         interval = int(env.get("NSMART_SYNC_INTERVAL_SECONDS", "3600"))
     except ValueError as e:
         raise ConnectorConfigError("NSMART_SYNC_DAYS / NSMART_SYNC_INTERVAL_SECONDS invalid") from e
-    if not days <= set(range(7)) or interval < 300:
+    try:
+        year = int(env.get("NSMART_PMCAL_YEAR") or datetime.now(BANGKOK).year)
+    except ValueError as e:
+        raise ConnectorConfigError("NSMART_PMCAL_YEAR invalid") from e
+    if not days <= set(range(7)) or interval < 300 or not 2000 <= year <= 2100:
         raise ConnectorConfigError("NSMART_SYNC_DAYS must be 0-6; interval at least 300 seconds")
     return ConnectorConfig(
         enabled=(env.get("NSMART_CONNECTOR_ENABLED", "").strip().lower() in _TRUE),
@@ -73,4 +79,8 @@ def load_config(env=os.environ) -> ConnectorConfig:
         schedule=Schedule(days, _hhmm(env.get("NSMART_SYNC_START", "08:00"), "NSMART_SYNC_START"),
                           _hhmm(env.get("NSMART_SYNC_END", "18:00"), "NSMART_SYNC_END"), interval),
         host=(env.get("NSMART_CONNECTOR_HOST") or os.uname().nodename)[:100],
+        pmcal_year=year,
+        # Default verify; the legacy tool ran with verification off. Set
+        # NSMART_VERIFY_TLS=false only if N Smart's certificate fails.
+        verify_tls=(env.get("NSMART_VERIFY_TLS", "true").strip().lower() in _TRUE),
     )

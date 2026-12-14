@@ -1,9 +1,10 @@
 """D52 (PM/CAL PR2): payloads the N Smart connector worker sends, and the
 sync status users read. extra="forbid" everywhere: no HN or other field."""
+import json
 from datetime import date, datetime
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 PmcalKind = Literal["PM", "CAL"]
 SyncJob = Literal["devices", "pmcal"]
@@ -65,8 +66,16 @@ class FormOptionsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     form: str = Field(min_length=1, max_length=30, pattern=r"^[a-z0-9_]+$")
-    options: dict[str, list[str]] = Field(max_length=50)
+    # Legacy shape: {key: [[value, text], ...], key_by: {child: parent}}.
+    options: dict[str, Any] = Field(max_length=50)
     synced_at: AwareDatetime
+
+    @field_validator("options")
+    @classmethod
+    def _small(cls, v):
+        if len(json.dumps(v, ensure_ascii=False)) > 200_000:
+            raise ValueError("options too large")
+        return v
 
 
 class SyncStatusIn(BaseModel):

@@ -9,7 +9,8 @@ import pytest
 
 from app.connector.config import BANGKOK, ConnectorConfigError, load_config
 from app.connector.mep_client import MepClient
-from app.connector.nsmart_source import HtmlNsmartSource, NsmartError
+from app.connector.html_source import HtmlNsmartSource
+from app.connector.nsmart_source import NsmartError
 from app.connector.runner import run_pass
 from app.schemas.export import NsmartDeviceBatch, NsmartFullSyncComplete
 from app.schemas.nsmart_sync import FormOptionsIn, PmcalFullSyncComplete, PmcalJobBatch, SyncStatusIn
@@ -134,12 +135,6 @@ def test_mep_rejection_is_reported_without_raw_text():
     assert "secret" not in json.dumps(sent)
 
 
-def test_unported_html_source_refuses_instead_of_guessing(api):
-    mep, calls = api
-    rep = run_pass(HtmlNsmartSource("https://n", "u", "p"), mep, host="h")
-    assert not rep.devices_ok and _status(calls, "devices")["error"] == HtmlNsmartSource.PORT_PENDING
-
-
 ENV = {"MEP_API_URL": "http://backend:8000/api/v1/", "MEP_NSMART_API_KEY": "mep_x", "NSMART_BASE_URL": "https://ns",
        "NSMART_USERNAME": "central", "NSMART_PASSWORD": "pw-secret"}
 
@@ -154,11 +149,13 @@ def test_config_defaults_window_and_no_secret_in_repr():
     assert not s.in_window(mon_9.replace(hour=19))
     assert not s.in_window(mon_9 + timedelta(days=6))        # Sunday
     assert not load_config(ENV).enabled                      # disabled by default
+    assert cfg.verify_tls is True and cfg.pmcal_year >= 2026
+    assert load_config({**ENV, "NSMART_VERIFY_TLS": "false", "NSMART_PMCAL_YEAR": "2027"}).pmcal_year == 2027
 
 
 @pytest.mark.parametrize("bad", [
     {"NSMART_PASSWORD": ""}, {"NSMART_SYNC_DAYS": "7"}, {"NSMART_SYNC_INTERVAL_SECONDS": "60"},
-    {"NSMART_SYNC_START": "8am"},
+    {"NSMART_SYNC_START": "8am"}, {"NSMART_PMCAL_YEAR": "26"},
 ])
 def test_config_errors_are_fixed_text(bad):
     with pytest.raises(ConnectorConfigError) as e:

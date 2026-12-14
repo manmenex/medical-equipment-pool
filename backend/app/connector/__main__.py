@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 
 from app.connector.config import ConnectorConfigError, load_config
 from app.connector.mep_client import MepClient
-from app.connector.nsmart_source import HtmlNsmartSource
+from app.connector.html_source import HtmlNsmartSource
 from app.connector.runner import run_pass
 
 logger = logging.getLogger("nsmart_connector")
@@ -33,7 +33,8 @@ def main(argv=None) -> int:
         return 2
 
     def one() -> bool:
-        source = HtmlNsmartSource(cfg.nsmart_base_url, cfg.nsmart_username, cfg.nsmart_password)
+        source = HtmlNsmartSource(cfg.nsmart_base_url, cfg.nsmart_username, cfg.nsmart_password,
+                                  year=cfg.pmcal_year, verify_tls=cfg.verify_tls)
         mep = MepClient(cfg.mep_api_url, cfg.mep_api_key)
         try:
             rep = run_pass(source, mep, host=cfg.host, batch_size=cfg.batch_size)

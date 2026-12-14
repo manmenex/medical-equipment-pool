@@ -20,25 +20,3 @@ class NsmartSource(Protocol):
     def iter_pmcal(self, kind: str) -> Iterator[dict]: ...
     def form_options(self) -> dict[str, dict[str, list[str]]]: ...
     def close(self) -> None: ...
-
-
-class HtmlNsmartSource:
-    PORT_PENDING = "N Smart page parsing not ported yet (needs the NsmartPMCAL source)"
-
-    def __init__(self, base_url: str, username: str, password: str):
-        self._base_url, self._username, self._password = base_url, username, password
-
-    def login(self) -> None:
-        raise NsmartError(self.PORT_PENDING)
-
-    def iter_devices(self) -> Iterator[dict]:
-        raise NsmartError(self.PORT_PENDING)
-
-    def iter_pmcal(self, kind: str) -> Iterator[dict]:
-        raise NsmartError(self.PORT_PENDING)
-
-    def form_options(self) -> dict[str, dict[str, list[str]]]:
-        raise NsmartError(self.PORT_PENDING)
-
-    def close(self) -> None:
-        pass
