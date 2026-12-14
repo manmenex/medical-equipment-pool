@@ -7,6 +7,7 @@ import { HnField, HnIndicator } from "@/components/entry/HnField";
 import { QuickReceiptModal } from "@/components/entry/InlineSwitchModals";
 import { resolveBcmText } from "@/components/entry/lookup";
 import { ScanCountHeading } from "@/components/entry/ScanCountHeading";
+import { ENTRY_ACCENT, PageTitle } from "@/components/entry/PageTitle";
 import { ScanBar, type ScanOutcome } from "@/components/entry/ScanBar";
 import { useWardRefs } from "@/components/entry/useWardRefs";
 import { WardSection } from "@/components/entry/WardSection";
@@ -366,7 +367,7 @@ export function BorrowPage() {
   return (
     <div className="mx-auto flex max-w-md flex-col gap-3 pb-6">
       {offline && <OfflineStaleGate />}
-      <h1 className="text-lg font-semibold">เบิกจ่ายเครื่องมือ</h1>
+      <PageTitle accent="borrow">เบิกจ่ายเครื่องมือ</PageTitle>
 
       <WardSection
         title="หอผู้ป่วย"
@@ -380,7 +381,7 @@ export function BorrowPage() {
         onExpand={() => setWardCollapsed(false)}
       />
 
-      <section className="surface rounded-xl border p-3" aria-label="สแกนเครื่อง">
+      <section data-testid="scan-card" className={`surface rounded-xl border p-3 ${ENTRY_ACCENT.borrow.border}`} aria-label="สแกนเครื่อง">
         <ScanCountHeading count={items.length} />
         <ScanBar onBcm={addByBcm} onQr={(r) => addByQr(r)} busy={adding} offline={offline} onScanningChange={setWardCollapsed} />
         {notice && (
@@ -489,7 +490,7 @@ export function BorrowPage() {
           type="button"
           onClick={() => void submit()}
           disabled={submitting || items.length === 0 || !wardId}
-          className="w-full sm:w-auto sm:min-w-[12rem] sm:px-6 rounded-xl bg-status-borrowed py-3 text-base font-semibold text-white disabled:opacity-50"
+          data-testid="confirm-button" className={`w-full sm:w-auto sm:min-w-[12rem] sm:px-6 rounded-xl py-3 text-base font-semibold text-white disabled:opacity-50 ${ENTRY_ACCENT.borrow.button}`}
         >
           {submitting ? "กำลังบันทึก..." : `ยืนยันการเบิกจ่าย (${items.length} เครื่อง)`}
         </button>

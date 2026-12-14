@@ -8,6 +8,7 @@ import { CheckGlyphs, ItemEditPanel } from "@/components/entry/ItemEditPanel";
 import { resolveBcmText } from "@/components/entry/lookup";
 import { ScanCountHeading } from "@/components/entry/ScanCountHeading";
 import { STATUS_LABELS } from "@/components/StatusBadge";
+import { ENTRY_ACCENT, PageTitle } from "@/components/entry/PageTitle";
 import { ScanBar, type ScanOutcome } from "@/components/entry/ScanBar";
 import { useWardRefs } from "@/components/entry/useWardRefs";
 import { WardSection } from "@/components/entry/WardSection";
@@ -350,7 +351,7 @@ export function ReturnPage() {
   return (
     <div className="mx-auto flex max-w-md flex-col gap-3 pb-6">
       {offline && <OfflineStaleGate />}
-      <h1 className="text-lg font-semibold">รับคืนเครื่องมือ</h1>
+      <PageTitle accent="return">รับคืนเครื่องมือ</PageTitle>
 
       <div role="tablist" className="grid grid-cols-2 gap-2">
         {(
@@ -364,7 +365,7 @@ export function ReturnPage() {
             role="tab"
             aria-selected={tab === k}
             onClick={() => setTab(k)}
-            className={`min-h-11 rounded-lg px-3 py-2 text-sm font-medium ${tab === k ? "bg-status-borrowed/15 text-status-borrowed" : "surface"}`}
+            className={`min-h-11 rounded-lg px-3 py-2 text-sm font-medium ${tab === k ? ENTRY_ACCENT.return.tab : "surface"}`}
           >
             {label}
           </button>
@@ -422,7 +423,7 @@ export function ReturnPage() {
             </section>
           )}
 
-          <section className="surface rounded-xl border p-3" aria-label="สแกนเครื่อง">
+          <section data-testid="scan-card" className={`surface rounded-xl border p-3 ${ENTRY_ACCENT.return.border}`} aria-label="สแกนเครื่อง">
             <ScanCountHeading count={items.length} />
             <ScanBar onBcm={addByBcm} onQr={(r) => addByQr(r)} busy={adding} offline={offline} onScanningChange={setWardCollapsed} />
             {notice && (
@@ -566,7 +567,7 @@ export function ReturnPage() {
               type="button"
               onClick={() => void submit()}
               disabled={submitting || items.length === 0}
-              className="w-full sm:w-auto sm:min-w-[12rem] sm:px-6 rounded-xl bg-status-available py-3 text-base font-semibold text-white disabled:opacity-50"
+              data-testid="confirm-button" className={`w-full sm:w-auto sm:min-w-[12rem] sm:px-6 rounded-xl py-3 text-base font-semibold text-white disabled:opacity-50 ${ENTRY_ACCENT.return.button}`}
             >
               {submitting ? "กำลังบันทึก..." : `ยืนยันการรับคืน (${items.length} เครื่อง)`}
             </button>

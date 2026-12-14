@@ -120,6 +120,14 @@ async function pickWard(user: ReturnType<typeof userEvent.setup>, query: string)
 }
 
 describe("receipt screen", () => {
+  it("has the green page colour identity on title, card and confirm button", async () => {
+    renderPage();
+    expect(screen.getByTestId("page-title")).toHaveAttribute("data-accent", "return");
+    expect(screen.getByTestId("page-title").className).toMatch(/green/);
+    expect(screen.getByTestId("scan-card").className).toMatch(/green/);
+    expect(screen.getByTestId("confirm-button").className).toMatch(/green/);
+  });
+
   it("uses the receipt wording, and adds a compact row from a BCM scan", async () => {
     const user = userEvent.setup();
     renderPage();

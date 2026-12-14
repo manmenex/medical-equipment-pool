@@ -34,10 +34,21 @@ export function pickExactBcm(list: BcmSuggestion[], text: string): BcmSuggestion
   return sameNumber.length === 1 ? sameNumber[0] : null;
 }
 
-/** Resolves typed or scanner-typed BCM text to one device by exact code only; null when none or ambiguous. */
+/**
+ * Resolves typed or scanner-typed BCM text to one device by exact code only; null when none or ambiguous.
+ *
+ * Cache first: an exact match in the offline BCM list resolves at once with no network round trip (the caller
+ * still reads the device from the server by id, so its state is confirmed there). A cache miss, an ambiguous
+ * match or an unreadable cache falls through to the server search, so a freshly added device is still found.
+ */
 export async function resolveBcmText(text: string, offline: boolean): Promise<BcmSuggestion | null> {
   const q = text.trim();
   if (!q) return null;
-  const list = offline ? await searchCachedBcm(q, LOOKUP_LIMIT) : await searchBcmSuggestions(q, LOOKUP_LIMIT);
-  return pickExactBcm(list, q);
+  try {
+    const cached = pickExactBcm(await searchCachedBcm(q, LOOKUP_LIMIT), q);
+    if (cached || offline) return cached;
+  } catch (err) {
+    if (offline) throw err;
+  }
+  return pickExactBcm(await searchBcmSuggestions(q, LOOKUP_LIMIT), q);
 }

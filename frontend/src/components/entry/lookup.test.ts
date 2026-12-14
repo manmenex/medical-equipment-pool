@@ -15,6 +15,11 @@ import { pickExactBcm, resolveBcmText } from "@/components/entry/lookup";
 
 const s = (bcm_code: string) => ({ id: `id-${bcm_code}`, bcm_code });
 
+beforeEach(() => {
+  searchBcmSuggestions.mockReset();
+  searchCachedBcm.mockReset();
+});
+
 describe("pickExactBcm", () => {
   it("never accepts a near code: a scan of 3206 is not 3203", () => {
     expect(pickExactBcm([s("BCM03203")], "BCM03206")).toBeNull();
@@ -67,5 +72,28 @@ describe("resolveBcmText", () => {
     searchCachedBcm.mockResolvedValue([s("BCM03206")]);
     expect((await resolveBcmText("BCM03206", false))?.id).toBe("id-BCM03206");
     expect((await resolveBcmText("BCM03206", true))?.id).toBe("id-BCM03206");
+  });
+});
+
+describe("resolveBcmText cache first", () => {
+  it("online: an exact cached match resolves without waiting for the network", async () => {
+    searchCachedBcm.mockResolvedValue([s("BCM03206")]);
+    searchBcmSuggestions.mockReturnValue(new Promise(() => {})); // never settles
+    expect((await resolveBcmText("BCM03206", false))?.id).toBe("id-BCM03206");
+    expect(searchBcmSuggestions).not.toHaveBeenCalled();
+  });
+
+  it("online: a cache miss or a near-code cache hit falls through to the server", async () => {
+    searchCachedBcm.mockResolvedValue([s("BCM03203")]);
+    searchBcmSuggestions.mockResolvedValue([s("BCM03206")]);
+    expect((await resolveBcmText("BCM03206", false))?.id).toBe("id-BCM03206");
+    expect(searchBcmSuggestions).toHaveBeenCalledTimes(1);
+  });
+
+  it("online: an unreadable cache still falls through to the server; empty text does nothing", async () => {
+    searchCachedBcm.mockRejectedValue(new Error("idb"));
+    searchBcmSuggestions.mockResolvedValue([s("BCM03206")]);
+    expect((await resolveBcmText("BCM03206", false))?.id).toBe("id-BCM03206");
+    expect(await resolveBcmText("  ", false)).toBeNull();
   });
 });

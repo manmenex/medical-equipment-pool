@@ -148,6 +148,14 @@ async function addBcm(user: ReturnType<typeof userEvent.setup>, bcm: string) {
 }
 
 describe("dispatch screen layout", () => {
+  it("has the blue page colour identity on title, card and confirm button", async () => {
+    renderPage();
+    expect(screen.getByTestId("page-title")).toHaveAttribute("data-accent", "borrow");
+    expect(screen.getByTestId("page-title").className).toMatch(/blue/);
+    expect(screen.getByTestId("scan-card").className).toMatch(/blue/);
+    expect(screen.getByTestId("confirm-button").className).toMatch(/blue/);
+  });
+
   it("shows the 3 sections, shift chip, note input and no HN text until an item is open", async () => {
     renderPage();
     expect(screen.getByRole("heading", { name: "หอผู้ป่วย" })).toBeInTheDocument();
