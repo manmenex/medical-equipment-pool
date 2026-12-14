@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { PlusEditorButton, QuickWardsEditor } from "@/components/QuickPresetEditors";
 import { useQuickPresets } from "@/hooks/useQuickPresets";
+import { useWardSuggestions, type WardSuggestionKind } from "@/hooks/useWardSuggestions";
 import { rankWards, SCORE, scoreWard } from "@/lib/wardMatch";
 import { ShiftChip } from "@/components/entry/ShiftChip";
 import { useUiStore } from "@/store/uiStore";
@@ -21,6 +22,8 @@ interface WardSectionProps {
   collapsed?: boolean;
   /** Tapping the compact line asks the parent to expand the card again. */
   onExpand?: () => void;
+  /** Owner 2026-12-14: smart ward chips for this kind of entry (Borrow = dispatch, Return = receipt). */
+  suggestKind?: WardSuggestionKind;
 }
 
 const inputCls = "min-h-11 w-full rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 text-sm";
@@ -38,6 +41,7 @@ export function WardSection({
   onContact,
   collapsed = false,
   onExpand,
+  suggestKind,
 }: WardSectionProps) {
   const wardUsage = useUiStore((s) => s.wardUsage);
   const lastWard = useUiStore((s) => s.lastWard);
@@ -51,6 +55,7 @@ export function WardSection({
   const listId = `${uid}-ward-listbox`;
   const optId = (i: number) => `${uid}-ward-opt-${i}`;
   const { wardIds: pinnedIds } = useQuickPresets();
+  const suggestions = useWardSuggestions(suggestKind);
 
   // Keep the text in step when the parent selects a ward (e.g. chips, restore).
   useEffect(() => {
@@ -87,22 +92,29 @@ export function WardSection({
     return top;
   };
 
+  // Smart suggestions come first; the user's configured quick wards follow (deduped).
+  // Without a suggestion source (or while it is empty) the old usage chips remain.
+  const starred = useMemo(
+    () => new Set(suggestions.filter((s) => s.reason !== "neighbour").map((s) => s.ward_id)),
+    [suggestions],
+  );
   const chips = useMemo(() => {
-    const byUse = wards
-      .filter((w) => (wardUsage[w.id] ?? 0) > 0)
-      .sort((a, b) => (wardUsage[b.id] ?? 0) - (wardUsage[a.id] ?? 0));
-    const list = byUse.slice(0, 4);
-    if (list.length === 0 && lastWard) {
-      const w = wards.find((x) => x.id === lastWard);
-      if (w) list.push(w);
-    }
-    // Admin-configured quick wards follow the usage chips, in the configured order.
-    for (const id of pinnedIds) {
-      const w = wards.find((x) => x.id === id);
+    const list: Ward[] = [];
+    const add = (w: Ward | undefined) => {
       if (w && !list.some((x) => x.id === w.id)) list.push(w);
+    };
+    for (const s of suggestions) add(wards.find((x) => x.id === s.ward_id));
+    if (list.length === 0) {
+      const byUse = wards
+        .filter((w) => (wardUsage[w.id] ?? 0) > 0)
+        .sort((a, b) => (wardUsage[b.id] ?? 0) - (wardUsage[a.id] ?? 0));
+      byUse.slice(0, 4).forEach(add);
+      if (list.length === 0 && lastWard) add(wards.find((x) => x.id === lastWard));
     }
+    // Admin-configured quick wards follow, in the configured order.
+    for (const id of pinnedIds) add(wards.find((x) => x.id === id));
     return list;
-  }, [wards, wardUsage, lastWard, pinnedIds]);
+  }, [wards, wardUsage, lastWard, pinnedIds, suggestions]);
 
   const choose = (w: Ward) => {
     onWardChange(w.id);
@@ -213,6 +225,11 @@ export function WardSection({
                 w.id === wardId ? "border-status-borrowed bg-status-borrowed/15 text-status-borrowed" : "border-[var(--border)]"
               }`}
             >
+              {starred.has(w.id) && (
+                <span aria-hidden="true" className="mr-1 opacity-70">
+                  ★
+                </span>
+              )}
               {w.name}
             </button>
           ))}

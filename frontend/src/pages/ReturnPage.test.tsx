@@ -50,6 +50,7 @@ const receiptBatch = vi.fn();
 const dispatchBatch = vi.fn();
 const undoTransaction = vi.fn();
 
+vi.mock("@/hooks/useWardSuggestions", () => ({ useWardSuggestions: () => [] }));
 vi.mock("@/services/equipment", () => ({
   getEquipment: (...a: unknown[]) => getEquipment(...a),
   resolveEquipmentByQr: (...a: unknown[]) => resolveEquipmentByQr(...a),

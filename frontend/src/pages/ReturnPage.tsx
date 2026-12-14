@@ -381,6 +381,7 @@ export function ReturnPage() {
             wards={wards}
             wardId={wardId}
             onWardChange={setWardId}
+            suggestKind="receipt"
             contact={contact}
             onContact={setContact}
             collapsed={wardCollapsed}

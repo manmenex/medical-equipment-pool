@@ -32,6 +32,7 @@ from app.api.v1 import (
     system,
     transactions,
     users,
+    ward_suggestions,
 )
 
 api_router = APIRouter()
@@ -49,6 +50,7 @@ api_router.include_router(standby_summary.router)
 api_router.include_router(reports.router)
 api_router.include_router(report_options.router)
 api_router.include_router(users.router)
+api_router.include_router(ward_suggestions.router)
 api_router.include_router(master_data.router)
 api_router.include_router(audit.router)
 api_router.include_router(app_settings.router)
