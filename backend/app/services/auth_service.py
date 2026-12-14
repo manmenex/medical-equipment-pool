@@ -11,6 +11,9 @@ from app.core.audit import (
     AUDIT_ACTION_LOGIN_SUCCESS,
     AUDIT_ACTION_LOGOUT,
     AUDIT_ACTION_PASSWORD_CHANGE,
+    AUDIT_ACTION_SESSIONS_REVOKED,
+    AUDIT_ENTITY_USER,
+    record_audit_event,
     AUDIT_ACTION_TOKEN_REFRESH,
     AUDIT_ENTITY_AUTH,
     commit_best_effort,
@@ -18,12 +21,18 @@ from app.core.audit import (
 )
 from app.core.config import settings
 from app.core.exceptions import DomainError
-from app.core.redis import is_refresh_token_valid, revoke_refresh_token, store_refresh_token
+from app.core.redis import (
+    is_refresh_token_valid,
+    revoke_all_refresh_tokens_for_user,
+    revoke_refresh_token,
+    store_refresh_token,
+)
 from app.core.security import (
     create_access_token,
     create_refresh_token,
     decode_token,
     hash_password,
+    token_session_version_ok,
     verify_password,
 )
 from app.crud import user as user_crud
@@ -196,6 +205,7 @@ async def change_password(
 
     user.password_hash = hash_password(new_password)
     user.must_change_password = False
+    user.session_version = (user.session_version or 0) + 1  # D46: sign out every other device
     # They proved they know the current password to get here, so any
     # accumulated failures were their own typing, not an attack.
     await _clear_failed_attempts(db, user)
@@ -213,7 +223,48 @@ async def change_password(
     # believe their new password works and discover otherwise at the next
     # login, possibly after discarding the old one.
     await db.commit()
+    await revoke_all_refresh_tokens_for_user(str(user.id))
     return user
+
+
+async def revoke_user_sessions(
+    db: AsyncSession, target: User, *, actor_id: uuid.UUID, request: Request | None = None
+) -> None:
+    """D46: revoke every existing session of ``target`` and audit it (actor,
+    target, time; never token values). Commits."""
+    await bump_session_version(db, target)
+    await record_audit_event(
+        db,
+        actor_user_id=actor_id,
+        action=AUDIT_ACTION_SESSIONS_REVOKED,
+        entity_type=AUDIT_ENTITY_USER,
+        entity_id=target.id,
+        request=request,
+    )
+    await db.commit()
+    await revoke_all_refresh_tokens_for_user(str(target.id))
+
+
+async def reissue_session(user: User, role_name: str) -> tuple[str, str]:
+    """Fresh access + refresh token for ``user`` at its CURRENT session version
+    (used after a self password change, which signs out every other device)."""
+    uid = str(user.id)
+    sv = user.session_version or 0
+    auth_time = int(datetime.now(timezone.utc).timestamp())
+    access = create_access_token(uid, role_name, auth_time, sv)
+    refresh = create_refresh_token(uid, auth_time, sv)
+    await store_refresh_token(
+        decode_token(refresh)["jti"], uid, ttl_seconds=settings.JWT_REFRESH_EXPIRE_DAYS * 24 * 3600
+    )
+    return access, refresh
+
+
+async def bump_session_version(db: AsyncSession, user: User) -> None:
+    """Atomic increment (concurrent revokes never lose an update)."""
+    await db.execute(
+        sa.update(User).where(User.id == user.id).values(session_version=User.session_version + 1)
+    )
+    await db.refresh(user)
 
 
 def is_locked(user: User, *, now: datetime | None = None) -> bool:
@@ -393,11 +444,12 @@ async def authenticate(
     # instant those attributes are next touched.
     user_id_str = str(user.id)
     role_name = role.name
+    session_version = user.session_version or 0
     await commit_best_effort(db)
 
     auth_time = int(datetime.now(timezone.utc).timestamp())  # password login time
-    access_token = create_access_token(user_id_str, role_name, auth_time)
-    refresh_token = create_refresh_token(user_id_str, auth_time)
+    access_token = create_access_token(user_id_str, role_name, auth_time, session_version)
+    refresh_token = create_refresh_token(user_id_str, auth_time, session_version)
     refresh_payload = decode_token(refresh_token)
     await store_refresh_token(
         refresh_payload["jti"], user_id_str, ttl_seconds=settings.JWT_REFRESH_EXPIRE_DAYS * 24 * 3600
@@ -432,6 +484,8 @@ async def refresh_access_token(
         raise InvalidRefreshTokenError("Invalid or expired refresh token") from exc
     if user is None or not user.is_active:
         raise InvalidRefreshTokenError("User not found or inactive")
+    if not token_session_version_ok(payload, user.session_version):
+        raise InvalidRefreshTokenError("Refresh token has been revoked")
 
     role = await db.get(Role, user.role_id)
     if role is None:
@@ -451,10 +505,11 @@ async def refresh_access_token(
     # See the identical comment in authenticate(): read role.name before
     # commit_best_effort() can roll back and expire it.
     role_name = role.name
+    session_version = user.session_version or 0
     await commit_best_effort(db)
 
     # auth_time is carried over unchanged: a refresh is not a password login.
-    return create_access_token(user_id, role_name, payload.get("auth_time"))
+    return create_access_token(user_id, role_name, payload.get("auth_time"), session_version)
 
 
 async def logout(db: AsyncSession, refresh_token: str | None, *, request: Request | None = None) -> None:

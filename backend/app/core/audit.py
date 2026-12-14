@@ -56,6 +56,9 @@ AUDIT_ACTION_WARD_CORRECTION = "ward_correction"
 AUDIT_ACTION_HN_REVEAL = "hn_reveal"
 # Roadmap PR33 (D14): administrator "คืนผู้ให้ยืม" of a demo/loan device.
 AUDIT_ACTION_RETURN_TO_OWNER = "return_to_owner"
+# D46: every session of a user was revoked (actor = who pressed it, entity = the
+# target user). Never carries token values.
+AUDIT_ACTION_SESSIONS_REVOKED = "sessions_revoked"
 # D45: an administrator requested a system update (the version only).
 AUDIT_ACTION_SYSTEM_UPDATE_REQUEST = "system_update_request"
 AUDIT_ENTITY_SYSTEM_UPDATE = "system_update"

@@ -11,6 +11,7 @@ from app.core.exceptions import ConflictError, InvalidInputError, ResourceNotFou
 from app.core.redis import revoke_all_refresh_tokens_for_user
 from app.core.security import hash_password
 from app.crud import user as user_crud
+from app.services import auth_service
 from app.db.session import get_db
 from app.models.user import ROLE_ADMINISTRATOR, Role
 from app.scripts.bootstrap_admin import generate_temporary_password
@@ -96,6 +97,8 @@ async def update_user(
         role_id = role.id
     async with translate_integrity_error(db, resource="user"):
         user = await user_crud.update(db, user, data=payload.model_dump(exclude_unset=True), role_id=role_id)
+        if payload.is_active is False or payload.password:
+            user.session_version = (user.session_version or 0) + 1  # D46
     await record_audit_event(
         db,
         actor_user_id=actor.id,
@@ -132,6 +135,7 @@ async def reset_user_password(
     user.must_change_password = True
     user.failed_login_attempts = 0
     user.locked_until = None
+    user.session_version = (user.session_version or 0) + 1  # D46
     await record_audit_event(
         db,
         actor_user_id=actor.id,
@@ -145,3 +149,18 @@ async def reset_user_password(
     # Existing sessions must not survive a credential reset.
     await revoke_all_refresh_tokens_for_user(str(user.id))
     return PasswordResetOut(employee_code=user.employee_code, temporary_password=temp_password)
+
+
+@router.post("/{user_id}/revoke-sessions")
+async def revoke_user_sessions(
+    user_id: uuid.UUID,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    actor=Depends(require_roles(ROLE_ADMINISTRATOR)),
+):
+    """D46: sign the user out on every device (audited; no token values)."""
+    user = await user_crud.get_by_id(db, user_id)
+    if user is None:
+        raise ResourceNotFoundError("User not found")
+    await auth_service.revoke_user_sessions(db, user, actor_id=actor.id, request=request)
+    return {"detail": "all sessions revoked"}

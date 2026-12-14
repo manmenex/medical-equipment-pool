@@ -39,6 +39,11 @@ export async function updateUser(
   return (await api.patch<ManagedUser>(`/users/${id}`, patch)).data;
 }
 
+// D46: sign the user out on every device (administrator only).
+export async function revokeUserSessions(id: string): Promise<void> {
+  await api.post(`/users/${id}/revoke-sessions`);
+}
+
 export async function resetUserPassword(id: string): Promise<PasswordResetResult> {
   return (await api.post<PasswordResetResult>(`/users/${id}/reset-password`)).data;
 }

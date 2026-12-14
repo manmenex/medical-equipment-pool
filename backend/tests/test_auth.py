@@ -307,6 +307,8 @@ async def test_change_password_rejects_reusing_the_current_password(client, seed
         json={"current_password": "Password@123", "new_password": NEW_PASSWORD},
     )
     assert first.status_code == 200
+    # D46: a change re-issues this device's session; the old token is revoked.
+    headers = {"Authorization": f"Bearer {first.json()['access_token']}"}
 
     resp = await client.post(
         "/api/v1/auth/change-password",
@@ -493,8 +495,10 @@ async def test_flagged_user_is_refused_everywhere_but_the_change_path(client, se
     )
     assert changed.status_code == 200
 
-    # Same token, normal access now.
-    assert (await client.get("/api/v1/equipment", headers=headers)).status_code == 200
+    # D46: the old token is revoked by the change; the re-issued one has normal access.
+    assert (await client.get("/api/v1/equipment", headers=headers)).status_code == 401
+    fresh = {"Authorization": f"Bearer {changed.json()['access_token']}"}
+    assert (await client.get("/api/v1/equipment", headers=fresh)).status_code == 200
 
 
 async def test_unflagged_user_is_not_affected_by_the_enforcement(client, seeded_users):

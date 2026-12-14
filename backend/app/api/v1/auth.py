@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.deps import get_current_role_name, get_current_user_allowing_password_change
+from app.api.v1.deps import get_current_role_name, get_current_user, get_current_user_allowing_password_change
 from app.core.config import settings
 from app.db.session import get_db
 from app.schemas.auth import ChangePasswordRequest, LoginRequest, TokenResponse, UserProfile
@@ -51,7 +51,9 @@ async def logout(request: Request, response: Response, db: AsyncSession = Depend
 async def change_password(
     payload: ChangePasswordRequest,
     request: Request,
+    response: Response,
     user=Depends(get_current_user_allowing_password_change),
+    role_name: str = Depends(get_current_role_name),
     db: AsyncSession = Depends(get_db),
 ):
     """Changes the CALLER'S OWN password.
@@ -69,7 +71,28 @@ async def change_password(
         new_password=payload.new_password,
         request=request,
     )
-    return {"detail": "password changed"}
+    # D46: the change signed out every other device; keep THIS one signed in
+    # with fresh tokens at the new session version.
+    access_token, refresh_token = await auth_service.reissue_session(user, role_name)
+    _set_refresh_cookie(response, refresh_token)
+    return {
+        "detail": "password changed",
+        "access_token": access_token,
+        "expires_in": settings.JWT_ACCESS_EXPIRE_MINUTES * 60,
+    }
+
+
+@router.post("/revoke-my-sessions")
+async def revoke_my_sessions(
+    request: Request,
+    response: Response,
+    user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """D46: sign the caller out on every device, this one included."""
+    await auth_service.revoke_user_sessions(db, user, actor_id=user.id, request=request)
+    response.delete_cookie("refresh_token", path="/api/v1/auth")
+    return {"detail": "all sessions revoked"}
 
 
 @router.get("/me", response_model=UserProfile)

@@ -27,11 +27,13 @@ const listUsers = vi.fn();
 const createUser = vi.fn();
 const updateUser = vi.fn();
 const resetUserPassword = vi.fn();
+const revokeUserSessions = vi.fn();
 vi.mock("@/services/users", () => ({
   listUsers: (...a: unknown[]) => listUsers(...a),
   createUser: (...a: unknown[]) => createUser(...a),
   updateUser: (...a: unknown[]) => updateUser(...a),
   resetUserPassword: (...a: unknown[]) => resetUserPassword(...a),
+  revokeUserSessions: (...a: unknown[]) => revokeUserSessions(...a),
 }));
 
 function makeUser(role: UserProfile["role"]): UserProfile {
@@ -168,5 +170,19 @@ describe("Admin users tab", () => {
     await user.click(screen.getByRole("button", { name: "รีเซ็ตรหัสผ่าน E100" }));
     await user.click(screen.getByRole("button", { name: "ยกเลิก" }));
     expect(resetUserPassword).not.toHaveBeenCalled();
+  });
+
+  it("D46: signs a user out on every device only after confirm; not offered for self", async () => {
+    mockUser = makeUser("administrator");
+    revokeUserSessions.mockResolvedValue(undefined);
+    const user = await openUsersTab();
+    expect(screen.getByRole("button", { name: "ออกจากระบบทุกเครื่อง ME" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "ออกจากระบบทุกเครื่อง E100" }));
+    expect(revokeUserSessions).not.toHaveBeenCalled();
+    const dlg = screen.getByRole("dialog", { name: "ยืนยันการออกจากระบบทุกเครื่อง" });
+    await user.click(within(dlg).getByRole("button", { name: "ยืนยัน" }));
+    await waitFor(() => expect(revokeUserSessions).toHaveBeenCalledWith("u1"));
+    expect(await screen.findByRole("status")).toHaveTextContent("E100");
   });
 });

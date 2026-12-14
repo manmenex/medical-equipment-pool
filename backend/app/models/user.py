@@ -106,6 +106,13 @@ class User(UUIDPKMixin, TimestampMixin, Base):
     must_change_password: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false"), nullable=False
     )
+    # D46: bumped to revoke every existing session of this user at once (admin
+    # "ออกจากระบบทุกเครื่อง", self revoke, password change/reset, deactivate).
+    # Embedded as the `sv` claim in access and refresh tokens; a token whose `sv`
+    # differs is rejected. Tokens issued before D46 have no claim = version 0.
+    session_version: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0"), nullable=False
+    )
     # --- Login lockout (Owner decision: 5 failures, 10 minutes, per account)
     #
     # Stored in PostgreSQL, not Redis, deliberately. Redis is optional in
