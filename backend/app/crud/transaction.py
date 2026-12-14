@@ -405,14 +405,22 @@ async def void_open_dispatch(
     return result.rowcount == 1
 
 
-async def set_checks(db: AsyncSession, tx: BorrowTransaction, *, event: str, checks: dict, checklist_kind: str) -> bool:
+async def set_checks(
+    db: AsyncSession, tx: BorrowTransaction, *, event: str, checks: dict, checklist_kind: str,
+    expected_status: TransactionStatus, expected_returned_at, expected_receipt_saved_at,
+) -> bool:
     """D28 edit-checks correction: replaces the dispatch or receipt checklist of
     a non-voided transaction (conditional UPDATE, decided by rowcount). Only the
     checklist JSON (and the kind snapshot when it was never stored) changes."""
     column = "dispatch_checks" if event == "dispatch" else "receipt_checks"
     result = await db.execute(
         update(BorrowTransaction)
-        .where(BorrowTransaction.id == tx.id, BorrowTransaction.status != TransactionStatus.VOIDED)
+        .where(
+            BorrowTransaction.id == tx.id,
+            BorrowTransaction.status == expected_status,
+            BorrowTransaction.returned_at.is_(None) if expected_returned_at is None else BorrowTransaction.returned_at == expected_returned_at,
+            BorrowTransaction.receipt_saved_at.is_(None) if expected_receipt_saved_at is None else BorrowTransaction.receipt_saved_at == expected_receipt_saved_at,
+        )
         .values(**{column: checks, "checklist_kind": checklist_kind})
         .execution_options(synchronize_session=False)
     )

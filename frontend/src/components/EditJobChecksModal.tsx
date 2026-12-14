@@ -33,6 +33,8 @@ interface Props {
 type Result = { ok: boolean; text: string };
 
 const baseChecks = (e: MonitorEvent): Checks => e.checks ?? defaultChecks(e.checklist_kind ?? "standard");
+/** Only the latest event of a transaction is editable: an open dispatch or a receipt (the server enforces it). */
+export const isCheckEditable = (e: MonitorEvent) => !e.voided && (e.kind === "receipt" || !!e.is_open);
 const same = (a: Checks, b: Checks) => JSON.stringify(a) === JSON.stringify(b);
 
 export function EditJobChecksModal({ jobs, initialJobKey, initialEventId, onClose, onSaved }: Props) {
@@ -48,7 +50,7 @@ export function EditJobChecksModal({ jobs, initialJobKey, initialEventId, onClos
   const [busy, setBusy] = useState(false);
 
   const job = jobs.find((j) => j.key === jobKey) ?? jobs[0];
-  const devices = (job?.events ?? []).filter((e) => !e.voided);
+  const devices = (job?.events ?? []).filter(isCheckEditable);
   const current = devices.find((e) => e.id === eventId) ?? devices[0];
   const draftOf = (e: MonitorEvent) => drafts[e.id] ?? baseChecks(e);
   const dirty = devices.filter((e) => e.id in drafts && !same(drafts[e.id], baseChecks(e)));
@@ -63,7 +65,7 @@ export function EditJobChecksModal({ jobs, initialJobKey, initialEventId, onClos
     let anyOk = false;
     for (const e of dirty) {
       try {
-        await editTransactionChecks(e.id, reason, drafts[e.id]);
+        await editTransactionChecks(e.id, reason, drafts[e.id], e.kind);
         next[e.id] = { ok: true, text: "บันทึกแล้ว" };
         anyOk = true;
         // The saved value is now the baseline; drop the draft once the list refreshes.

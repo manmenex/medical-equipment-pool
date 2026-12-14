@@ -262,8 +262,13 @@ export async function voidTransaction(transactionId: string, reason: string): Pr
   return data;
 }
 
-export async function editTransactionChecks(transactionId: string, reason: string, checks: Checks): Promise<CorrectionOut> {
-  const data = (await api.post<CorrectionOut>(`/transactions/${transactionId}/edit-checks`, { reason, checks })).data;
+export async function editTransactionChecks(
+  transactionId: string,
+  reason: string,
+  checks: Checks,
+  event: "dispatch" | "receipt",
+): Promise<CorrectionOut> {
+  const data = (await api.post<CorrectionOut>(`/transactions/${transactionId}/edit-checks`, { reason, event, checks })).data;
   void invalidateOperationalData();
   return data;
 }

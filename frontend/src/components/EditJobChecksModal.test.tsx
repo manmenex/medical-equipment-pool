@@ -14,6 +14,7 @@ vi.mock("@/services/borrow", () => ({
 
 const ev = (id: string, bcm: string, extra: Partial<MonitorEvent> = {}) =>
   ({
+    is_open: true,
     id, kind: "dispatch", event_at: "2026-07-28T03:00:10Z", business_date: "2026-07-28", shift: "day",
     ward: { id: "w1", name: "ICU" }, operator: { id: "u1", full_name: "S" },
     equipment: { id: `e${id}`, bcm_code: bcm, name: "Pump", category: null },
@@ -47,6 +48,21 @@ describe("EditJobChecksModal", () => {
     vi.mocked(editTransactionChecks).mockReset();
   });
 
+  it("offers only the latest event of each transaction (open dispatch or receipt)", () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <EditJobChecksModal
+          jobs={[{ key: "j", label: "J", events: [ev("1", "BCM-OPEN"), ev("2", "BCM-RETURNED", { is_open: false })] }]}
+          initialJobKey="j"
+          onClose={() => {}}
+          onSaved={() => {}}
+        />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole("button", { name: "BCM-OPEN" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "BCM-RETURNED" })).toBeNull();
+  });
+
   it("opens as a modal dialog on the chosen device", () => {
     setup("j1", "2");
     expect(screen.getByRole("dialog", { name: "แก้ไขเครื่องมือเสริม" })).toBeInTheDocument();
@@ -65,8 +81,8 @@ describe("EditJobChecksModal", () => {
     expect(screen.getByRole("button", { name: "บันทึก (2 เครื่อง)" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "บันทึก (2 เครื่อง)" }));
     await waitFor(() => expect(editTransactionChecks).toHaveBeenCalledTimes(2));
-    expect(editTransactionChecks).toHaveBeenCalledWith("1", "ติ๊กผิด", { kind: "standard", screen_ok: false, charger_ok: true, clamp_ok: true });
-    expect(editTransactionChecks).toHaveBeenCalledWith("2", "ติ๊กผิด", { kind: "standard", screen_ok: true, charger_ok: false, clamp_ok: true });
+    expect(editTransactionChecks).toHaveBeenCalledWith("1", "ติ๊กผิด", { kind: "standard", screen_ok: false, charger_ok: true, clamp_ok: true }, "dispatch");
+    expect(editTransactionChecks).toHaveBeenCalledWith("2", "ติ๊กผิด", { kind: "standard", screen_ok: true, charger_ok: false, clamp_ok: true }, "dispatch");
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
   });
 

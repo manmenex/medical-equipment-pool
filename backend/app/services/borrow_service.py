@@ -1142,6 +1142,7 @@ async def edit_checks(
     user,
     reason: str,
     checks: StandardChecks | CryoCuffChecks,
+    event: str,
     request: Request | None = None,
 ) -> BorrowTransaction:
     """D28 "Edit checks (แก้ไขเครื่องมือเสริม)": corrects the accessory checklist
@@ -1153,6 +1154,9 @@ async def edit_checks(
     reason = _clean_reason(reason)
     target = await _prepare_correction(db, transaction_id=transaction_id, user=user, undo=False)
     tx = target.tx
+    if event != target.event:
+        raise CorrectionNotLatestError("Only the transaction's latest event can be edited.")
+    seen = (tx.status, tx.returned_at, tx.receipt_saved_at)
     expected_kind = tx.checklist_kind or await checklist_service.kind_for_equipment(db, target.equipment)
     checklist_service.ensure_kind_matches(checks, expected_kind)
     is_dispatch = target.event == EVENT_KIND_DISPATCH
@@ -1180,7 +1184,8 @@ async def edit_checks(
             await db.rollback()
             raise
     if not await transaction_crud.set_checks(
-        db, tx, event=target.event, checks=checks.model_dump(mode="json"), checklist_kind=expected_kind
+        db, tx, event=target.event, checks=checks.model_dump(mode="json"), checklist_kind=expected_kind,
+        expected_status=seen[0], expected_returned_at=seen[1], expected_receipt_saved_at=seen[2],
     ):
         await db.rollback()
         raise CorrectionConflictError("The transaction was changed by someone else. Refresh and retry.")

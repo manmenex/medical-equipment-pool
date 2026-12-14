@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Annotated, ClassVar
+from typing import Literal, Annotated, ClassVar
 from uuid import UUID
 
 from pydantic import BaseModel, BeforeValidator, Field, field_validator, model_validator
@@ -230,6 +230,8 @@ class EditChecksRequest(CorrectionReasonMixin):
     """D28 edit-checks correction: the corrected checklist of this transaction's
     own event (dispatch checks for a dispatch, receipt checks for a receipt)."""
 
+    # The event being edited; refused (409) unless it is the transaction's latest.
+    event: Literal["dispatch", "receipt"]
     checks: Checks
 
     model_config = {"extra": "forbid"}

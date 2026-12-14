@@ -10,7 +10,7 @@ import {
 import { AddHnAction } from "@/components/entry/AddHnAction";
 import { HnReveal } from "@/components/entry/HnField";
 import { SourceBadge } from "@/components/SourceBadge";
-import { EditJobChecksModal } from "@/components/EditJobChecksModal";
+import { EditJobChecksModal, isCheckEditable } from "@/components/EditJobChecksModal";
 import { MonitorJobDialog } from "@/components/MonitorJobDialog";
 import { KeyingBadge, useKeyingStatus } from "@/components/KeyingBadge";
 import { TransactionCorrectionMenu, type CorrectionMode } from "@/components/TransactionCorrectionMenu";
@@ -616,7 +616,7 @@ export function MonitorPage() {
                         แก้ไขงานนี้
                       </button>
                     )}
-                    {s.events.some((e) => !e.voided) && (
+                    {s.events.some(isCheckEditable) && (
                       <button
                         type="button"
                         onClick={() => setChecksEdit({ jobKey: s.key })}
@@ -665,7 +665,7 @@ export function MonitorPage() {
                                 <AddHnAction transactionId={e.id} onAdded={() => void active.refetch()} />
                               </span>
                             )}
-                            {!e.voided && (
+                            {isCheckEditable(e) && (
                               <button
                                 type="button"
                                 onClick={() => setChecksEdit({ jobKey: s.key, eventId: e.id })}

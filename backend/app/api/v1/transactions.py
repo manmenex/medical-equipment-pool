@@ -329,7 +329,8 @@ async def edit_transaction_checks(
     """D28 Layer 3: correct the accessory checklist ticks / cuff counts of the
     latest transaction's dispatch or receipt."""
     tx = await borrow_service.edit_checks(
-        db, transaction_id=transaction_id, user=user, reason=payload.reason, checks=payload.checks, request=request
+        db, transaction_id=transaction_id, user=user, reason=payload.reason, checks=payload.checks,
+        event=payload.event, request=request
     )
     return CorrectionOut(transaction=tx)
 
