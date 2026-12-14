@@ -592,14 +592,16 @@ export function MonitorPage() {
                 const expanded = !!open[s.key];
                 return (
                   <div key={s.key} className="surface rounded-lg border">
-                    <div className="flex items-center gap-1">
+                    {/* Wraps: on a phone the job actions drop below the summary instead of
+                        crushing it to one character per line. */}
+                    <div className="flex flex-wrap items-center gap-1">
                     <button
                       type="button"
                       aria-expanded={expanded}
                       onClick={() =>
                         setOpen((o) => ({ ...o, [s.key]: !o[s.key] }))
                       }
-                      className="flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2 text-left text-sm"
+                      className="flex min-w-0 flex-[1_1_15rem] items-center justify-between gap-2 px-3 py-2 text-left text-sm"
                     >
                       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                         <strong>{s.ward}</strong>
@@ -621,22 +623,24 @@ export function MonitorPage() {
                       </span>
                     </button>
                     {s.events.some((e) => !e.voided) && (
-                      <button
-                        type="button"
-                        onClick={() => setJobKey(s.key)}
-                        className="mr-2 min-h-11 shrink-0 whitespace-nowrap rounded-lg border border-[var(--border)] px-3 text-xs font-medium"
-                      >
-                        แก้ไขงานนี้
-                      </button>
-                    )}
-                    {s.events.some(isCheckEditable) && (
-                      <button
-                        type="button"
-                        onClick={() => setChecksEdit({ jobKey: s.key })}
-                        className="mr-2 min-h-11 shrink-0 whitespace-nowrap rounded-lg border border-[var(--border)] px-3 text-xs font-medium"
-                      >
-                        แก้ไขเครื่องมือเสริม
-                      </button>
+                      <div className="ml-auto flex shrink-0 flex-wrap justify-end gap-2 px-2 pb-2 sm:pb-0">
+                        <button
+                          type="button"
+                          onClick={() => setJobKey(s.key)}
+                          className="min-h-11 whitespace-nowrap rounded-lg border border-[var(--border)] px-3 text-xs font-medium"
+                        >
+                          แก้ไขงานนี้
+                        </button>
+                        {s.events.some(isCheckEditable) && (
+                          <button
+                            type="button"
+                            onClick={() => setChecksEdit({ jobKey: s.key })}
+                            className="min-h-11 whitespace-nowrap rounded-lg border border-[var(--border)] px-3 text-xs font-medium"
+                          >
+                            แก้ไขเครื่องมือเสริม
+                          </button>
+                        )}
+                      </div>
                     )}
                     </div>
                     {expanded && (
@@ -676,6 +680,14 @@ export function MonitorPage() {
                             {!e.voided && e.kind === "dispatch" && e.is_open && !e.has_hn && (
                               <span className="ml-2">
                                 <AddHnAction transactionId={e.id} onAdded={() => void active.refetch()} />
+                              </span>
+                            )}
+                            {/* D47: only the latest event is editable, so say where to go instead of hiding it silently. */}
+                            {!e.voided && e.kind === "dispatch" && !e.is_open && (
+                              <span className="ml-2 text-xs text-[var(--text-muted)]" data-testid="checks-locked">
+                                {e.close_reason
+                                  ? "เบิกซ้ำแล้ว · แก้ไขเครื่องมือเสริมได้ที่รายการล่าสุด"
+                                  : "รับคืนแล้ว · แก้ไขเครื่องมือเสริมได้ที่แท็บ รับ"}
                               </span>
                             )}
                             {isCheckEditable(e) && (
