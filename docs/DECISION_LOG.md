@@ -10282,5 +10282,6 @@ opening-balance transactions are created.
   before and after ticks. It never changes equipment status, wards, times, HN
   or the transaction lifecycle. Cuff outstanding counts follow the edit; an
   edit that would make issued Cuffs fewer than already returned is refused.
-  Staff open it from a job-picker window on the history page that lists every
-  device of the job.
+  Like the other D28 corrections it applies only to the latest event (dispatch
+  or receipt) of the latest transaction. Staff open it from a job-picker
+  window on the Monitor (history) page that lists every device of the job.
