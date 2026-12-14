@@ -32,11 +32,13 @@ interface Props {
   /** Per-device correction control (void / change device / switch). */
   renderDevice: (e: MonitorEvent) => ReactNode;
   onClose: () => void;
+  /** Opens the accessory-ticks editor for this job; passed only when some event is editable. */
+  onEditChecks?: () => void;
   /** Called after a run; `focus` is the first resulting transaction of a switch. */
   onFinished: (focus: { id: string; kind: MonitorKind } | null) => void;
 }
 
-export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinished }: Props) {
+export function MonitorJobDialog({ events, title, renderDevice, onClose, onEditChecks, onFinished }: Props) {
   const kind = events[0]?.kind ?? "dispatch";
   const { reasons } = useQuickPresets();
   const [preset, setPreset] = useState<string | null>(null);
@@ -169,6 +171,17 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onFinis
         <p className="text-sm text-[var(--text-muted)]">
           {title} · {kind === "dispatch" ? "เบิก" : "รับคืน"} {eligible.length} เครื่อง
         </p>
+
+        {onEditChecks && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onEditChecks}
+            className="min-h-11 rounded-lg border border-[var(--border)] px-4 font-medium disabled:opacity-60"
+          >
+            แก้ไขเครื่องมือเสริม
+          </button>
+        )}
 
         <ul className="flex flex-col gap-2 text-sm" aria-label="รายการในงาน">
           {events.map((e) => {

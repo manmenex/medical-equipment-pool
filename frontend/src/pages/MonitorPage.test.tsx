@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -394,7 +394,7 @@ describe("Monitor row actions", () => {
     });
     voidTransaction.mockResolvedValue({ message: "ยกเลิกแล้ว" });
     const user = await expandFirst();
-    await user.click((await screen.findAllByRole("button", { name: "แก้ไขรายการ" }))[0]);
+    await user.click(within(document.getElementById("monitor-tx-1")!).getByRole("button", { name: "แก้ไข" }));
     expect(getTransaction).toHaveBeenCalledWith("1");
     await user.click(await screen.findByRole("menuitem", { name: "ยกเลิกรายการ" }));
     await screen.findByRole("dialog");
@@ -424,7 +424,7 @@ describe("Monitor row actions", () => {
     await userEvent.click(await screen.findByRole("button", { name: /ICU/ }));
     expect(screen.getByTestId("voided-badge")).toHaveTextContent("ยกเลิกแล้ว");
     expect(screen.getByRole("link", { name: "BCM-V" }).parentElement).toHaveClass("line-through");
-    expect(screen.queryByRole("button", { name: "แก้ไขรายการ" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "แก้ไข" })).not.toBeInTheDocument();
     expect(fetchMonitorEvents).toHaveBeenCalledWith(expect.objectContaining({ kind: "dispatch", include_voided: true }));
   });
 
@@ -438,7 +438,7 @@ describe("Monitor row actions", () => {
     });
     switchTransactionAction.mockResolvedValue({ transaction: {}, new_transaction: { id: "R1" } });
     const user = await expandFirst();
-    await user.click((await screen.findAllByRole("button", { name: "แก้ไขรายการ" }))[0]);
+    await user.click(within(document.getElementById("monitor-tx-1")!).getByRole("button", { name: "แก้ไข" }));
     await user.click(await screen.findByRole("menuitem", { name: "สลับงาน" }));
     await screen.findByRole("dialog");
     await user.click(screen.getByRole("button", { name: "ผิดเครื่อง" }));
