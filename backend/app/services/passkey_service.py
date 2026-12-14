@@ -33,6 +33,7 @@ from webauthn import (
     verify_registration_response,
 )
 from webauthn.helpers.structs import (
+    AuthenticatorAttachment,
     AuthenticatorSelectionCriteria,
     PublicKeyCredentialDescriptor,
     ResidentKeyRequirement,
@@ -189,7 +190,11 @@ async def begin_registration(
         user_id=user.id.bytes,
         user_name=user.employee_code,
         user_display_name=user.full_name,
+        # Device-only: prefer this device's own Face ID / fingerprint. The OS or
+        # browser may still offer other options (QR, security key); we cannot
+        # fully disable them, the platform attachment is only a strong hint.
         authenticator_selection=AuthenticatorSelectionCriteria(
+            authenticator_attachment=AuthenticatorAttachment.PLATFORM,
             resident_key=ResidentKeyRequirement.REQUIRED,
             user_verification=UserVerificationRequirement.REQUIRED,
         ),
