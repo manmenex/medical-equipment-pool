@@ -13,6 +13,41 @@ export function passkeysSupported(): boolean {
   }
 }
 
+const LOCAL_FLAG = "passkey.registeredHere";
+
+/** Per-device flag: this browser registered a passkey (value = its server id).
+ *  Only a UI hint so the login page can avoid iOS's confusing "no passkeys"
+ *  sheet; never trusted for security. All access is guarded (private mode etc.). */
+export function hasLocalPasskey(): boolean {
+  try {
+    return !!localStorage.getItem(LOCAL_FLAG);
+  } catch {
+    return false;
+  }
+}
+
+function setLocalPasskey(id: string): void {
+  try {
+    localStorage.setItem(LOCAL_FLAG, id);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Clears the flag; with an id, only when it is the passkey registered here. */
+export function clearLocalPasskey(id?: string): void {
+  try {
+    if (id === undefined || localStorage.getItem(LOCAL_FLAG) === id) localStorage.removeItem(LOCAL_FLAG);
+  } catch {
+    /* ignore */
+  }
+}
+
+// Ask for the device's own authenticator (Face ID / fingerprint). `hints` is
+// ignored by browsers that do not know it. The OS may still offer other
+// options (QR code, security key); we cannot fully disable them.
+const DEVICE_HINTS = ["client-device"];
+
 export async function fetchPasskeyStatus(): Promise<boolean> {
   try {
     const resp = await api.get<{ enabled: boolean }>("/auth/passkeys/status");
@@ -78,7 +113,7 @@ export function defaultPasskeyLabel(ua: string = typeof navigator !== "undefined
 export async function signInWithPasskey(): Promise<{ access_token: string }> {
   const opts = await api.post<{ challenge_id: string; options: RequestJson }>("/auth/passkeys/login/options");
   const cred = (await navigator.credentials.get({
-    publicKey: requestOptions(opts.data.options),
+    publicKey: { ...requestOptions(opts.data.options), userVerification: "required", hints: DEVICE_HINTS } as PublicKeyCredentialRequestOptions,
   })) as PublicKeyCredential | null;
   if (!cred) throw new Error("passkey cancelled");
   const r = cred.response as AuthenticatorAssertionResponse;
@@ -105,7 +140,7 @@ export async function registerPasskey(password: string, label: string): Promise<
     password,
   });
   const cred = (await navigator.credentials.create({
-    publicKey: creationOptions(opts.data.options),
+    publicKey: { ...creationOptions(opts.data.options), hints: DEVICE_HINTS } as PublicKeyCredentialCreationOptions,
   })) as PublicKeyCredential | null;
   if (!cred) throw new Error("passkey cancelled");
   const r = cred.response as AuthenticatorAttestationResponse;
@@ -123,6 +158,7 @@ export async function registerPasskey(password: string, label: string): Promise<
       },
     },
   });
+  setLocalPasskey(resp.data.id);
   return resp.data;
 }
 
@@ -132,4 +168,5 @@ export async function listPasskeys(): Promise<Passkey[]> {
 
 export async function deletePasskey(id: string): Promise<void> {
   await api.delete(`/auth/passkeys/${id}`);
+  clearLocalPasskey(id);
 }

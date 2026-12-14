@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 
 import { apiErrorCode, apiErrorMessage } from "@/services/api";
 import { login } from "@/services/auth";
-import { fetchPasskeyStatus, passkeysSupported, signInWithPasskey } from "@/services/passkeys";
+import { fetchPasskeyStatus, hasLocalPasskey, passkeysSupported, signInWithPasskey } from "@/services/passkeys";
 import type { ApiError } from "@/types";
 import { useAuthStore, whenLogoutWipeDone } from "@/store/authStore";
 
@@ -69,8 +69,17 @@ export function LoginPage() {
     };
   }, []);
 
-  const handlePasskey = async () => {
+  // This device has not registered a passkey: do not call WebAuthn (iOS would
+  // show a confusing "no passkeys / scan QR / security key" sheet); guide instead.
+  const [needsRegister, setNeedsRegister] = useState(false);
+
+  const handlePasskey = async (force = false) => {
     setError(null);
+    if (!force && !hasLocalPasskey()) {
+      setNeedsRegister(true);
+      return;
+    }
+    setNeedsRegister(false);
     setLoading(true);
     try {
       await whenLogoutWipeDone();
@@ -197,12 +206,25 @@ export function LoginPage() {
         {passkeyAvailable && (
           <button
             type="button"
-            onClick={handlePasskey}
+            onClick={() => void handlePasskey()}
             disabled={loading}
             className="mt-3 block w-full rounded-lg border border-[var(--border)] py-2.5 font-medium disabled:opacity-60 sm:mx-auto sm:w-auto sm:min-w-[12rem] sm:px-8"
           >
             เข้าด้วยสแกนหน้า/ลายนิ้วมือ
           </button>
+        )}
+        {passkeyAvailable && (
+          <p className="mt-2 text-center text-xs text-[var(--text-muted)]">
+            ใช้ได้หลังลงทะเบียนเครื่องนี้ที่ ตั้งค่า → สแกนหน้า/ลายนิ้วมือ
+          </p>
+        )}
+        {passkeyAvailable && needsRegister && (
+          <p role="status" className="mt-2 text-center text-sm">
+            เครื่องนี้ยังไม่ได้ลงทะเบียน เข้าสู่ระบบด้วยรหัสผ่านก่อน แล้วไปที่ ตั้งค่า → สแกนหน้า/ลายนิ้วมือ{" "}
+            <button type="button" onClick={() => void handlePasskey(true)} className="underline">
+              ลองต่อ
+            </button>
+          </p>
         )}
       </form>
     </div>

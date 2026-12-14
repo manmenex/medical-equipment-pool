@@ -1,4 +1,5 @@
 import { api } from "@/services/api";
+import { clearLocalPasskey } from "@/services/passkeys";
 import { useAuthStore } from "@/store/authStore";
 import type { UserProfile } from "@/types";
 
@@ -35,4 +36,5 @@ export async function changePassword(currentPassword: string, newPassword: strin
 // D46: sign the caller out on every device, this one included.
 export async function revokeMySessions(): Promise<void> {
   await api.post("/auth/revoke-my-sessions");
+  clearLocalPasskey(); // the server deleted all this user's passkeys
 }

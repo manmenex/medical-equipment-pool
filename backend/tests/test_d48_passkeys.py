@@ -206,6 +206,7 @@ async def test_registration_options_require_uv_and_discoverable(client, seeded_u
     o = (await client.post("/api/v1/auth/passkeys/register/options", json={"password": PW}, headers=bearer(token))).json()
     sel = o["options"]["authenticatorSelection"]
     assert sel["userVerification"] == "required" and sel["residentKey"] == "required"
+    assert sel["authenticatorAttachment"] == "platform"
     assert o["options"]["rp"]["id"] == RP_ID
     login_opts = (await client.post("/api/v1/auth/passkeys/login/options")).json()
     assert login_opts["options"]["userVerification"] == "required"
