@@ -51,16 +51,19 @@ interface Props {
   /** Controlled mode: no trigger button; the options open as a modal while `open`. */
   open?: boolean;
   onClose?: () => void;
+  /** Adds an "แก้ไขเครื่องมือเสริม" item (caller passes it only when the accessory ticks are editable). */
+  onEditChecks?: () => void;
   onCorrected: (message: string, result?: { mode: CorrectionMode; transaction: TransactionOut; outcome?: CorrectionOut }) => void;
 }
 
-export function TransactionCorrectionMenu({ transaction, onCorrected, open, onClose }: Props) {
+export function TransactionCorrectionMenu({ transaction, onCorrected, open, onClose, onEditChecks }: Props) {
   const controlled = open !== undefined;
   const { user } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [mode, setMode] = useState<Mode | null>(null);
 
-  if (!canCorrectTransactionWard(user) || !isCorrectableShape(transaction)) return null;
+  const canCorrect = canCorrectTransactionWard(user) && isCorrectableShape(transaction);
+  if (!canCorrect && !onEditChecks) return null;
 
   const pick = (m: Mode) => {
     setMenuOpen(false);
@@ -84,14 +87,31 @@ export function TransactionCorrectionMenu({ transaction, onCorrected, open, onCl
         <ul
           role="menu"
           onClick={(e) => e.stopPropagation()}
-          className={`surface flex w-44 flex-col rounded-lg border p-1 shadow-lg ${controlled ? "" : "absolute left-0 z-20 mt-1"}`}
+          className={`surface flex w-52 flex-col rounded-lg border p-1 shadow-lg ${controlled ? "" : "absolute left-0 z-20 mt-1"}`}
         >
-          {(
-            [
-              ["void", "ยกเลิกรายการ"],
-              ["change", "เปลี่ยนเครื่อง"],
-              ["switch", "สลับงาน"],
-            ] as const
+          {onEditChecks && (
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onClose?.();
+                  onEditChecks();
+                }}
+                className="min-h-11 w-full rounded-md px-3 text-left text-sm"
+              >
+                แก้ไขเครื่องมือเสริม
+              </button>
+            </li>
+          )}
+          {(canCorrect
+            ? ([
+                ["void", "ยกเลิกรายการ"],
+                ["change", "เปลี่ยนเครื่อง"],
+                ["switch", "สลับงาน"],
+              ] as const)
+            : []
           ).map(([m, label]) => (
             <li key={m} role="none">
               <button type="button" role="menuitem" onClick={() => pick(m)} className="min-h-11 w-full rounded-md px-3 text-left text-sm">

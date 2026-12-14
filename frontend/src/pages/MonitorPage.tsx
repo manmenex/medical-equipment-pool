@@ -204,9 +204,14 @@ export function CorrectionNotes({ e }: { e: MonitorEvent }) {
  *  dispatch/receipt correction services only. */
 function MonitorCorrection({
   transactionId,
+  label = "แก้ไข",
+  onEditChecks,
   onResult,
 }: {
   transactionId: string;
+  label?: string;
+  /** When set, the menu gains an "แก้ไขเครื่องมือเสริม" item (only passed if isCheckEditable). */
+  onEditChecks?: () => void;
   onResult: (mode: CorrectionMode, outcome?: CorrectionOut) => void;
 }) {
   const [requested, setRequested] = useState(false);
@@ -230,13 +235,14 @@ function MonitorCorrection({
         }}
         className="min-h-11 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium"
       >
-        แก้ไขรายการ
+        {label}
       </button>
       {requested && tx.isLoading && <span className="text-xs">กำลังโหลด...</span>}
       {requested && tx.isError && <span role="alert" className="text-xs">โหลดรายการไม่สำเร็จ</span>}
       {tx.data && (
         <TransactionCorrectionMenu
           transaction={tx.data}
+          onEditChecks={onEditChecks}
           open={menuOpen}
           onClose={() => setMenuOpen(false)}
           onCorrected={(message, result) => {
@@ -603,23 +609,25 @@ export function MonitorPage() {
                       }
                       className="flex min-w-0 flex-[1_1_15rem] items-center justify-between gap-2 px-3 py-2 text-left text-sm"
                     >
-                      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                        <strong>{s.ward}</strong>
-                        {" "}
-                        ·{" "}
-                        {s.events[0].kind === "dispatch" ? "ผู้รับ" : "ผู้ส่งคืน"}
-                        :{" "}
-                        <span className="rounded bg-sky-500/15 px-1 font-semibold text-sky-700 dark:text-sky-300">{s.contact ?? "-"}</span>
-                        {" "}· ผู้คีย์:{" "}
-                        <span className="rounded bg-violet-500/15 px-1 font-semibold text-violet-700 dark:text-violet-300">{s.operator}</span>
-                        {s.cuffsOutstanding && (
-                          <span className="ml-2 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-400">
-                            Cuff ค้าง
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="flex items-center justify-between gap-2">
+                          <strong className="min-w-0 flex-1 truncate" title={s.ward}>{s.ward}</strong>
+                          {s.cuffsOutstanding && (
+                            <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-400">
+                              Cuff ค้าง
+                            </span>
+                          )}
+                          <span className="shrink-0 whitespace-nowrap text-xs">
+                            {s.time} · {s.events.filter((e) => !e.voided).length} เครื่อง
                           </span>
-                        )}
-                      </span>
-                      <span className="shrink-0 whitespace-nowrap text-xs">
-                        {s.time} · {s.events.filter((e) => !e.voided).length} เครื่อง
+                        </span>
+                        <span className="text-xs [overflow-wrap:anywhere]">
+                          {s.events[0].kind === "dispatch" ? "ผู้รับ" : "ผู้ส่งคืน"}
+                          :{" "}
+                          <span className="rounded bg-sky-500/15 px-1 font-semibold text-sky-700 dark:text-sky-300">{s.contact ?? "-"}</span>
+                          {" "}· ผู้คีย์:{" "}
+                          <span className="rounded bg-violet-500/15 px-1 font-semibold text-violet-700 dark:text-violet-300">{s.operator}</span>
+                        </span>
                       </span>
                     </button>
                     {s.events.some((e) => !e.voided) && (
@@ -629,17 +637,8 @@ export function MonitorPage() {
                           onClick={() => setJobKey(s.key)}
                           className="min-h-11 whitespace-nowrap rounded-lg border border-[var(--border)] px-3 text-xs font-medium"
                         >
-                          แก้ไขงานนี้
+                          แก้ไข
                         </button>
-                        {s.events.some(isCheckEditable) && (
-                          <button
-                            type="button"
-                            onClick={() => setChecksEdit({ jobKey: s.key })}
-                            className="min-h-11 whitespace-nowrap rounded-lg border border-[var(--border)] px-3 text-xs font-medium"
-                          >
-                            แก้ไขเครื่องมือเสริม
-                          </button>
-                        )}
                       </div>
                     )}
                     </div>
@@ -690,18 +689,10 @@ export function MonitorPage() {
                                   : "รับคืนแล้ว · แก้ไขเครื่องมือเสริมได้ที่แท็บ รับ"}
                               </span>
                             )}
-                            {isCheckEditable(e) && (
-                              <button
-                                type="button"
-                                onClick={() => setChecksEdit({ jobKey: s.key, eventId: e.id })}
-                                className="ml-2 min-h-11 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium"
-                              >
-                                แก้ไขเครื่องมือเสริม
-                              </button>
-                            )}
                             {!e.voided && (
                               <MonitorCorrection
                                 transactionId={e.id}
+                                onEditChecks={isCheckEditable(e) ? () => setChecksEdit({ jobKey: s.key, eventId: e.id }) : undefined}
                                 onResult={(mode, outcome) => {
                                   const f = correctionFocus(mode, e.kind, outcome);
                                   if (!f) return;
@@ -741,9 +732,18 @@ export function MonitorPage() {
               <MonitorJobDialog
                 events={job.events}
                 title={`${job.ward} · ${job.time}`}
+                onEditChecks={
+                  job.events.some(isCheckEditable)
+                    ? () => {
+                        setJobKey(null);
+                        setChecksEdit({ jobKey: job.key });
+                      }
+                    : undefined
+                }
                 renderDevice={(e) => (
                   <MonitorCorrection
                     transactionId={e.id}
+                    label="แก้ไขรายการ"
                     onResult={(mode, outcome) => {
                       const f = correctionFocus(mode, e.kind, outcome);
                       if (!f) return;

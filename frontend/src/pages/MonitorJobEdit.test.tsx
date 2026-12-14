@@ -77,31 +77,34 @@ function setup(items: MonitorEvent[]) {
 
 afterEach(() => vi.clearAllMocks());
 
+/** The device-row edit button (the job header one is the first "แก้ไข"). */
+const deviceEdit = () => screen.getAllByRole("button", { name: "แก้ไข" })[1];
+
 describe("Monitor row correction trigger", () => {
   it("one click opens the options directly with a single trigger; collapse/expand leaves no duplicates", async () => {
     setup([ev("1")]);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: /ICU/ }));
-    await user.click(screen.getByRole("button", { name: "แก้ไขรายการ" }));
+    await user.click(deviceEdit());
     expect(await screen.findByRole("menuitem", { name: "ยกเลิกรายการ" })).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "แก้ไขรายการ" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "แก้ไข" })).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: "ปิด" }));
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "แก้ไขรายการ" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "แก้ไข" })).toHaveLength(2);
     // collapse and re-expand the card
     await user.click(screen.getByRole("button", { name: /ICU/ }));
     await user.click(screen.getByRole("button", { name: /ICU/ }));
-    expect(screen.getAllByRole("button", { name: "แก้ไขรายการ" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "แก้ไข" })).toHaveLength(2);
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     // re-opening uses the cached transaction
-    await user.click(screen.getByRole("button", { name: "แก้ไขรายการ" }));
+    await user.click(deviceEdit());
     expect(await screen.findByRole("menu")).toBeInTheDocument();
     expect(getTransaction).toHaveBeenCalledTimes(1);
   });
 });
 
 async function openJob(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole("button", { name: "แก้ไขงานนี้" }));
+  await user.click((await screen.findAllByRole("button", { name: "แก้ไข" }))[0]);
   return screen.findByRole("dialog", { name: "แก้ไขงานนี้" });
 }
 
@@ -216,11 +219,32 @@ describe("Monitor accessory edit availability (D47)", () => {
     ]);
   });
 
-  it("open dispatch: job and device accessory buttons, no hint", async () => {
+  it("open dispatch: one edit button per job and per device; accessory option only inside, no hint", async () => {
     setup([ev("1", { is_open: true })]);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: /ICU/ }));
-    expect(screen.getAllByRole("button", { name: "แก้ไขเครื่องมือเสริม" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "แก้ไข" })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "แก้ไขเครื่องมือเสริม" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "แก้ไขงานนี้" })).not.toBeInTheDocument();
     expect(screen.queryByTestId("checks-locked")).not.toBeInTheDocument();
+    // device menu offers the accessory item
+    await user.click(deviceEdit());
+    expect(await screen.findByRole("menuitem", { name: "แก้ไขเครื่องมือเสริม" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "ปิด" }));
+    // job dialog offers the accessory option
+    const dlg = await openJob(user);
+    expect(within(dlg).getByRole("button", { name: "แก้ไขเครื่องมือเสริม" })).toBeInTheDocument();
+  });
+
+  it("returned dispatch: accessory option absent from the job dialog and device menu", async () => {
+    setup([ev("1", { is_open: false })]);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /ICU/ }));
+    await user.click(deviceEdit());
+    await screen.findByRole("menu");
+    expect(screen.queryByRole("menuitem", { name: "แก้ไขเครื่องมือเสริม" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "ปิด" }));
+    const dlg = await openJob(user);
+    expect(within(dlg).queryByRole("button", { name: "แก้ไขเครื่องมือเสริม" })).not.toBeInTheDocument();
   });
 });
