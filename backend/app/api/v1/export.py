@@ -12,7 +12,8 @@ from app.core.export_hn import HN_STATE_KEY
 from app.core.exceptions import ExportCursorAheadError
 from app.db.session import get_db
 from app.schemas.export import ExportCursorOut, ExportEventsPage, KeyingStatusBatch, KeyingStatusResult, NsmartMismatchBatch, NsmartMismatchResult, TypeCountsBatch, TypeCountsResult, NsmartDeviceBatch, NsmartDeviceResult, NsmartFullSyncComplete, NsmartFullSyncResult
-from app.services import export_service, nsmart_mismatch_service, nsmart_register_service
+from app.schemas.nsmart_sync import FormOptionsIn, PmcalFullSyncComplete, PmcalFullSyncResult, PmcalJobBatch, SyncStatusIn, UpsertCounts
+from app.services import export_service, nsmart_mismatch_service, nsmart_register_service, nsmart_sync_service
 
 router = APIRouter(prefix="/export", tags=["export"])
 
@@ -161,3 +162,46 @@ async def post_nsmart_full_sync_complete(
     marked, total = await nsmart_register_service.complete_full_sync(db, payload.started_at)
     await db.commit()
     return NsmartFullSyncResult(marked_missing=marked, still_missing=total)
+
+
+
+def _require_nsmart_sync(key) -> None:
+    if not key.scope_nsmart_sync:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
+
+
+@router.post("/nsmart-pmcal", response_model=UpsertCounts)
+async def post_nsmart_pmcal(payload: PmcalJobBatch, db: AsyncSession = Depends(get_db), key=Depends(require_export_key)):
+    """D52 (PM/CAL PR2): the connector upserts PM/CAL work-order lines read from N Smart."""
+    _require_nsmart_sync(key)
+    r = await nsmart_sync_service.upsert_pmcal(db, payload.synced_at, payload.items)
+    await db.commit()
+    return UpsertCounts(inserted=r.inserted, updated=r.updated, unchanged=r.unchanged)
+
+
+@router.post("/nsmart-pmcal/full-sync-complete", response_model=PmcalFullSyncResult)
+async def post_nsmart_pmcal_complete(payload: PmcalFullSyncComplete, db: AsyncSession = Depends(get_db),
+                                     key=Depends(require_export_key)):
+    """A full pass of the given kinds finished: lines not sent since ``started_at`` are gone from N Smart."""
+    _require_nsmart_sync(key)
+    removed = await nsmart_sync_service.prune_pmcal(db, payload.started_at, list(set(payload.kinds)))
+    await db.commit()
+    return PmcalFullSyncResult(removed=removed)
+
+
+@router.put("/nsmart-form-options", status_code=status.HTTP_204_NO_CONTENT)
+async def put_nsmart_form_options(payload: FormOptionsIn, db: AsyncSession = Depends(get_db),
+                                  key=Depends(require_export_key)):
+    """Dropdown choices of one N Smart close form (replaces the stored set)."""
+    _require_nsmart_sync(key)
+    await nsmart_sync_service.put_form_options(db, payload.form, payload.options, payload.synced_at)
+    await db.commit()
+
+
+@router.post("/nsmart-sync-status", status_code=status.HTTP_204_NO_CONTENT)
+async def post_nsmart_sync_status(payload: SyncStatusIn, db: AsyncSession = Depends(get_db),
+                                  key=Depends(require_export_key)):
+    """The worker reports the end of each run (success or failure)."""
+    _require_nsmart_sync(key)
+    await nsmart_sync_service.record_status(db, payload)
+    await db.commit()

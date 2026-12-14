@@ -7,7 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.deps import VIEW_AND_REPORT_ROLES, require_roles
 from app.db.session import get_db
 from app.schemas.nsmart_register import NsmartDeviceOut, NsmartDevicePage
-from app.services import nsmart_register_service
+from app.schemas.nsmart_sync import SyncStatusOut
+from app.services import nsmart_register_service, nsmart_sync_service
 
 router = APIRouter(prefix="/nsmart-devices", tags=["nsmart-register"])
 
@@ -34,3 +35,12 @@ async def list_nsmart_devices(
         for d, eq_id in rows
     ]
     return NsmartDevicePage(items=items, total=total, last_synced_at=last)
+
+
+status_router = APIRouter(prefix="/nsmart-sync", tags=["nsmart-register"])
+
+
+@status_router.get("/status", response_model=list[SyncStatusOut])
+async def get_sync_status(db: AsyncSession = Depends(get_db), _user=Depends(require_roles(*VIEW_AND_REPORT_ROLES))):
+    """Last run of each connector job; ``stale`` when not reported for 3 hours."""
+    return await nsmart_sync_service.list_status(db)

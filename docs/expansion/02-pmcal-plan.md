@@ -18,6 +18,9 @@ connector; Pool rules otherwise unchanged.
 - Worker-scoped API key + upsert endpoint.
 - **Tests:** upsert idempotent; Pool device links; demo/loan never linked;
   non-worker key rejected.
+- **Status (2026-12-14, on branch):** done. Also: `nsmart_sync` checkbox in
+  Settings > export keys; "ไม่พบใน N Smart" flag (`missing_since`) set by
+  `full-sync-complete`, cleared on re-send, never deleted.
 
 ## PR 2 — Connector worker skeleton + PM/CAL read sync
 
@@ -26,6 +29,13 @@ connector; Pool rules otherwise unchanged.
   attachment flags, close-form options; heartbeat; last-sync status.
 - **Tests:** API side with recorded fixtures (no live N Smart in CI); failed
   sync keeps previous data and shows the error.
+- **Status (2026-12-14, on branch):** API side and worker (`backend/app/connector`,
+  `python -m app.connector --once|--loop`, off unless
+  `NSMART_CONNECTOR_ENABLED=true`) done and tested with a fake N Smart.
+  **Open:** the N Smart login/page parsing (`HtmlNsmartSource`) must be ported
+  from the NsmartPMCAL Python source, which was not supplied (only the built
+  exe); until then the worker reports "not ported" and sends no data.
+  Deployment wiring (compose service) not yet added.
 
 ## PR 3 — PM/CAL screens
 

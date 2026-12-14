@@ -1,0 +1,76 @@
+"""Connector configuration, read from the environment (host ``.env``), never
+from ``app.core.config.Settings`` so the web app is unaffected. Secrets (MEP
+key, N Smart password) are never logged; error messages are fixed text."""
+import os
+from dataclasses import dataclass
+from datetime import datetime, time, timedelta, timezone
+
+BANGKOK = timezone(timedelta(hours=7), "Asia/Bangkok")
+_TRUE = {"1", "true", "yes", "on"}
+
+
+class ConnectorConfigError(RuntimeError):
+    """Fixed-text configuration error (never carries a secret)."""
+
+
+@dataclass(frozen=True)
+class Schedule:
+    days: frozenset[int]          # 0 = Monday
+    start: time
+    end: time
+    interval_seconds: int
+
+    def in_window(self, now: datetime) -> bool:
+        local = now.astimezone(BANGKOK)
+        return local.weekday() in self.days and self.start <= local.time() <= self.end
+
+
+@dataclass(frozen=True)
+class ConnectorConfig:
+    enabled: bool
+    mep_api_url: str
+    mep_api_key: str
+    nsmart_base_url: str
+    nsmart_username: str
+    nsmart_password: str
+    schedule: Schedule
+    host: str
+    batch_size: int = 500
+
+    def __repr__(self) -> str:  # never print secrets
+        return f"ConnectorConfig(enabled={self.enabled}, mep_api_url={self.mep_api_url!r}, host={self.host!r})"
+
+
+def _hhmm(text: str, name: str) -> time:
+    try:
+        h, m = text.split(":")
+        return time(int(h), int(m))
+    except Exception as e:  # noqa: BLE001
+        raise ConnectorConfigError(f"{name} must be HH:MM") from e
+
+
+def load_config(env=os.environ) -> ConnectorConfig:
+    def need(name: str) -> str:
+        v = (env.get(name) or "").strip()
+        if not v:
+            raise ConnectorConfigError(f"{name} is not set")
+        return v
+
+    try:
+        days = frozenset(int(d) for d in env.get("NSMART_SYNC_DAYS", "0,1,2,3,4,5").split(",") if d.strip())
+        interval = int(env.get("NSMART_SYNC_INTERVAL_SECONDS", "3600"))
+    except ValueError as e:
+        raise ConnectorConfigError("NSMART_SYNC_DAYS / NSMART_SYNC_INTERVAL_SECONDS invalid") from e
+    if not days <= set(range(7)) or interval < 300:
+        raise ConnectorConfigError("NSMART_SYNC_DAYS must be 0-6; interval at least 300 seconds")
+    return ConnectorConfig(
+        enabled=(env.get("NSMART_CONNECTOR_ENABLED", "").strip().lower() in _TRUE),
+        mep_api_url=need("MEP_API_URL").rstrip("/"),
+        mep_api_key=need("MEP_NSMART_API_KEY"),
+        nsmart_base_url=need("NSMART_BASE_URL").rstrip("/"),
+        nsmart_username=need("NSMART_USERNAME"),
+        nsmart_password=need("NSMART_PASSWORD"),
+        schedule=Schedule(days, _hhmm(env.get("NSMART_SYNC_START", "08:00"), "NSMART_SYNC_START"),
+                          _hhmm(env.get("NSMART_SYNC_END", "18:00"), "NSMART_SYNC_END"), interval),
+        host=(env.get("NSMART_CONNECTOR_HOST") or os.uname().nodename)[:100],
+    )
