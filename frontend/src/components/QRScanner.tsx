@@ -20,6 +20,12 @@ const ATTEMPT_DELAY_MS = 200;
 
 type TorchTrack = Omit<MediaStreamTrack, "getCapabilities"> & { getCapabilities?: () => { torch?: boolean } };
 
+/** A code is accepted only when it was also decoded in the previous frame. */
+export function acceptConfirmed(previous: Set<string>, codes: string[]): { emit: string[]; next: Set<string> } {
+  const next = new Set(codes);
+  return { emit: [...next].filter((c) => previous.has(c)), next };
+}
+
 export function QRScanner({ onScan, active }: QRScannerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const trackRef = useRef<TorchTrack | null>(null);
@@ -43,12 +49,18 @@ export function QRScanner({ onScan, active }: QRScannerProps) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let decoder: { decode(v: HTMLVideoElement): Promise<string[]>; dispose(): void } | null = null;
 
+    // Owner 2026-12-14: a sticker reading BCM03206 was once accepted as BCM03203.
+    // One frame is never trusted: a code is emitted only after two consecutive
+    // decoded frames agree on it (see acceptConfirmed).
+    let pending = new Set<string>();
     const loop = async () => {
       if (cancelled || !decoder) return;
       try {
         if (video.readyState >= 2) {
           const codes = await decoder.decode(video);
-          if (!cancelled) for (const c of codes) onScanRef.current(c);
+          const { emit, next } = acceptConfirmed(pending, codes);
+          pending = next;
+          if (!cancelled) for (const c of emit) onScanRef.current(c);
         }
       } catch {
         // a failed frame is just skipped
