@@ -10268,3 +10268,19 @@ opening-balance transactions are created.
     and the card shows when an update is already queued or running.
   - Out of scope: automatic (unrequested) updates, rollback buttons, updating
     the host agent itself from the app.
+
+## 2026-12-14 — Audited "edit checks" correction for recorded accessory ticks (D47)
+
+- **Facts (Owner, 2026-12-08/14):** a wrong accessory tick (✓/✗ or Cuff count)
+  on a recorded dispatch or receipt can today only be fixed by voiding or
+  changing the whole entry (D28).
+- **Decision (Owner, 2026-12-14):** **D47**, extending D28. A new audited
+  correction, "edit checks", replaces the checklist ticks (and Cryo-Cuff
+  counts) of one recorded dispatch or receipt. It runs only through the
+  dispatch/receipt correction service, with the same permission rules as the
+  other D28 corrections, requires a reason, and writes one audit row with the
+  before and after ticks. It never changes equipment status, wards, times, HN
+  or the transaction lifecycle. Cuff outstanding counts follow the edit; an
+  edit that would make issued Cuffs fewer than already returned is refused.
+  Staff open it from a job-picker window on the history page that lists every
+  device of the job.
