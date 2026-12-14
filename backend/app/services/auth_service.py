@@ -37,6 +37,7 @@ from app.core.security import (
 )
 from app.crud import user as user_crud
 from app.models.user import Role, User
+from app.models.user_passkey import UserPasskey
 from app.services.password_policy import (  # noqa: F401  (re-exported)
     MAXIMUM_PASSWORD_BYTES,
     MINIMUM_PASSWORD_LENGTH,
@@ -233,6 +234,7 @@ async def revoke_user_sessions(
     """D46: revoke every existing session of ``target`` and audit it (actor,
     target, time; never token values). Commits."""
     await bump_session_version(db, target)
+    await delete_all_passkeys(db, target.id)  # D48
     await record_audit_event(
         db,
         actor_user_id=actor_id,
@@ -265,6 +267,11 @@ async def bump_session_version(db: AsyncSession, user: User) -> None:
         sa.update(User).where(User.id == user.id).values(session_version=User.session_version + 1)
     )
     await db.refresh(user)
+
+
+async def delete_all_passkeys(db: AsyncSession, user_id: uuid.UUID) -> None:
+    """D48: drop every passkey of ``user_id`` (no commit; the caller commits)."""
+    await db.execute(sa.delete(UserPasskey).where(UserPasskey.user_id == user_id))
 
 
 def is_locked(user: User, *, now: datetime | None = None) -> bool:
@@ -417,6 +424,19 @@ async def authenticate(
         await commit_best_effort(db)
         raise InvalidCredentialsError("Invalid employee code/email or password")
 
+    return await complete_login(db, user, request=request)
+
+
+async def complete_login(
+    db: AsyncSession,
+    user: User,
+    *,
+    request: Request | None = None,
+    audit_action: str = AUDIT_ACTION_LOGIN_SUCCESS,
+) -> tuple[User, Role, str, str]:
+    """Shared tail of every successful sign-in (password, D48 passkey): role
+    check, failure-counter reset, last_login_at, audit, token issuance. The
+    caller has already authenticated ``user`` and checked lock/active."""
     role_result = await db.get(Role, user.role_id)
     role = role_result
     if role is None:
@@ -432,7 +452,7 @@ async def authenticate(
     await record_best_effort_audit_event(
         db,
         actor_user_id=user.id,
-        action=AUDIT_ACTION_LOGIN_SUCCESS,
+        action=audit_action,
         entity_type=AUDIT_ENTITY_AUTH,
         entity_id=user.id,
         request=request,

@@ -180,6 +180,7 @@ class UserOut(BaseModel):
     email: str | None = None
     role: str
     is_active: bool
+    passkey_count: int = 0  # D48: count only
 
     model_config = {"from_attributes": True}
 

@@ -6,6 +6,7 @@ from app.api.v1 import (
     app_settings,
     audit,
     auth,
+    passkeys,
     borrow,
     cuffs,
     cutover_readiness,
@@ -38,6 +39,7 @@ from app.api.v1 import (
 api_router = APIRouter()
 api_router.include_router(health.router)
 api_router.include_router(auth.router)
+api_router.include_router(passkeys.router)
 api_router.include_router(equipment.router)
 api_router.include_router(borrow.router)
 api_router.include_router(transactions.router)

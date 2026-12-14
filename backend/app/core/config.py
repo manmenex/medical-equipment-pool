@@ -104,6 +104,14 @@ class Settings(BaseSettings):
     JWT_ACCESS_EXPIRE_MINUTES: int = 15
     JWT_REFRESH_EXPIRE_DAYS: int = 30  # D46
 
+    # D48 passkey (WebAuthn) sign-in. Both unset = feature disabled (the
+    # password login is unaffected). WEBAUTHN_ORIGIN is the one public https
+    # origin users open the app at (e.g. https://host.tailnet.ts.net);
+    # WEBAUTHN_RP_ID must equal that origin's hostname. Anything else is
+    # treated as disabled rather than guessed at.
+    WEBAUTHN_RP_ID: str | None = None
+    WEBAUTHN_ORIGIN: str | None = None
+
     ALLOWED_ORIGINS: str = DEFAULT_ALLOWED_ORIGINS
 
     # Roadmap PR29 (Owner Governance 2026-11-25 D1): Fernet key(s) protecting
@@ -191,6 +199,26 @@ class Settings(BaseSettings):
     @property
     def allowed_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.ALLOWED_ORIGINS.split(",") if origin.strip()]
+
+    @property
+    def passkeys_enabled(self) -> bool:
+        """D48: true only with an https origin whose hostname is exactly the RP ID."""
+        return self.webauthn_config() is not None
+
+    def webauthn_config(self) -> tuple[str, str] | None:
+        """(rp_id, origin) when passkeys are correctly configured, else None."""
+        from urllib.parse import urlsplit
+
+        rp_id = (self.WEBAUTHN_RP_ID or "").strip().lower()
+        origin = (self.WEBAUTHN_ORIGIN or "").strip().rstrip("/")
+        if not rp_id or not origin:
+            return None
+        parts = urlsplit(origin)
+        if parts.scheme != "https" or not parts.hostname or parts.path or parts.query:
+            return None
+        if parts.hostname.lower() != rp_id:
+            return None
+        return rp_id, origin
 
     @property
     def cookie_secure(self) -> bool:

@@ -12,6 +12,7 @@ import {
 } from "@/hooks/useAuth";
 import { fetchSyncConflicts } from "@/services/syncReview";
 import { HealthAlertsBanner } from "@/components/HealthAlertsBanner";
+import { PasskeySettings } from "@/components/PasskeySettings";
 import { SignOutAllDevices } from "@/components/SignOutAllDevices";
 import { ThemeSettings } from "@/components/ThemeSettings";
 import { DeviceFontSettings } from "@/components/DeviceFontSettings";
@@ -128,6 +129,8 @@ export function SettingsPage() {
         </Link>
         <SignOutAllDevices />
       </CollapsibleSection>
+
+      <PasskeySettings />
 
       <ThemeSettings />
 
