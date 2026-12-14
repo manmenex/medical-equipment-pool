@@ -199,3 +199,25 @@ describe("Monitor job dialog (แก้ไขงานนี้)", () => {
     expect(voidTransaction).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("Monitor accessory edit availability (D47)", () => {
+  it("returned dispatch: no accessory button, and a hint points to the receipt tab", async () => {
+    setup([ev("1", { is_open: false }), ev("2", { is_open: false, close_reason: "redispatch" })]);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /ICU/ }));
+    expect(screen.queryByRole("button", { name: "แก้ไขเครื่องมือเสริม" })).not.toBeInTheDocument();
+    const hints = screen.getAllByTestId("checks-locked").map((h) => h.textContent);
+    expect(hints).toEqual([
+      "รับคืนแล้ว · แก้ไขเครื่องมือเสริมได้ที่แท็บ รับ",
+      "เบิกซ้ำแล้ว · แก้ไขเครื่องมือเสริมได้ที่รายการล่าสุด",
+    ]);
+  });
+
+  it("open dispatch: job and device accessory buttons, no hint", async () => {
+    setup([ev("1", { is_open: true })]);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /ICU/ }));
+    expect(screen.getAllByRole("button", { name: "แก้ไขเครื่องมือเสริม" })).toHaveLength(2);
+    expect(screen.queryByTestId("checks-locked")).not.toBeInTheDocument();
+  });
+});
