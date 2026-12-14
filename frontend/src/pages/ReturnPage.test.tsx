@@ -138,6 +138,15 @@ describe("receipt screen", () => {
     expect(screen.getByRole("heading", { name: "สแกนเครื่อง (1 เครื่อง)" })).toBeInTheDocument();
   });
 
+  it("does not add a device whose BCM Code no longer matches the scanned text (stale cache / reassigned code)", async () => {
+    getEquipment.mockImplementation(async (id: string) => ({ ...Object.values(EQ).find((e) => e.id === id)!, bcm_code: "BCM777" }));
+    const user = userEvent.setup();
+    renderPage();
+    await addBcm(user, "BCM001");
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("⛔ ไม่พบเครื่อง BCM001 ไม่ถูกเพิ่ม"));
+    expect(screen.getByRole("heading", { name: "สแกนเครื่อง (0 เครื่อง)" })).toBeInTheDocument();
+  });
+
   it("shows a red notice and adds nothing for equipment that was never dispatched", async () => {
     const user = userEvent.setup();
     renderPage();

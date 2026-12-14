@@ -52,3 +52,27 @@ export async function resolveBcmText(text: string, offline: boolean): Promise<Bc
   }
   return pickExactBcm(await searchBcmSuggestions(q, LOOKUP_LIMIT), q);
 }
+
+/** True when `code` (a device's BCM Code) is the same code as the typed/scanned `text` under the pickExactBcm rule. */
+export function sameBcm(code: string | null | undefined, text: string): boolean {
+  if (!code) return false;
+  return pickExactBcm([{ id: "", bcm_code: code }], text) !== null;
+}
+
+/**
+ * Reads the device behind a (possibly cache-resolved) suggestion from the server and checks its BCM Code still is the
+ * typed text. A stale cache can map a code to a device that was reassigned: then the server search decides, and
+ * null (not found) is returned when no device holds that exact code.
+ */
+export async function fetchEquipmentForBcm<T extends { bcm_code?: string | null }>(
+  text: string,
+  s: BcmSuggestion,
+  fetchById: (id: string) => Promise<T>,
+): Promise<T | null> {
+  const eq = await fetchById(s.id);
+  if (sameBcm(eq.bcm_code, text)) return eq;
+  const fresh = pickExactBcm(await searchBcmSuggestions(text.trim(), LOOKUP_LIMIT), text);
+  if (!fresh || fresh.id === s.id) return null;
+  const eq2 = await fetchById(fresh.id);
+  return sameBcm(eq2.bcm_code, text) ? eq2 : null;
+}

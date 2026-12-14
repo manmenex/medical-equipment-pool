@@ -5,7 +5,7 @@ import { useSearchParams } from "react-router-dom";
 import { CuffsOutstandingPanel } from "@/components/CuffsOutstandingPanel";
 import { ChecksEditor } from "@/components/entry/ChecksEditor";
 import { CheckGlyphs, ItemEditPanel } from "@/components/entry/ItemEditPanel";
-import { resolveBcmText } from "@/components/entry/lookup";
+import { fetchEquipmentForBcm, resolveBcmText } from "@/components/entry/lookup";
 import { ScanCountHeading } from "@/components/entry/ScanCountHeading";
 import { STATUS_LABELS } from "@/components/StatusBadge";
 import { ENTRY_ACCENT, PageTitle } from "@/components/entry/PageTitle";
@@ -191,10 +191,19 @@ export function ReturnPage() {
   );
 
   const addById = useCallback(
-    async (id: string) => {
+    async (id: string, typedBcm?: string) => {
       setAdding(true);
       try {
-        const eq = offline ? (await effectiveCachedEquipment(id)).equipment : await getEquipment(id);
+        const eq = offline
+          ? (await effectiveCachedEquipment(id)).equipment
+          : typedBcm
+            ? await fetchEquipmentForBcm(typedBcm, { id, bcm_code: typedBcm }, getEquipment)
+            : await getEquipment(id);
+        if (!eq) {
+          const m = `⛔ ไม่พบเครื่อง ${typedBcm} ไม่ถูกเพิ่ม`;
+          setNotice(m);
+          return problem(typedBcm ?? "", "ไม่พบ", m);
+        }
         return await addEquipment(eq);
       } catch (err) {
         const reason = err instanceof LocalOpError ? err.message : apiErrorMessage(err, "ไม่พบเครื่องมือ");
@@ -218,7 +227,7 @@ export function ReturnPage() {
           setNotice(m);
           return problem(text, "ไม่พบ", m);
         }
-        const r = await addById(s.id);
+        const r = await addById(s.id, text);
         // addById has no typed code for a failed lookup; label it with what was typed.
         return r && typeof r === "object" && !r.code ? { ...r, code: text } : r;
       } catch (err) {

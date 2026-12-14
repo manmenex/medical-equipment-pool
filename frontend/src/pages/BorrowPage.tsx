@@ -5,7 +5,7 @@ import { CheckGlyphs, ItemEditPanel } from "@/components/entry/ItemEditPanel";
 import { ChecksEditor } from "@/components/entry/ChecksEditor";
 import { HnField, HnIndicator } from "@/components/entry/HnField";
 import { QuickReceiptModal } from "@/components/entry/InlineSwitchModals";
-import { resolveBcmText } from "@/components/entry/lookup";
+import { fetchEquipmentForBcm, resolveBcmText } from "@/components/entry/lookup";
 import { ScanCountHeading } from "@/components/entry/ScanCountHeading";
 import { ENTRY_ACCENT, PageTitle } from "@/components/entry/PageTitle";
 import { ScanBar, type ScanOutcome } from "@/components/entry/ScanBar";
@@ -182,7 +182,12 @@ export function BorrowPage() {
           setNotice(m);
           return problem(text, "ไม่พบ", m);
         }
-        const eq = offline ? (await effectiveCachedEquipment(s.id)).equipment : await getEquipment(s.id);
+        const eq = offline ? (await effectiveCachedEquipment(s.id)).equipment : await fetchEquipmentForBcm(text, s, getEquipment);
+        if (!eq) {
+          const m = `⛔ ไม่พบเครื่อง ${text} ไม่ถูกเพิ่ม`;
+          setNotice(m);
+          return problem(text, "ไม่พบ", m);
+        }
         return await addEquipment(eq);
       } catch (err) {
         const reason = err instanceof LocalOpError ? err.message : apiErrorMessage(err, `ไม่พบเครื่อง ${text}`);

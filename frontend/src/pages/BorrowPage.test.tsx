@@ -263,6 +263,15 @@ describe("scan flow", () => {
     expect(resolveEquipmentByQr).toHaveBeenCalledTimes(1);
   });
 
+  it("does not add a device whose BCM Code no longer matches the scanned text (stale cache / reassigned code)", async () => {
+    getEquipment.mockImplementation(async (id: string) => ({ ...Object.values(EQ).find((e) => e.id === id)!, bcm_code: "BCM777" }));
+    const user = userEvent.setup();
+    renderPage();
+    await addBcm(user, "BCM001");
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("⛔ ไม่พบเครื่อง BCM001 ไม่ถูกเพิ่ม"));
+    expect(screen.getByRole("heading", { name: "สแกนเครื่อง (0 เครื่อง)" })).toBeInTheDocument();
+  });
+
   it("shows a red notice for decommissioned and unknown equipment and does not add them", async () => {
     checkFor.e9 = { status: "decommissioned", warning: "decommissioned", dispatchable: false };
     const user = userEvent.setup();
