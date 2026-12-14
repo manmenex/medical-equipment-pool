@@ -1,5 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ListSkeleton } from "@/components/Skeleton";
+import { UpdatingHint } from "@/components/UpdatingHint";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -552,6 +553,7 @@ export function MonitorPage() {
           </p>
 
           {active.isLoading && <ListSkeleton rows={5} rowClassName="h-12" />}
+          <UpdatingHint active={active.isFetching && !active.isFetchingNextPage && !active.isLoading} />
           {active.isError && <p role="alert">ไม่สามารถโหลดข้อมูลได้</p>}
           {!active.isLoading && !active.isError && groups.length === 0 && (
             <p>ไม่มีรายการ</p>
@@ -594,7 +596,10 @@ export function MonitorPage() {
                         {" "}
                         ·{" "}
                         {s.events[0].kind === "dispatch" ? "ผู้รับ" : "ผู้ส่งคืน"}
-                        : {s.contact ?? "-"} · ผู้คีย์: {s.operator}
+                        :{" "}
+                        <span className="rounded bg-sky-500/15 px-1 font-semibold text-sky-700 dark:text-sky-300">{s.contact ?? "-"}</span>
+                        {" "}· ผู้คีย์:{" "}
+                        <span className="rounded bg-violet-500/15 px-1 font-semibold text-violet-700 dark:text-violet-300">{s.operator}</span>
                         {s.cuffsOutstanding && (
                           <span className="ml-2 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-400">
                             Cuff ค้าง

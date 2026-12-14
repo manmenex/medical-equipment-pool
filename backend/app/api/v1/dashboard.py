@@ -11,7 +11,7 @@ from starlette.responses import StreamingResponse
 
 from app.api.v1.deps import WWW_AUTHENTICATE_HEADERS, bearer_scheme, get_current_user
 from app.core.exceptions import PasswordChangeRequiredError
-from app.core.security import decode_token
+from app.core.security import decode_token, token_session_version_ok
 from app.db.session import AsyncSessionLocal, get_db
 from app.models.user import User
 from app.schemas.dashboard import BorrowTrendPoint, CategoryBreakdown, DashboardSummary, TopBorrowedItem
@@ -88,6 +88,12 @@ async def get_current_user_for_stream(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found or inactive",
+            headers=WWW_AUTHENTICATE_HEADERS,
+        )
+    if not token_session_version_ok(payload, user.session_version):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session revoked",
             headers=WWW_AUTHENTICATE_HEADERS,
         )
     if user.must_change_password:

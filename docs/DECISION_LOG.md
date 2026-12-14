@@ -10269,6 +10269,24 @@ opening-balance transactions are created.
   - Out of scope: automatic (unrequested) updates, rollback buttons, updating
     the host agent itself from the app.
 
+## 2026-12-14 — Stay signed in for 30 days; admin can sign a user out on every device (D46)
+
+- **Facts (Owner, 2026-12-13/14):** staff must type their password again after
+  every logout, and the refresh session lasts 7 days (`JWT_REFRESH_EXPIRE_DAYS`).
+  The login page remembers only the username, never the password.
+- **Decision (Owner, 2026-12-14):** **D46.**
+  - A sign-in stays valid for **30 days** on that device (refresh session 30
+    days; access tokens stay short-lived). Pressing "ออกจากระบบ" still ends it
+    at once on that device.
+  - An **administrator** can press "ออกจากระบบทุกเครื่อง" for any user (and a
+    user for themself). Every existing session of that user is revoked
+    immediately; the next refresh on any device fails and shows the login page.
+    The action is audited (actor, target user, time; no token values).
+  - Changing or resetting a password and deactivating a user also revoke all
+    of that user's sessions.
+  - The password is never stored by the app; browsers' own password managers
+    are unaffected.
+
 ## 2026-12-14 — Audited "edit checks" correction for recorded accessory ticks (D47)
 
 - **Facts (Owner, 2026-12-08/14):** a wrong accessory tick (✓/✗ or Cuff count)

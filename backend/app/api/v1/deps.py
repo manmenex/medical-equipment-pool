@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import PasswordChangeRequiredError
-from app.core.security import decode_token
+from app.core.security import decode_token, token_session_version_ok
 from app.db.session import get_db
 from app.models.user import ROLE_ADMINISTRATOR, ROLE_EQUIPMENT_POOL_STAFF, ROLE_READ_ONLY, Role, User
 
@@ -50,6 +50,12 @@ async def get_current_user_allowing_password_change(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found or inactive",
+            headers=WWW_AUTHENTICATE_HEADERS,
+        )
+    if not token_session_version_ok(payload, user.session_version):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session revoked",
             headers=WWW_AUTHENTICATE_HEADERS,
         )
     request.state.current_user = user

@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ListSkeleton } from "@/components/Skeleton";
+import { UpdatingHint } from "@/components/UpdatingHint";
 import { Fragment, memo, useCallback, useEffect, useMemo, useState } from "react";
 
 import { canDispatchOrReceiveEquipment, useAuth } from "@/hooks/useAuth";
@@ -393,6 +394,7 @@ export function StandbySummaryPage() {
       </div>
 
       {summary.isLoading && <ListSkeleton rows={4} rowClassName="h-12" />}
+      <UpdatingHint active={summary.isFetching && !summary.isLoading} />
       {summary.isError && (
         <p role="alert" className="text-sm text-red-600">
           โหลดสรุปไม่สำเร็จ {apiErrorMessage(summary.error)}

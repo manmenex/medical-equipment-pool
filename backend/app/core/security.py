@@ -42,19 +42,31 @@ def _auth_time_extra(auth_time: int | None, extra: dict[str, Any] | None = None)
     return out or None
 
 
-def create_access_token(user_id: str, role: str, auth_time: int | None = None) -> str:
+def create_access_token(user_id: str, role: str, auth_time: int | None = None, session_version: int = 0) -> str:
     return _create_token(
         user_id,
         timedelta(minutes=settings.JWT_ACCESS_EXPIRE_MINUTES),
         "access",
-        extra=_auth_time_extra(auth_time, {"role": role}),
+        extra=_auth_time_extra(auth_time, {"role": role, "sv": int(session_version)}),
     )
 
 
-def create_refresh_token(user_id: str, auth_time: int | None = None) -> str:
+def create_refresh_token(user_id: str, auth_time: int | None = None, session_version: int = 0) -> str:
     return _create_token(
-        user_id, timedelta(days=settings.JWT_REFRESH_EXPIRE_DAYS), "refresh", extra=_auth_time_extra(auth_time)
+        user_id,
+        timedelta(days=settings.JWT_REFRESH_EXPIRE_DAYS),
+        "refresh",
+        extra=_auth_time_extra(auth_time, {"sv": int(session_version)}),
     )
+
+
+def token_session_version_ok(payload: dict[str, Any], user_session_version: int | None) -> bool:
+    """D46: a token is valid only for the user's current session version
+    (a missing claim means version 0, i.e. issued before D46)."""
+    try:
+        return int(payload.get("sv", 0)) == int(user_session_version or 0)
+    except (TypeError, ValueError):
+        return False
 
 
 def decode_token(token: str) -> dict[str, Any]:

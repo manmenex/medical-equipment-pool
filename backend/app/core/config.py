@@ -102,7 +102,7 @@ class Settings(BaseSettings):
     JWT_SECRET_KEY: str = "change-me-in-production-use-a-random-64-byte-value"
     JWT_ALGORITHM: str = "HS256"
     JWT_ACCESS_EXPIRE_MINUTES: int = 15
-    JWT_REFRESH_EXPIRE_DAYS: int = 7
+    JWT_REFRESH_EXPIRE_DAYS: int = 30  # D46
 
     ALLOWED_ORIGINS: str = DEFAULT_ALLOWED_ORIGINS
 

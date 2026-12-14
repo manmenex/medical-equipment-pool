@@ -12,6 +12,7 @@ vi.mock("@/services/users", () => ({
   updateUser: (...a: unknown[]) => updateUser(...a),
   createUser: vi.fn(),
   resetUserPassword: vi.fn(),
+  revokeUserSessions: vi.fn(),
 }));
 
 const user = { id: "u1", employee_code: "E001", full_name: "Old Name", email: null, role: "read_only", is_active: true };
