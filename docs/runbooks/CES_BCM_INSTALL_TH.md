@@ -170,6 +170,8 @@ New-NetFirewallRule -DisplayName "MEP Web (TCP 80)" -Direction Inbound -Protocol
 
 ## 3. อัปเดตผ่านอินเทอร์เน็ต (Owner เป็นผู้สั่งเท่านั้น)
 
+> D45: ผู้ดูแลระบบ (administrator) กดปุ่ม "อัพเดทระบบ" ในหน้าตั้งค่าได้ (ถือเป็นการอนุมัติ Production GO ของเวอร์ชันนั้นที่ Owner มอบหมาย) โดย agent บนเครื่องโฮสต์จะรัน `update-online.ps1` ให้ ติดตั้งครั้งเดียวตามข้อ 8.6 ของ `PR24_LOCAL_STAGING_INSTALLATION_RUNBOOK.md` ห้ามใช้ `update.ps1` เพื่อรีสตาร์ต คำสั่งด้านล่างยังใช้ได้เมื่อต้องรันด้วยมือ
+
 ```powershell
 cd C:\MEP\app\deployment\local-staging
 .\update-online.ps1 -Version v1.1.0      # tag หรือ commit SHA

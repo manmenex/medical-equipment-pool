@@ -11,7 +11,7 @@
 
 **Impact:** A merge is not technically blocked by a red or pending check; the CI gate in `docs/PROJECT_WORKFLOW.md` (step 4) is currently enforced by process discipline, not repository configuration.
 
-**Workaround:** The orchestrator re-verifies CI status on the exact head SHA immediately before merging, and merges with an expected-head-SHA guard (`docs/PROJECT_WORKFLOW.md`).
+**Workaround:** The orchestrator re-verifies CI status on the exact head SHA immediately before merging, and merges with an expected-head-SHA guard (`docs/PROJECT_WORKFLOW.md`). Since 2026-12-13 the merge goes only through `scripts/safe-merge.sh <pr> <sha>`, which re-reads GitHub at merge time and refuses unless head equals the reviewed SHA, all 18 required check-runs are `success` and the PR is mergeable (`docs/PROJECT_WORKFLOW.md`, "Token budget").
 
 **Resolution path:** A repository-settings change the Repository Owner performs directly — see `docs/REPOSITORY_STRATEGY.md`, "Branch protection and ruleset recommendation" ("requires applicable status checks once reliable CI exists... governance tasks do not mutate them"). Tracked as `docs/TECH_DEBT.md` TD-003 (partially resolved).
 

@@ -9,8 +9,8 @@ ordering
 
 ## Current baseline
 
-`e1e57cd` (GitHub PR #257) on `claude/medical-equipment-pool-0c7fz0`, as of
-2026-11-28. The baseline chain, merged-PR list and per-PR history are in
+`61f38a2` (GitHub PR #391) on `claude/medical-equipment-pool-0c7fz0`, as of
+2026-12-14 (Alembic head `0053_user_session_version`). The baseline chain, merged-PR list and per-PR history are in
 [`docs/ROADMAP.md`](../docs/ROADMAP.md) and `docs/DECISION_LOG.md`; they are
 not repeated here. The rules in force are summarized in `docs/BUSINESS_RULES.md`
 ("Current rules at a glance").
@@ -20,15 +20,22 @@ not repeated here. The rules in force are summarized in `docs/BUSINESS_RULES.md`
 - Roadmap PR1-PR23 are complete. PR25A, PR25B, PR25D, the PR25E code slices
   and PR26-PR34 are merged. PR25C (Cloudflare), PR24E (UAT), PR24F (Pilot)
   and PR24G (Go-Live) are not complete; no Production Go is authorized.
-- Owner decisions D1-D31 are merged in `docs/DECISION_LOG.md` (D30
-  long-outstanding read-only report; D31 HN retention 2 years and monthly
-  backups 12 months).
+- Owner decisions D1-D47 are merged in `docs/DECISION_LOG.md` (recent: D37
+  receipt ward, D41 defective reason, D42 N Smart mismatch list, D43 demo/loan
+  off printed forms and per-user Standby edits, D44 night form date, D45
+  admin update button, D46 30-day sessions and revoke-all, D47 edit-checks
+  correction). Summary: `docs/BUSINESS_RULES.md` "Current rules at a glance".
 - The system runs on the CES-BCM Windows host (`C:\MEP\app`,
   `deployment/local-staging`, Tailscale Funnel); updates use
-  `update-online.ps1` with a GitHub ZIP; the legacy Google Sheet sync runs
-  alongside the app; login lockout is off by Owner decision (#191).
+  `update-online.ps1` with a GitHub ZIP (pulling CI-prebuilt GHCR images, with
+  a local-build fallback); since D45 an administrator starts an update from
+  Settings "อัพเดทระบบ" (a host-side agent, `install-update-agent.ps1`, runs
+  `update-online.ps1`; never use `update.ps1` to restart); the legacy Google
+  Sheet sync runs alongside the app; login lockout is off by Owner decision
+  (#191).
 - Workflow: Orchestrator + Sonnet implementers + Opus reviewer; Codex and
-  ChatGPT are no longer used (`docs/PROJECT_WORKFLOW.md`).
+  ChatGPT are no longer used. Token-budget lanes S/M/L; merge only through
+  `scripts/safe-merge.sh <pr> <sha>` (`docs/PROJECT_WORKFLOW.md`).
 
 ## Current scope boundaries
 
@@ -45,8 +52,9 @@ not repeated here. The rules in force are summarized in `docs/BUSINESS_RULES.md`
 
 ## Current risks and unresolved design details
 
-- RPO <= 1h is a target, not yet proven: the hourly backup is local until
-  PR25A adds off-host copies, and the host is a single machine.
+- RPO <= 1h is a target, not yet proven end to end: hourly backups are kept
+  locally and copied to Google Drive (PR25A, D31) with a monthly automatic
+  restore drill, but the host is a single machine.
 - Production Go is not authorized; the Owner alone authorizes it.
 - Cloudflare external access (PR25C) is not built; the demo host uses Tailscale Funnel with no identity gate in front of the app login and lockout off (accepted risk).
 - Branch protection is not enabled; required CI remains a documented manual
