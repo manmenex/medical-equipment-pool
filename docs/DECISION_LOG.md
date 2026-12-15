@@ -10443,3 +10443,37 @@ opening-balance transactions are created.
 - **Source:** Owner answers in chat, 2026-12-15 (source: keying tool; shown on
   the equipment list/search; updated every reconcile run). **Status:** Approved
   by the Owner; recorded on branch, not yet merged.
+
+## 2026-12-15 — Each user can customize the Standby LINE text (D62)
+
+- **Facts (Owner, 2026-12-15):** the Standby "Copy text" for LINE is one of two
+  fixed templates (D36, Day and Night). Staff want to reorder lines, hide or
+  add lines (e.g. Bed Alarms), rename labels and add free text.
+- **Decision (Owner, 2026-12-15):** **D62**, amending D36.
+  - **Per user, per cut-off (Day / Night):** each user may save their own
+    LINE layout, like D43's per-user Standby numbers. A user without a saved
+    layout gets the D36 template, which stays the default and the
+    "คืนค่าเริ่มต้น" target.
+  - **Editable:** line order (↑/↓), show/hide each line, the label of each
+    line, free-text lines (including blank lines), and **count lines for any
+    device type (category)** in the system, choosing what the line counts:
+    available at the Pool, or out at wards (system values; D43 edits apply
+    where the line already exists in the Standby table).
+  - Ward lines keep the D36 rule (zero/missing prints `-`). The shared D40
+    ward selection still applies on top of a user's layout: a ward excluded by
+    D40 never prints; a user's show/hide can only hide further.
+  - **Device-type count lines** count Pool devices only (demo/loan excluded,
+    as on the forms, D43) at the summary's cut-off (08:00 Night / 20:00 Day,
+    D16), using the same rules as the D36 lines: "available at the Pool" =
+    `available_at_pool`, the same definition as the D36 "พร้อมใช้งาน" line but
+    for the chosen type; "out at wards" = open non-voided dispatches of that
+    type, with or without HN (not only Standby).
+  - **References that change:** lines point to a ward or device type by id.
+    A rename shows the new name unless the user set their own label; a
+    deactivated or deleted ward/type prints `-` and is flagged in the editor.
+  - Only the LINE text changes. The Excel "ข้อความ LINE" sheet (D35) shows the
+    exporting user's layout, the same text they would copy; the Excel count
+    columns and the Standby page table are unchanged. No HN or patient data can be placed in the text. Saving and
+    resetting a layout is audited (user, cut-off, time).
+- **Source:** Owner answers in chat, 2026-12-15. **Status:** Approved by the
+  Owner; recorded on branch, not yet merged.
