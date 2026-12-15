@@ -159,6 +159,8 @@ class FieldValue:
     in_text: bool = True
     text_order: int = 10**6
     text_label: str = ""
+    # Ward rows only (D62): the row's first ward id, so a saved LINE layout survives a rename.
+    ward_id: uuid.UUID | None = None
 
     @property
     def effective_value(self) -> int | None:
@@ -506,6 +508,7 @@ async def build_summary(
                 # LINE text: every admin-mapped ward (even at zero), plus any with standby or an edit.
                 text_order=r.sort_order,
                 text_label=r.text_label,
+                ward_id=r.ward_id,
                 in_text=(r.ward_id is not None and r.listed) or bool(system) or override is not None or other_seen,
             )
         )
@@ -652,26 +655,11 @@ def _line_date(d: date, cutoff: str) -> str:
 
 
 def render_text(summary: StandbySummary, excluded_keys: frozenset[str] | set[str] = frozenset()) -> str:
-    """D36: the LINE text for ``summary.cutoff`` (Day and Night differ); effective (edited) values."""
-    rows = {_n(w.label): w for w in summary.wards}
-    lines = ["Infusion pump standby", "", _line_date(summary.summary_date, summary.cutoff), ""]
-    for printed, row_label in LINE_WARD_TEMPLATES[summary.cutoff]:
-        w = rows.get(_n(row_label))
-        if w is not None and w.key in excluded_keys:
-            continue
-        lines.append(f"{printed} = {_num(w.effective_value if w else None)} เครื่อง")
-    if summary.cutoff == "night":
-        lines.append("")  # Night only: a blank line before BME
-    # Day and Night share this tail.
-    lines += [
-        f"BME = เครื่องใหม่ {_lit(summary.bme_devices.effective_value)} เครื่อง",
-        f"🟢พร้อมใช้งาน {_lit(summary.ready.effective_value)} เครื่อง",
-        f"สายชาร์จ = {_lit(summary.chargers.effective_value)}  Clamp = {_lit(summary.clamps.effective_value)}",
-        "🟡 Pneumatic PUMP🟡",
-        f"เครื่องที่ใช้งานอยู่ ⏩ : {_lit(summary.pneumatic_in_use.effective_value)}",
-        f"รับคืนเครื่องวันนี้ ⏩ : {_lit(summary.pneumatic_returned.effective_value)}",
-    ]
-    return "\n".join(lines)
+    """D36: the LINE text for ``summary.cutoff`` (Day and Night differ); effective (edited) values.
+    D62: this is the default layout of the per-user layout renderer."""
+    from app.services import standby_line_layout_service as layout_svc
+
+    return layout_svc.render_layout(summary, layout_svc.default_layout(summary.cutoff), excluded_keys)
 
 
 def nsmart_time_text(at: datetime) -> str:

@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { LineLayoutEditor } from "@/components/standby/LineLayoutEditor";
 import { ListSkeleton } from "@/components/Skeleton";
 import { UpdatingHint } from "@/components/UpdatingHint";
 import { Fragment, memo, useCallback, useEffect, useMemo, useState } from "react";
@@ -252,6 +253,7 @@ export function StandbySummaryPage() {
   const [date, setDate] = useState(() => currentBusinessDate(new Date()));
   const [cutoff, setCutoff] = useState<StandbyCutoff>("night");
   const [showBaseline, setShowBaseline] = useState(false);
+  const [showLayout, setShowLayout] = useState(false);
   const [copied, setCopied] = useState<"ok" | "fail" | null>(null);
   const [busy, setBusy] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
@@ -612,6 +614,15 @@ export function StandbySummaryPage() {
         <h2 id="text-title" className="mb-2 text-sm font-medium">
           ข้อความ LINE
         </h2>
+        {showLayout && (
+          <LineLayoutEditor
+            key={cutoff}
+            date={date}
+            cutoff={cutoff}
+            wards={data?.infusion.wards ?? []}
+            onClose={() => setShowLayout(false)}
+          />
+        )}
         <pre
           data-testid="standby-text"
           className="mb-3 whitespace-pre-wrap break-words rounded-lg border border-[var(--border)] p-3 text-sm"
@@ -626,6 +637,13 @@ export function StandbySummaryPage() {
             className="min-h-[44px] w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm font-medium disabled:opacity-50 sm:w-auto"
           >
             คัดลอกข้อความ
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowLayout((v) => !v)}
+            className="min-h-[44px] w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm font-medium sm:w-auto"
+          >
+            ปรับรูปแบบ
           </button>
           <button
             type="button"

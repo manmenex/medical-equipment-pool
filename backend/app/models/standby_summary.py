@@ -16,6 +16,7 @@ from sqlalchemy import CheckConstraint, ForeignKey, Integer, String, UniqueConst
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.models.app_setting import JSONType
 from app.models.mixins import TimestampMixin, UTCDateTime, UUIDPKMixin
 
 ROLE_INFUSION = "infusion"
@@ -65,3 +66,19 @@ class StandbySummaryConfig(UUIDPKMixin, TimestampMixin, Base):
     clamps: Mapped[int | None] = mapped_column(Integer)
     baseline_set_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     baseline_set_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+
+
+class StandbyLineLayout(UUIDPKMixin, TimestampMixin, Base):
+    """D62 (Owner Governance 2026-12-15): one user's saved Standby LINE text layout
+    for one cut-off. ``layout`` is the validated ordered item list (see
+    ``app.services.standby_line_layout_service``). No row = the D36 template."""
+
+    __tablename__ = "standby_line_layouts"
+    __table_args__ = (
+        UniqueConstraint("user_id", "cutoff", name="uq_standby_line_layout_user_cutoff"),
+        CheckConstraint("cutoff IN ('night', 'day')", name="ck_standby_line_layout_cutoff"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    cutoff: Mapped[str] = mapped_column(String(5), nullable=False)
+    layout: Mapped[list] = mapped_column(JSONType, nullable=False)
