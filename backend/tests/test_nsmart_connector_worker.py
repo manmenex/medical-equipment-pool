@@ -154,10 +154,18 @@ def test_config_defaults_window_and_no_secret_in_repr():
 
 
 @pytest.mark.parametrize("bad", [
-    {"NSMART_PASSWORD": ""}, {"NSMART_SYNC_DAYS": "7"}, {"NSMART_SYNC_INTERVAL_SECONDS": "60"},
+    {"NSMART_PASSWORD": ""}, {"NSMART_SYNC_DAYS": "7"}, {"NSMART_SYNC_DAYS": "0-7"}, {"NSMART_SYNC_DAYS": "a"}, {"NSMART_SYNC_INTERVAL_SECONDS": "60"},
     {"NSMART_SYNC_START": "8am"}, {"NSMART_PMCAL_YEAR": "26"},
 ])
 def test_config_errors_are_fixed_text(bad):
     with pytest.raises(ConnectorConfigError) as e:
         load_config({**ENV, **bad})
     assert "pw-secret" not in str(e.value)
+
+
+@pytest.mark.parametrize("text,days", [
+    ("0-5", {0, 1, 2, 3, 4, 5}), ("0,1,2", {0, 1, 2}), ("0-2,5", {0, 1, 2, 5}), ("", {0, 1, 2, 3, 4, 5}),
+])
+def test_config_sync_days_ranges_and_lists(text, days):
+    # Compose passes NSMART_SYNC_DAYS="0-5" by default (host .env usually unset).
+    assert set(load_config({**ENV, "NSMART_SYNC_DAYS": text}).schedule.days) == days

@@ -51,6 +51,21 @@ def _hhmm(text: str, name: str) -> time:
         raise ConnectorConfigError(f"{name} must be HH:MM") from e
 
 
+def _days(text: str) -> frozenset[int]:
+    """Weekdays (Mon=0): "0,1,2" or ranges "0-5", mixed allowed."""
+    out: set[int] = set()
+    for part in text.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" in part:
+            a, b = part.split("-", 1)
+            out.update(range(int(a), int(b) + 1))
+        else:
+            out.add(int(part))
+    return frozenset(out)
+
+
 def load_config(env=os.environ) -> ConnectorConfig:
     def need(name: str) -> str:
         v = (env.get(name) or "").strip()
@@ -59,7 +74,7 @@ def load_config(env=os.environ) -> ConnectorConfig:
         return v
 
     try:
-        days = frozenset(int(d) for d in env.get("NSMART_SYNC_DAYS", "0,1,2,3,4,5").split(",") if d.strip())
+        days = _days(env.get("NSMART_SYNC_DAYS") or "0-5")
         interval = int(env.get("NSMART_SYNC_INTERVAL_SECONDS", "3600"))
     except ValueError as e:
         raise ConnectorConfigError("NSMART_SYNC_DAYS / NSMART_SYNC_INTERVAL_SECONDS invalid") from e
