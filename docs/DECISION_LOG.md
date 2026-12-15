@@ -10443,3 +10443,26 @@ opening-balance transactions are created.
 - **Source:** Owner answers in chat, 2026-12-15 (source: keying tool; shown on
   the equipment list/search; updated every reconcile run). **Status:** Approved
   by the Owner; recorded on branch, not yet merged.
+
+## 2026-12-15 — Each user can customize the Standby LINE text (D62)
+
+- **Facts (Owner, 2026-12-15):** the Standby "Copy text" for LINE is one of two
+  fixed templates (D36, Day and Night). Staff want to reorder lines, hide or
+  add lines (e.g. Bed Alarms), rename labels and add free text.
+- **Decision (Owner, 2026-12-15):** **D62**, amending D36.
+  - **Per user, per cut-off (Day / Night):** each user may save their own
+    LINE layout, like D43's per-user Standby numbers. A user without a saved
+    layout gets the D36 template, which stays the default and the
+    "คืนค่าเริ่มต้น" target.
+  - **Editable:** line order (↑/↓), show/hide each line, the label of each
+    line, free-text lines (including blank lines), and **count lines for any
+    device type (category)** in the system, choosing what the line counts:
+    available at the Pool, or out at wards (system values; D43 edits apply
+    where the line already exists in the Standby table).
+  - Ward lines keep the D36 rule (zero/missing prints `-`) and the D40 ward
+    selection.
+  - Only the LINE text changes; the Excel export and the Standby page table are
+    unchanged. No HN or patient data can be placed in the text. Saving and
+    resetting a layout is audited (user, cut-off, time).
+- **Source:** Owner answers in chat, 2026-12-15. **Status:** Approved by the
+  Owner; recorded on branch, not yet merged.
