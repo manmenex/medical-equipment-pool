@@ -23,6 +23,9 @@ def main(argv=None) -> int:
     g.add_argument("--loop", action="store_true")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    # One line per HTTP request (hundreds per pass) buried the pass summary.
+    for noisy in ("httpx", "httpcore"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
     try:
         cfg = load_config()
     except ConnectorConfigError as e:
