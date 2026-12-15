@@ -206,7 +206,7 @@ async def category_counts(
     db: AsyncSession, layout: list[dict], cutoff_at: datetime
 ) -> tuple[dict[tuple[str, str], int | None], dict[str, str]]:
     """Counts for the visible category lines (D62): Pool devices only (no demo/loan, not
-    returned to owner, not deleted) at the summary cut-off. available = available_at_pool;
+    returned to owner, not deleted) at the summary cut-off. available = the D36 devices rule (created by the cut-off, available or issued now, not open at the cut-off);
     out = open non-voided dispatches (with or without HN). A missing category counts as None."""
     wanted: dict[str, set[str]] = {}
     for it in layout:
@@ -214,29 +214,36 @@ async def category_counts(
             wanted.setdefault(str(it["category_id"]), set()).add(it["measure"])
     counts: dict[tuple[str, str], int | None] = {}
     names: dict[str, str] = {}
-    for cid, measures in wanted.items():
-        cat = await db.get(EquipmentCategory, uuid.UUID(cid))
-        if cat is None:
-            continue
-        names[cid] = cat.name
-        eq = (
-            await db.execute(
-                select(Equipment.id, Equipment.status, Equipment.created_at).where(
-                    Equipment.category_id == cat.id,
-                    Equipment.deleted_at.is_(None),
-                    Equipment.returned_to_owner_at.is_(None),
-                    Equipment.equipment_source == EQUIPMENT_SOURCE_POOL,
-                )
+    if not wanted:
+        return counts, names
+    cats = (
+        await db.execute(select(EquipmentCategory).where(EquipmentCategory.id.in_([uuid.UUID(c) for c in wanted])))
+    ).scalars().all()
+    names = {str(c.id): c.name for c in cats}
+    eq = (
+        await db.execute(
+            select(Equipment.id, Equipment.category_id, Equipment.status, Equipment.created_at).where(
+                Equipment.category_id.in_([c.id for c in cats]),
+                Equipment.deleted_at.is_(None),
+                Equipment.returned_to_owner_at.is_(None),
+                Equipment.equipment_source == EQUIPMENT_SOURCE_POOL,
             )
-        ).all()
-        if "available" in measures:
+        )
+    ).all()
+    open_ids = {t.equipment_id for t in await svc._open_at_cutoff(db, {e.id for e in eq}, cutoff_at)}
+    for cid in names:
+        mine = [e for e in eq if str(e.category_id) == cid]
+        if "available" in wanted[cid]:
+            # Same rule as the D36 "พร้อมใช้งาน" BME devices count, at the cut-off.
             counts[(cid, "available")] = sum(
                 1
-                for e in eq
-                if e.status == EquipmentStatus.AVAILABLE_AT_POOL and (e.created_at is None or e.created_at <= cutoff_at)
+                for e in mine
+                if (e.created_at is None or e.created_at <= cutoff_at)
+                and e.status in (EquipmentStatus.AVAILABLE_AT_POOL, EquipmentStatus.ISSUED_TO_WARD)
+                and e.id not in open_ids
             )
-        if "out" in measures:
-            counts[(cid, "out")] = len(await svc._open_at_cutoff(db, {e.id for e in eq}, cutoff_at))
+        if "out" in wanted[cid]:
+            counts[(cid, "out")] = sum(1 for e in mine if e.id in open_ids)
     return counts, names
 
 

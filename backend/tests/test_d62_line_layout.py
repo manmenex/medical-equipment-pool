@@ -12,7 +12,10 @@ from app.models.standby_summary import StandbyLineLayout
 from app.models.user import ROLE_ADMINISTRATOR, ROLE_EQUIPMENT_POOL_STAFF, ROLE_READ_ONLY
 from app.services import standby_line_layout_service as lsvc
 from tests.conftest import auth_headers as _auth_headers
+from tests.test_perf_equipment_lists import count_queries
 from tests.test_pr34_standby import (
+    _tx,
+    at,
     _baseline,
     _eq,
     _get,
@@ -133,6 +136,9 @@ async def test_category_lines_count_pool_devices_with_or_without_hn(client, seed
     w = await _scenario(db_session)
     demo = await _eq(db_session, w, w.infusion)  # available but a demo device: never counted
     demo.equipment_source = EQUIPMENT_SOURCE_DEMO
+    # Dispatched before and returned AFTER the night cut-off (08:00): out at the cut-off though available now.
+    late = await _eq(db_session, w, w.infusion)
+    await _tx(db_session, w, late, w.w5a, at(27, 12), at(28, 9))
     await db_session.commit()
     staff = await _auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF)
     layout = [
@@ -142,8 +148,9 @@ async def test_category_lines_count_pool_devices_with_or_without_hn(client, seed
         {"type": "category", "category_id": str(w.other.id), "measure": "available"},
     ]
     assert (await _put(client, staff, "night", layout)).status_code == 200
-    # Night 08:00: available at pool = e5, e6 (the demo device is excluded); out = e1, e2 (HN), e4 (HN added later).
-    assert await _text(client, staff, "night") == "Infusion Pump = 2 เครื่อง\nออก = 3 เครื่อง\nMonitor = 1 เครื่อง"
+    # Night 08:00, D36 rule: e3 (dispatched after the cut-off), e5, e6 are at the pool; the demo device is
+    # excluded; out = e1, e2 (HN), e4 (HN added later) and `late` (returned after the cut-off).
+    assert await _text(client, staff, "night") == "Infusion Pump = 3 เครื่อง\nออก = 4 เครื่อง\nMonitor = 1 เครื่อง"
     # Same layout saved for Day counts at 20:00 (e3 is out then).
     await _put(client, staff, "day", layout[:2])
     assert (await _text(client, staff, "day")).split("\n")[1] == "ออก = 4 เครื่อง"
@@ -249,3 +256,17 @@ async def test_preview_renders_unsaved_layout_without_storing(client, seeded_use
     assert (await db_session.execute(select(StandbyLineLayout))).scalars().all() == []
     body["layout"] = [{"type": "builtin", "key": "hn"}]
     assert (await client.post(URL + "/preview", headers=staff, json=body)).status_code in (400, 422)
+
+
+async def test_category_counts_use_a_constant_number_of_queries(client, seeded_users, db_session, db_engine):
+    w = await _scenario(db_session)
+    staff = await _auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF)
+
+    async def n_queries(cats):
+        layout = [{"type": "category", "category_id": str(c.id), "measure": m} for c in cats for m in ("available", "out")]
+        await _put(client, staff, "night", layout)
+        with count_queries(db_engine) as stmts:
+            await _text(client, staff)
+        return len(stmts)
+
+    assert await n_queries([w.infusion]) == await n_queries([w.infusion, w.pneu, w.other])
