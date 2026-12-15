@@ -10,11 +10,12 @@ vi.mock("@/services/auth", () => ({
   login: (...args: unknown[]) => login(...args),
 }));
 
-const passkeys = vi.hoisted(() => ({ supported: false, enabled: false }));
+const passkeys = vi.hoisted(() => ({ supported: false, enabled: false, registered: false, signIn: vi.fn() }));
 vi.mock("@/services/passkeys", () => ({
   passkeysSupported: () => passkeys.supported,
   fetchPasskeyStatus: () => Promise.resolve(passkeys.enabled),
-  signInWithPasskey: vi.fn(),
+  hasLocalPasskey: () => passkeys.registered,
+  signInWithPasskey: (...a: unknown[]) => passkeys.signIn(...a),
 }));
 
 const whenLogoutWipeDone = vi.fn(() => Promise.resolve());
@@ -222,6 +223,8 @@ describe("LoginPage passkey button (D48)", () => {
   beforeEach(() => {
     passkeys.supported = false;
     passkeys.enabled = false;
+    passkeys.registered = false;
+    passkeys.signIn.mockReset().mockRejectedValue(new Error("x"));
   });
   const label = "เข้าด้วยสแกนหน้า/ลายนิ้วมือ";
 
@@ -244,5 +247,29 @@ describe("LoginPage passkey button (D48)", () => {
     passkeys.enabled = true;
     renderPage();
     expect(await screen.findByRole("button", { name: label })).toBeInTheDocument();
+  });
+
+  it("unregistered device: tap shows guidance and does not call WebAuthn; ลองต่อ does", async () => {
+    passkeys.supported = true;
+    passkeys.enabled = true;
+    const user = userEvent.setup();
+    renderPage();
+    expect(await screen.findByText(/ใช้ได้หลังลงทะเบียนเครื่องนี้ที่/)).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: label }));
+    expect(await screen.findByText(/เครื่องนี้ยังไม่ได้ลงทะเบียน/)).toBeInTheDocument();
+    expect(passkeys.signIn).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "ลองต่อ" }));
+    await waitFor(() => expect(passkeys.signIn).toHaveBeenCalledTimes(1));
+  });
+
+  it("registered device: tap calls WebAuthn sign-in directly", async () => {
+    passkeys.supported = true;
+    passkeys.enabled = true;
+    passkeys.registered = true;
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: label }));
+    await waitFor(() => expect(passkeys.signIn).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/เครื่องนี้ยังไม่ได้ลงทะเบียน/)).toBeNull();
   });
 });

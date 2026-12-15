@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { defaultPasskeyLabel, passkeysSupported, registerPasskey } from "@/services/passkeys";
+import { clearLocalPasskey, defaultPasskeyLabel, deletePasskey, hasLocalPasskey, passkeysSupported, registerPasskey, signInWithPasskey } from "@/services/passkeys";
 
 const post = vi.fn();
 vi.mock("@/services/api", () => ({ api: { post: (...a: unknown[]) => post(...a), get: vi.fn(), delete: vi.fn() } }));
@@ -61,5 +61,39 @@ describe("registerPasskey", () => {
     expect(post.mock.calls[1][0]).toBe("/auth/passkeys/register/verify");
     expect(post.mock.calls[1][1]).toMatchObject({ challenge_id: "cid", label: "iPhone", credential: { id: "AQE", rawId: "AQE" } });
     expect(out.id).toBe("p1");
+    expect(pk.hints).toEqual(["client-device"]);
+    expect(hasLocalPasskey()).toBe(true);
+  });
+});
+
+describe("device flag and hints", () => {
+  it("sign-in passes hints and userVerification required", async () => {
+    const buf = new Uint8Array([1]).buffer;
+    const get = vi.fn().mockResolvedValue({
+      id: "AQE",
+      type: "public-key",
+      rawId: buf,
+      response: { clientDataJSON: buf, authenticatorData: buf, signature: buf, userHandle: null },
+    });
+    Object.defineProperty(navigator, "credentials", { value: { get }, configurable: true });
+    post.mockReset();
+    post.mockResolvedValueOnce({ data: { challenge_id: "c", options: { challenge: "AQID" } } });
+    post.mockResolvedValueOnce({ data: { access_token: "t" } });
+    await signInWithPasskey();
+    expect(get.mock.calls[0][0].publicKey).toMatchObject({ hints: ["client-device"], userVerification: "required" });
+  });
+
+  it("delete clears the flag only for the matching passkey id", async () => {
+    localStorage.setItem("passkey.registeredHere", "p1");
+    await deletePasskey("other");
+    expect(hasLocalPasskey()).toBe(true);
+    await deletePasskey("p1");
+    expect(hasLocalPasskey()).toBe(false);
+  });
+
+  it("clearLocalPasskey() without id clears (revoke-all)", () => {
+    localStorage.setItem("passkey.registeredHere", "p1");
+    clearLocalPasskey();
+    expect(hasLocalPasskey()).toBe(false);
   });
 });

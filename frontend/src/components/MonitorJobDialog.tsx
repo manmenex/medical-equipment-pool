@@ -43,6 +43,7 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onEditC
   const { reasons } = useQuickPresets();
   const [preset, setPreset] = useState<string | null>(null);
   const [other, setOther] = useState("");
+  const [wholeOpen, setWholeOpen] = useState(false);
   const [outcome, setOutcome] = useState<ReceiptOutcome | null>(null);
   // D41: one reason applies to every device received as defective in this job.
   const [defectReason, setDefectReason] = useState("");
@@ -212,7 +213,19 @@ export function MonitorJobDialog({ events, title, renderDevice, onClose, onEditC
           </div>
         )}
 
+        {/* Owner 2026-12-15: whole-job void/switch is rare; keep it folded until needed. */}
         {!editInstead && (
+          <button
+            type="button"
+            aria-expanded={wholeOpen}
+            onClick={() => setWholeOpen((v) => !v)}
+            className="flex min-h-11 items-center justify-between rounded-lg border border-[var(--border)] px-4 text-sm font-medium"
+          >
+            ยกเลิก / สลับทั้งงาน
+            <span aria-hidden="true">{wholeOpen ? "▾" : "▸"}</span>
+          </button>
+        )}
+        {!editInstead && wholeOpen && (
         <>
         <div>
           <p className="mb-1 text-sm font-medium">เหตุผล (ใช้กับทั้งงาน) *</p>
