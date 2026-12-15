@@ -44,6 +44,8 @@ export interface EquipmentSearchParams {
   // unless include_returned is set (equipment management).
   source?: EquipmentSource;
   include_returned?: boolean;
+  // D61: system state disagrees with the N Smart loan state.
+  nsmart_mismatch?: boolean;
   limit?: number;
   cursor?: string | null;
 }

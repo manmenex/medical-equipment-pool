@@ -11,9 +11,9 @@ from app.core.audit import AUDIT_ACTION_EXPORT_HN_READ, record_audit_event
 from app.core.export_hn import HN_STATE_KEY
 from app.core.exceptions import ExportCursorAheadError
 from app.db.session import get_db
-from app.schemas.export import ExportCursorOut, ExportEventsPage, KeyingStatusBatch, KeyingStatusResult, NsmartMismatchBatch, NsmartMismatchResult, TypeCountsBatch, TypeCountsResult, NsmartDeviceBatch, NsmartDeviceResult, NsmartFullSyncComplete, NsmartFullSyncResult
+from app.schemas.export import ExportCursorOut, ExportEventsPage, KeyingStatusBatch, KeyingStatusResult, NsmartMismatchBatch, NsmartMismatchResult, NsmartLoanStatusBatch, NsmartLoanStatusResult, TypeCountsBatch, TypeCountsResult, NsmartDeviceBatch, NsmartDeviceResult, NsmartFullSyncComplete, NsmartFullSyncResult
 from app.schemas.nsmart_sync import FormOptionsIn, PmcalFullSyncComplete, PmcalFullSyncResult, PmcalJobBatch, SyncStatusIn, UpsertCounts
-from app.services import export_service, nsmart_mismatch_service, nsmart_register_service, nsmart_sync_service
+from app.services import export_service, nsmart_loan_status_service, nsmart_mismatch_service, nsmart_register_service, nsmart_sync_service
 
 router = APIRouter(prefix="/export", tags=["export"])
 
@@ -130,6 +130,22 @@ async def post_nsmart_mismatches(
     accepted = await nsmart_mismatch_service.replace_snapshot(db, payload.snapshot_at, payload.items)
     await db.commit()
     return NsmartMismatchResult(accepted=accepted)
+
+
+@router.post("/nsmart-loan-status", response_model=NsmartLoanStatusResult)
+async def post_nsmart_loan_status(
+    payload: NsmartLoanStatusBatch,
+    db: AsyncSession = Depends(get_db),
+    key=Depends(require_export_key),
+):
+    """D61: the external tool reports N Smart's loan state per Pool device; the
+    latest snapshot per device is stored. Display only: nothing here changes any
+    state. Needs the ``keying_report`` key scope. Never calls N Smart."""
+    if not key.scope_keying_report:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
+    accepted, rejected = await nsmart_loan_status_service.upsert_snapshot(db, payload.read_at, payload.devices)
+    await db.commit()
+    return NsmartLoanStatusResult(accepted=accepted, rejected=rejected)
 
 
 @router.post("/nsmart-devices", response_model=NsmartDeviceResult)

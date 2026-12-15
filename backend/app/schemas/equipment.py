@@ -124,6 +124,15 @@ class EquipmentStatusChange(BaseModel):
         return self
 
 
+class NsmartLoanOut(BaseModel):
+    """D61: latest N Smart loan state reported by the keying tool. Display only."""
+
+    state: Literal["borrowed", "returned"]
+    slip_no: str | None = None
+    department: str | None = None
+    read_at: datetime
+
+
 class EquipmentOut(EquipmentBase):
     """Operator-facing equipment response. Deliberately excludes item_no
     (See ADR-002 / ADR-003 -- knowledge/architecture/
@@ -150,6 +159,8 @@ class EquipmentOut(EquipmentBase):
     has_charger: bool = True
     has_clamp: bool = True
     returned_to_owner_at: datetime | None = None
+    # D61: set only by the equipment list; null elsewhere / when never reported.
+    nsmart_loan: NsmartLoanOut | None = None
 
     model_config = {"from_attributes": True}
 
