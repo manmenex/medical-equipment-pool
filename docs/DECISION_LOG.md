@@ -10430,7 +10430,7 @@ opening-balance transactions are created.
     (ยืมค้าง · ใบ … · แผนก … / คืนแล้ว), with the read time, and a filter
     "ไม่ตรงกับระบบ" (system state vs N Smart state).
   - Demo/loan devices are excluded, as in D42.
-  - **Relation to D42:** the "ไม่ตรงกับ N Smart" filter on the equipment list
+  - **Relation to D42:** the "ไม่ตรงกับระบบ" filter on the equipment list
     is derived locally by comparing each device's state in this system with
     its latest snapshot. It sits beside the D42 mismatch list, which stays the
     keying tool's own report of what it would fix; the two can briefly differ
