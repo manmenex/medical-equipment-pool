@@ -30,6 +30,7 @@ from app.services import (
     daily_report_service,
     daily_report_xlsx_service,
     report_export_service,
+    standby_line_layout_service,
     standby_summary_service,
 )
 from app.utils.parsing import parse_uuid
@@ -70,7 +71,8 @@ async def get_daily_summary_xlsx(
         summary = await standby_summary_service.build_summary(db, report.report_date, cutoff, user_id=actor.id)
         standby, system = standby_summary_service.standby_columns(summary)
         excluded = set(await load_standby_line_excluded(db, cutoff))
-        line_text = standby_summary_service.render_text(summary, excluded)
+        # D62: the exporting user's own LINE layout (same text as their copy); Excel counts unchanged.
+        line_text = await standby_line_layout_service.render_for_user(db, summary, actor.id, excluded)
         content = await daily_report_xlsx_service.build_daily_workbook_bounded(
             report, standby, system, line_text,
             [("PNEUMATIC PUMP", summary.pneumatic_in_use.effective_value)] + [(ln.type, ln.value) for ln in summary.loans],

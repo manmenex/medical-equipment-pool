@@ -175,6 +175,8 @@ AUDIT_ENTITY_REPORT_WARD_ROW = "report_ward_row"
 # Roadmap PR34 (D16): standby summary edited values and charger/clamp baseline.
 AUDIT_ENTITY_STANDBY_OVERRIDE = "standby_summary_override"
 AUDIT_ENTITY_STANDBY_CONFIG = "standby_summary_config"
+# D62: per-user Standby LINE text layout (save / reset); the free text itself is never logged.
+AUDIT_ENTITY_STANDBY_LINE_LAYOUT = "standby_line_layout"
 AUDIT_ENTITY_LOCATION = "location"
 AUDIT_ENTITY_CATEGORY = "category"
 AUDIT_ENTITY_AUTH = "auth"

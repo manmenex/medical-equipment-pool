@@ -9,13 +9,15 @@ from datetime import date, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import PlainTextResponse
 
 from app.api.v1.deps import ADMINISTRATOR_ONLY_ROLES, EQUIPMENT_POOL_OPERATION_ROLES, require_roles
+from app.core.exceptions import InvalidInputError
 from app.db.session import get_db
 from app.api.v1.app_settings import load_standby_line_excluded
+from app.services import standby_line_layout_service as layout_svc
 from app.services import standby_summary_service as svc
 
 router = APIRouter(prefix="/standby-summary", tags=["standby-summary"])
@@ -32,6 +34,7 @@ class FieldOut(BaseModel):
     effective_value: int | None
     mode: str | None = None
     treatment: str | None = None
+    ward_id: uuid.UUID | None = None
 
 
 class BaselineOut(BaseModel):
@@ -91,6 +94,7 @@ def _field(f: svc.FieldValue) -> FieldOut:
         effective_value=f.effective_value,
         mode=f.mode,
         treatment=f.treatment,
+        ward_id=f.ward_id,
     )
 
 
@@ -148,7 +152,8 @@ async def get_standby_summary_text(
     summary = await svc.build_summary(db, summary_date, cutoff, user_id=user.id)
     # Per-cut-off setting (D40): ward rows hidden from this cut-off's LINE text only (never the Excel).
     excluded = set(await load_standby_line_excluded(db, cutoff))
-    return PlainTextResponse(svc.render_text(summary, excluded))
+    # D62: the calling user's own layout for this cut-off, else the D36 template.
+    return PlainTextResponse(await layout_svc.render_for_user(db, summary, user.id, excluded))
 
 
 class OverrideIn(BaseModel):
@@ -235,3 +240,90 @@ async def put_category(
         request=request,
     )
     return CategoryOutResp(category_role=cfg.category_role, category_id=cfg.category_id)  # type: ignore[arg-type]
+
+
+# ---- D62: the calling user's own LINE layout (per cut-off) ----
+
+
+class LayoutIn(BaseModel):
+    cutoff: Cutoff
+    layout: list[dict] = Field(max_length=layout_svc.MAX_ITEMS)
+
+    model_config = {"extra": "forbid"}
+
+
+class LayoutOut(BaseModel):
+    cutoff: Cutoff
+    is_default: bool
+    layout: list[dict]
+
+
+def _layout_out(cutoff: str, saved: list[dict] | None) -> LayoutOut:
+    items = layout_svc.default_layout(cutoff) if saved is None else saved
+    out = []
+    for it in items:
+        d = dict(it)
+        d["default_label"] = layout_svc.default_label(cutoff, it)
+        out.append(d)
+    return LayoutOut(cutoff=cutoff, is_default=saved is None, layout=out)  # type: ignore[arg-type]
+
+
+@router.get("/layout", response_model=LayoutOut)
+async def get_layout(
+    cutoff: Cutoff = "night",
+    db: AsyncSession = Depends(get_db),
+    user=Depends(require_roles(*EQUIPMENT_POOL_OPERATION_ROLES)),
+):
+    return _layout_out(cutoff, await layout_svc.get_layout(db, user.id, cutoff))
+
+
+@router.put("/layout", response_model=LayoutOut)
+async def put_layout(
+    payload: LayoutIn,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    actor=Depends(require_roles(*EQUIPMENT_POOL_OPERATION_ROLES)),
+):
+    try:
+        clean = layout_svc.validate_layout(payload.layout)
+    except ValidationError as exc:
+        raise InvalidInputError("Invalid LINE layout: " + "; ".join(sorted({str(e["type"]) for e in exc.errors()}))) from exc
+    await layout_svc.save_layout(db, actor.id, payload.cutoff, clean, request)
+    return _layout_out(payload.cutoff, clean)
+
+
+@router.delete("/layout", response_model=LayoutOut)
+async def delete_layout(
+    request: Request,
+    cutoff: Cutoff = "night",
+    db: AsyncSession = Depends(get_db),
+    actor=Depends(require_roles(*EQUIPMENT_POOL_OPERATION_ROLES)),
+):
+    """Reset to the D36 default (คืนค่าเริ่มต้น)."""
+    await layout_svc.reset_layout(db, actor.id, cutoff, request)
+    return _layout_out(cutoff, None)
+
+
+class LayoutPreviewIn(BaseModel):
+    date: date
+    cutoff: Cutoff
+    layout: list[dict] = Field(max_length=layout_svc.MAX_ITEMS)
+
+    model_config = {"extra": "forbid"}
+
+
+@router.post("/layout/preview", response_class=PlainTextResponse)
+async def preview_layout(
+    payload: LayoutPreviewIn,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(require_roles(*EQUIPMENT_POOL_OPERATION_ROLES)),
+):
+    """Render an unsaved layout (editor live preview). Nothing is stored."""
+    try:
+        clean = layout_svc.validate_layout(payload.layout)
+    except ValidationError as exc:
+        raise InvalidInputError("Invalid LINE layout") from exc
+    summary = await svc.build_summary(db, payload.date, payload.cutoff, user_id=user.id)
+    excluded = set(await load_standby_line_excluded(db, payload.cutoff))
+    counts, names = await layout_svc.category_counts(db, clean, summary.cutoff_at)
+    return PlainTextResponse(layout_svc.render_layout(summary, clean, excluded, counts, names))

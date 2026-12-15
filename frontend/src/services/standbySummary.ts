@@ -13,6 +13,8 @@ export interface StandbyField {
   effective_value: number | null;
   mode?: string | null;
   treatment?: string | null;
+  // D62: the ward row's first ward id (layout lines follow it across renames).
+  ward_id?: string | null;
 }
 
 export interface StandbyBaseline {

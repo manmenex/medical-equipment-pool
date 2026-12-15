@@ -51,6 +51,7 @@ Format per entry: **Symptom** → **Cause** → **Fix** (PR) → **Prevent**.
   - Cause: `app/db/base.py` imports every model module explicitly, and the new `user_passkey` module was not added. pytest passed because the tests imported the model themselves.
   - Fix: add the module to the `base.py` import list.
   - Prevent: every new model file must be added to `app/db/base.py` in the same PR.
+  - Also: new tables must not add FKs unless the FK-count test is updated deliberately (policy since 0050); use a plain UUID column.
 
 ## Backend: tests and CI
 
