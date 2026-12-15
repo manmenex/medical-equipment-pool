@@ -128,6 +128,41 @@ function Start-MepNsmart {
 }
 
 # ---------------------------------------------------------------------------
+# Optional N Smart connector worker (D52, compose profile `nsmart-connector`)
+# ---------------------------------------------------------------------------
+# Same contract as nsmart-keyer: never created or enabled here. An update
+# stops it before the backup (it would only fail against the stopped backend)
+# and starts it again afterwards ONLY if it was running, so `up -d` recreates
+# it on the freshly built/pulled backend image.
+
+$Script:NsmartConnectorProfile = 'nsmart-connector'
+$Script:NsmartConnectorService = 'nsmart-connector'
+
+function Stop-MepNsmartConnector {
+    <# Stops the connector when running; returns $true when it was running. Fails closed. #>
+    $states = Get-MepServiceStates
+    if ($null -eq $states -or -not (Test-MepServiceRunning -ServiceStates $states -Service $Script:NsmartConnectorService)) { return $false }
+    Write-Host 'Stopping nsmart-connector...'
+    $result = Invoke-DockerCompose -Arguments @('--profile', $Script:NsmartConnectorProfile, 'stop', $Script:NsmartConnectorService) -AllowNonZeroExit -Phase 'stop-nsmart-connector'
+    if ($result.ExitCode -ne 0) {
+        throw (New-MepFailure 'Failed to stop nsmart-connector. Nothing was backed up or migrated.')
+    }
+    Write-InstallLog -Phase 'stop-nsmart-connector' -Message 'nsmart-connector stopped.'
+    return $true
+}
+
+function Start-MepNsmartConnector {
+    <# Starts the connector again on the new image. Never fails the caller. #>
+    $result = Invoke-DockerCompose -Arguments @('--profile', $Script:NsmartConnectorProfile, 'up', '-d', $Script:NsmartConnectorService) -AllowNonZeroExit -Phase 'start-nsmart-connector'
+    if ($result.ExitCode -ne 0) {
+        Write-Host 'WARNING: nsmart-connector did not start again. Start it by hand: docker compose -p mep-local-staging --profile nsmart-connector up -d nsmart-connector' -ForegroundColor Yellow
+        Write-InstallLog -Phase 'start-nsmart-connector' -Level 'WARN' -Message 'nsmart-connector did not start after the update.'
+        return
+    }
+    Write-InstallLog -Phase 'start-nsmart-connector' -Message 'nsmart-connector started again after the update.'
+}
+
+# ---------------------------------------------------------------------------
 # Prebuilt images (CI -> GHCR), update only
 # ---------------------------------------------------------------------------
 # .github/workflows/prebuilt-images.yml pushes the backend/frontend images for
@@ -638,6 +673,7 @@ bootstrap. update.ps1 is not an installation-recovery mechanism.
     # archived at rest) and before the migration; started again after success
     # only when it was running now.
     $nsmartWasRunning = Stop-MepNsmart
+    $connectorWasRunning = Stop-MepNsmartConnector
     $preUpdateBackup = Invoke-MepBackup -Reason 'pre-update'
     Write-InstallLog -Phase 'update' -Message "Pre-update backup gate satisfied by archive $($preUpdateBackup.Name) created by this update run."
     Add-MepPhaseTiming -Timings $timings -Phase 'backup' -Stopwatch $sw
@@ -684,6 +720,7 @@ bootstrap. update.ps1 is not an installation-recovery mechanism.
     # implemented here; that would be a separate Owner-requested feature.
     Start-MepApplication
     if ($nsmartWasRunning) { Start-MepNsmart }
+    if ($connectorWasRunning) { Start-MepNsmartConnector }
     Add-MepPhaseTiming -Timings $timings -Phase 'start' -Stopwatch $sw
 
     Set-InstallMetadata -SourceSha $sourceSha -RequireExistingCompletion

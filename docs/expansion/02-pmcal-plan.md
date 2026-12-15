@@ -38,9 +38,12 @@ connector; Pool rules otherwise unchanged.
   `has_attachment` = N Smart Document filter ("any file"); the legacy
   per-job document-page check is not ported. Hospital-wide register reader
   ported from NsmartRepair (`asset_mast_list_new.php`; rows without ID CODE
-  skipped; a short read never marks devices missing). **Open:** first run
-  against the real N Smart on the CES-BCM host.
-  Deployment wiring (compose service) not yet added.
+  skipped; a short read never marks devices missing). First real run on CES-BCM
+  (2026-12-15) read the register (48 pages), PM (57) and CAL (30) pages;
+  the push waits only on an `nsmart_sync` key. Compose profile
+  `nsmart-connector` (off by default); update.ps1 stops it before the
+  backup and starts it again only if it was running. The prune is limited
+  to the plan year read, and a kind with zero lines is never pruned.
 
 ## PR 3 — PM/CAL screens
 
