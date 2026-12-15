@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ImageScanButton } from "@/components/entry/ImageScanButton";
 import { QRScanner } from "@/components/QRScanner";
+import { searchCachedBcm } from "@/offline/localOps";
+import { searchBcmSuggestions } from "@/services/equipment";
+import type { BcmSuggestion } from "@/types";
 
 export type ScanStatus = "idle" | "searching" | "found" | "problem";
 
@@ -138,11 +141,27 @@ export function ScanBar({ onBcm, onQr, busy, offline, showStatus = true, onScann
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scanning]);
 
+  // Owner 2026-12-15: a typed partial code (e.g. part of a demo/loan serial) is never
+  // auto-picked (exact-match rule, #385); instead the matching devices are listed and
+  // the user taps the right one, which is then looked up by its exact code.
+  const [picks, setPicks] = useState<BcmSuggestion[]>([]);
+  const pick = (code: string) => {
+    setPicks([]);
+    void Promise.resolve(track(() => onBcm(code), code)).catch(() => undefined);
+  };
   const submit = () => {
     const v = text.trim();
     // Never start (or show) a lookup for empty input.
     if (!v) return;
-    void Promise.resolve(track(() => onBcm(v), v)).catch(() => undefined);
+    setPicks([]);
+    void Promise.resolve(track(() => onBcm(v), v))
+      .then(async (res) => {
+        // Only for "not found" (not duplicates or unusable devices).
+        if (!isScanProblem(res) || !/ไม่พบ/.test(String(res ?? ""))) return;
+        const list = offline ? await searchCachedBcm(v, 8) : await searchBcmSuggestions(v, 8);
+        if (mounted.current) setPicks(list.filter((x) => x.bcm_code.trim().toLowerCase() !== v.toLowerCase()));
+      })
+      .catch(() => undefined);
     setText("");
   };
 
@@ -193,6 +212,23 @@ export function ScanBar({ onBcm, onQr, busy, offline, showStatus = true, onScann
           </button>
         )}
       </div>
+      {picks.length > 0 && (
+        <div role="group" aria-label="เลือกเครื่องที่ตรงกับที่พิมพ์" className="flex flex-col gap-1">
+          <p className="text-xs text-[var(--text-muted)]">ไม่พบรหัสตรงตัว แตะเลือกเครื่อง:</p>
+          <div className="flex flex-wrap gap-2">
+            {picks.map((x) => (
+              <button
+                key={x.id}
+                type="button"
+                onClick={() => pick(x.bcm_code)}
+                className="min-h-11 rounded-lg border border-[var(--border)] px-3 text-sm font-medium"
+              >
+                {x.bcm_code}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {showStatus && <ScanStatusIndicator status={status} text={statusText} detail={statusDetail?.text} detailBad={statusDetail?.bad} />}
       {/* Hidden offline with the camera: the lazy zxing chunk may not be cached, and QR lookup needs the server (D1). */}
       {!offline && <ImageScanButton onScan={handleScan} />}
