@@ -10459,10 +10459,21 @@ opening-balance transactions are created.
     device type (category)** in the system, choosing what the line counts:
     available at the Pool, or out at wards (system values; D43 edits apply
     where the line already exists in the Standby table).
-  - Ward lines keep the D36 rule (zero/missing prints `-`) and the D40 ward
-    selection.
-  - Only the LINE text changes; the Excel export and the Standby page table are
-    unchanged. No HN or patient data can be placed in the text. Saving and
+  - Ward lines keep the D36 rule (zero/missing prints `-`). The shared D40
+    ward selection still applies on top of a user's layout: a ward excluded by
+    D40 never prints; a user's show/hide can only hide further.
+  - **Device-type count lines** count Pool devices only (demo/loan excluded,
+    as on the forms, D43) at the summary's cut-off (08:00 Night / 20:00 Day,
+    D16), using the same rules as the D36 lines: "available at the Pool" =
+    `available_at_pool`, the same definition as the D36 "พร้อมใช้งาน" line but
+    for the chosen type; "out at wards" = open non-voided dispatches of that
+    type, with or without HN (not only Standby).
+  - **References that change:** lines point to a ward or device type by id.
+    A rename shows the new name unless the user set their own label; a
+    deactivated or deleted ward/type prints `-` and is flagged in the editor.
+  - Only the LINE text changes. The Excel "ข้อความ LINE" sheet (D35) shows the
+    exporting user's layout, the same text they would copy; the Excel count
+    columns and the Standby page table are unchanged. No HN or patient data can be placed in the text. Saving and
     resetting a layout is audited (user, cut-off, time).
 - **Source:** Owner answers in chat, 2026-12-15. **Status:** Approved by the
   Owner; recorded on branch, not yet merged.
