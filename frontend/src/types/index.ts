@@ -64,7 +64,9 @@ export interface Equipment {
 }
 
 export interface NsmartLoan {
-  state: "borrowed" | "returned";
+  // current=false: missing from the newest snapshot; read_at is the last-seen time.
+  current?: boolean;
+  state: "borrowed" | "returned" | null;
   slip_no: string | null;
   department: string | null;
   read_at: string;

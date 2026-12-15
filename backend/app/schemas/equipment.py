@@ -127,7 +127,10 @@ class EquipmentStatusChange(BaseModel):
 class NsmartLoanOut(BaseModel):
     """D61: latest N Smart loan state reported by the keying tool. Display only."""
 
-    state: Literal["borrowed", "returned"]
+    # current=false: the device was missing from the newest snapshot -> unknown (state null),
+    # read_at is then the last-seen time.
+    current: bool = True
+    state: Literal["borrowed", "returned"] | None = None
     slip_no: str | None = None
     department: str | None = None
     read_at: datetime

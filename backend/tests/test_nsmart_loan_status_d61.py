@@ -106,3 +106,19 @@ async def test_list_shows_loan_and_mismatch_filter_and_state_unchanged(client, c
                    (c, EquipmentStatus.AVAILABLE_AT_POOL), (d, EquipmentStatus.ISSUED_TO_WARD)):
         await db_session.refresh(eq)
         assert eq.status == st
+
+
+async def test_device_missing_from_newer_snapshot_is_unknown_with_last_seen(client, ctx, db_session):
+    await _eq(db_session, 1, EquipmentStatus.AVAILABLE_AT_POOL)
+    await _eq(db_session, 2, EquipmentStatus.AVAILABLE_AT_POOL)
+    await db_session.commit()
+    t1 = _now() - timedelta(minutes=30)
+    t2 = _now()
+    await client.post(POST, headers=ctx["key"], json={"read_at": t1.isoformat(), "devices": [_dev("BCM-LS-1"), _dev("BCM-LS-2")]})
+    await client.post(POST, headers=ctx["key"], json={"read_at": t2.isoformat(), "devices": [_dev("BCM-LS-2")]})
+    items = {i["bcm_code"]: i for i in (await client.get(LIST, headers=ctx["staff"], params={"limit": 50})).json()["items"]}
+    stale = items["BCM-LS-1"]["nsmart_loan"]
+    assert stale["current"] is False and stale["state"] is None and stale["read_at"].startswith(t1.strftime("%Y-%m-%dT%H:%M"))
+    assert items["BCM-LS-2"]["nsmart_loan"]["current"] is True
+    r = await client.get(LIST, headers=ctx["staff"], params={"nsmart_mismatch": "true"})
+    assert [i["bcm_code"] for i in r.json()["items"]] == ["BCM-LS-2"] and r.json()["total"] == 1

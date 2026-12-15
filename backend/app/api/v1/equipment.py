@@ -3,7 +3,7 @@ from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import (
@@ -109,7 +109,9 @@ async def list_equipment(
         cursor=cursor,
     )
     loans = {}
+    newest = None
     if rows:
+        newest = (await db.execute(select(func.max(NsmartLoanStatus.read_at)))).scalar()
         loans = {
             r.equipment_id: r
             for r in (await db.execute(
@@ -121,7 +123,11 @@ async def list_equipment(
         d = _serialize(e)
         ln = loans.get(e.id)
         if ln is not None:
-            d["nsmart_loan"] = {"state": ln.state, "slip_no": ln.slip_no, "department": ln.department, "read_at": ln.read_at}
+            if ln.read_at == newest:
+                d["nsmart_loan"] = {"current": True, "state": ln.state, "slip_no": ln.slip_no,
+                                    "department": ln.department, "read_at": ln.read_at}
+            else:  # missing from the newest snapshot: unknown, with last-seen time
+                d["nsmart_loan"] = {"current": False, "read_at": ln.read_at}
         items.append(EquipmentOut.model_validate(d))
     return Page(items=items, next_cursor=next_cursor, total=total)
 

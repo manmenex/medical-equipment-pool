@@ -211,6 +211,8 @@ async def search(
                         and_(loan.state == "returned", Equipment.status == EquipmentStatus.ISSUED_TO_WARD),
                     ),
                     loan.equipment_id == Equipment.id,
+                    # Only rows from the newest snapshot count; older ones are unknown.
+                    loan.read_at == select(func.max(NsmartLoanStatus.read_at)).scalar_subquery(),
                 )
             )
         )

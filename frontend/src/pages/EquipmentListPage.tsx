@@ -41,7 +41,8 @@ function relativeRead(iso: string, now = Date.now()): string {
 function NsmartBadge({ eq }: { eq: Equipment }) {
   if ((eq.equipment_source ?? "pool") !== "pool") return null;
   const l = eq.nsmart_loan;
-  const text = !l
+  const unknown = !l || l.current === false || !l.state;
+  const text = unknown
     ? "N Smart: ไม่ทราบ"
     : l.state === "returned"
       ? "N Smart: คืนแล้ว"
