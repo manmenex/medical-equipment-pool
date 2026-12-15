@@ -59,6 +59,17 @@ export interface Equipment {
   has_charger?: boolean;
   has_clamp?: boolean;
   returned_to_owner_at?: string | null;
+  // D61: latest N Smart loan state reported by the keying tool (list only).
+  nsmart_loan?: NsmartLoan | null;
+}
+
+export interface NsmartLoan {
+  // current=false: missing from the newest snapshot; read_at is the last-seen time.
+  current?: boolean;
+  state: "borrowed" | "returned" | null;
+  slip_no: string | null;
+  department: string | null;
+  read_at: string;
 }
 
 // Roadmap PR5: the minimum data the BCM manual-search suggestion list

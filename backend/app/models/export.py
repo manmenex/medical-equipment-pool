@@ -197,3 +197,26 @@ class NsmartMismatch(UUIDPKMixin, Base):
     nsmart_dept: Mapped[str | None] = mapped_column(String(100), nullable=True)
     nsmart_order: Mapped[str | None] = mapped_column(String(64), nullable=True)
     nsmart_borrowed_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+NSMART_LOAN_STATES = ("borrowed", "returned")
+
+
+class NsmartLoanStatus(UUIDPKMixin, Base):
+    """D61: latest N Smart loan state of one Pool device, reported by the external
+    keying tool. One row per equipment (upsert by ``equipment_id``). Display only:
+    never read by a lifecycle/report/export path and never changes equipment state.
+    No FK on purpose (display data must never block equipment changes). No patient data."""
+
+    __tablename__ = "nsmart_loan_status"
+    __table_args__ = (
+        CheckConstraint("state IN ('borrowed', 'returned')", name="ck_nsmart_loan_status_state"),
+    )
+
+    equipment_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, unique=True, index=True)
+    bcm_code: Mapped[str] = mapped_column(String(100), nullable=False)
+    state: Mapped[str] = mapped_column(String(10), nullable=False)
+    slip_no: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    department: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    read_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    received_at: Mapped[datetime] = mapped_column(UTCDateTime, server_default=func.now(), nullable=False)

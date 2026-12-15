@@ -228,3 +228,27 @@ class NsmartDeviceResult(BaseModel):
     inserted: int
     updated: int
     unchanged: int
+
+
+# --- D61 N Smart loan status per Pool device ---------------------------------
+
+class NsmartLoanDeviceIn(BaseModel):
+    # extra="forbid": no HN or any other field is ever accepted.
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    bcm_code: str = Field(min_length=1, max_length=100)
+    state: Literal["borrowed", "returned"]
+    slip_no: str | None = Field(default=None, max_length=64)
+    department: str | None = Field(default=None, max_length=100)
+
+
+class NsmartLoanStatusBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    read_at: AwareDatetime
+    devices: list[NsmartLoanDeviceIn] = Field(max_length=2000)
+
+
+class NsmartLoanStatusResult(BaseModel):
+    accepted: int
+    rejected: int

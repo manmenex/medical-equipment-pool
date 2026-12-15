@@ -9,7 +9,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { useDebounce } from "@/hooks/useDebounce";
 import { searchEquipment } from "@/services/equipment";
 import { listCategories } from "@/services/masterData";
-import type { EquipmentSource, EquipmentStatus } from "@/types";
+import type { Equipment, EquipmentSource, EquipmentStatus } from "@/types";
 
 const STATUS_OPTIONS: { value: EquipmentStatus | ""; label: string }[] = [
   { value: "", label: "ทุกสถานะ" },
@@ -28,6 +28,33 @@ const SOURCE_OPTIONS: { value: EquipmentSource | ""; label: string }[] = [
 
 const PAGE_SIZE = 50;
 
+function relativeRead(iso: string, now = Date.now()): string {
+  const min = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60_000));
+  if (Number.isNaN(min)) return "";
+  if (min < 1) return "เมื่อสักครู่";
+  if (min < 60) return `${min} นาทีที่แล้ว`;
+  if (min < 1440) return `${Math.floor(min / 60)} ชม.ที่แล้ว`;
+  return `${Math.floor(min / 1440)} วันที่แล้ว`;
+}
+
+// D61: display only; never changes anything. Pool devices only.
+function NsmartBadge({ eq }: { eq: Equipment }) {
+  if ((eq.equipment_source ?? "pool") !== "pool") return null;
+  const l = eq.nsmart_loan;
+  const unknown = !l || l.current === false || !l.state;
+  const text = unknown
+    ? "N Smart: ไม่ทราบ"
+    : l.state === "returned"
+      ? "N Smart: คืนแล้ว"
+      : `N Smart: ยืมค้าง${l.slip_no ? ` · ใบ ${l.slip_no}` : ""}${l.department ? ` · แผนก ${l.department}` : ""}`;
+  return (
+    <div className="text-xs text-[var(--text-muted)]" data-testid="nsmart-badge">
+      {text}
+      {l ? ` · ${relativeRead(l.read_at)}` : ""}
+    </div>
+  );
+}
+
 export function EquipmentListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [q, setQ] = useState(searchParams.get("q") ?? "");
@@ -36,10 +63,11 @@ export function EquipmentListPage() {
   const categoryId = searchParams.get("category_id") ?? "";
   const categories = useQuery({ queryKey: ["categories"], queryFn: listCategories, staleTime: 5 * 60_000 });
   const includeReturned = searchParams.get("include_returned") === "true";
+  const nsmartMismatch = searchParams.get("nsmart_mismatch") === "true";
   const debouncedQ = useDebounce(q, 250);
 
   const query = useInfiniteQuery({
-    queryKey: ["equipment", "search", debouncedQ, status, source, categoryId, includeReturned],
+    queryKey: ["equipment", "search", debouncedQ, status, source, categoryId, includeReturned, nsmartMismatch],
     queryFn: ({ pageParam }) =>
       searchEquipment({
         q: debouncedQ || undefined,
@@ -47,6 +75,7 @@ export function EquipmentListPage() {
         source: source || undefined,
         category_id: categoryId || undefined,
         include_returned: includeReturned || undefined,
+        nsmart_mismatch: nsmartMismatch || undefined,
         cursor: pageParam,
         limit: PAGE_SIZE,
       }),
@@ -56,7 +85,7 @@ export function EquipmentListPage() {
     placeholderData: keepPreviousData,
   });
   const [visible, setVisible] = useState(PAGE_SIZE);
-  const filterKey = [debouncedQ, status, source, categoryId, includeReturned].join("|");
+  const filterKey = [debouncedQ, status, source, categoryId, includeReturned, nsmartMismatch].join("|");
   useEffect(() => setVisible(PAGE_SIZE), [filterKey]);
 
   const items = query.data?.pages.flatMap((p) => p.items) ?? [];
@@ -145,6 +174,19 @@ export function EquipmentListPage() {
           />
           แสดงที่คืนผู้ให้ยืมแล้ว
         </label>
+        <label className="flex items-center gap-1.5 text-sm">
+          <input
+            type="checkbox"
+            checked={nsmartMismatch}
+            onChange={(e) => {
+              const next = new URLSearchParams(searchParams);
+              if (e.target.checked) next.set("nsmart_mismatch", "true");
+              else next.delete("nsmart_mismatch");
+              setSearchParams(next);
+            }}
+          />
+          ไม่ตรงกับระบบ
+        </label>
         </div>
       </div>
 
@@ -169,6 +211,7 @@ export function EquipmentListPage() {
                 {eq.asset_number && <span>{eq.asset_number}</span>}
                 {eq.serial_number && <span>SN {eq.serial_number}</span>}
               </div>
+              <NsmartBadge eq={eq} />
               {eq.returned_to_owner_at && (
                 <div className="text-xs text-[var(--text-muted)]">คืนผู้ให้ยืมแล้ว</div>
               )}

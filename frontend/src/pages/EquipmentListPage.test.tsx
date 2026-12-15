@@ -102,3 +102,41 @@ describe("EquipmentListPage UX", () => {
     expect(screen.queryByRole("button", { name: "แสดงเพิ่ม" })).toBeNull();
   });
 });
+
+describe("D61 N Smart loan badge + filter", () => {
+  it("shows borrowed / returned / unknown badges", async () => {
+    const read_at = new Date(Date.now() - 5 * 60_000).toISOString();
+    searchEquipment.mockResolvedValue({
+      items: [
+        eq(1, { nsmart_loan: { state: "borrowed", slip_no: "S1", department: "Ward 5", read_at } }),
+        eq(2, { nsmart_loan: { state: "returned", slip_no: null, department: null, read_at } }),
+        eq(3, { nsmart_loan: null }),
+      ],
+      next_cursor: null,
+      total: 3,
+    });
+    wrap();
+    expect(await screen.findByText(/N Smart: ยืมค้าง · ใบ S1 · แผนก Ward 5 · 5 นาทีที่แล้ว/)).toBeTruthy();
+    expect(screen.getByText(/N Smart: คืนแล้ว · 5 นาทีที่แล้ว/)).toBeTruthy();
+    expect(screen.getByText("N Smart: ไม่ทราบ")).toBeTruthy();
+  });
+
+  it("stale row shows unknown with last-seen time", async () => {
+    const read_at = new Date(Date.now() - 30 * 60_000).toISOString();
+    searchEquipment.mockResolvedValue({
+      items: [eq(1, { nsmart_loan: { current: false, state: null, slip_no: null, department: null, read_at } })],
+      next_cursor: null,
+      total: 1,
+    });
+    wrap();
+    expect(await screen.findByText("N Smart: ไม่ทราบ · 30 นาทีที่แล้ว")).toBeTruthy();
+  });
+
+  it("filter toggle sends nsmart_mismatch=true", async () => {
+    wrap();
+    await userEvent.click(screen.getByLabelText("ไม่ตรงกับระบบ"));
+    await waitFor(() =>
+      expect(searchEquipment).toHaveBeenLastCalledWith(expect.objectContaining({ nsmart_mismatch: true })),
+    );
+  });
+});

@@ -3,6 +3,7 @@ from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import (
@@ -38,6 +39,7 @@ from app.models.equipment import (
     EQUIPMENT_SOURCE_POOL,
     EquipmentStatus,
 )
+from app.models.export import NsmartLoanStatus
 from app.models.master_data import Department, EquipmentCategory, Location
 from app.models.user import ROLE_ADMINISTRATOR
 from app.schemas.common import Page
@@ -87,6 +89,8 @@ async def list_equipment(
     # hidden unless include_returned=true (equipment management).
     source: str | None = Query(default=None, pattern="^(pool|demo|loan)$"),
     include_returned: bool = False,
+    # D61: system state disagrees with the N Smart loan state reported by the keying tool.
+    nsmart_mismatch: bool = False,
     limit: int = Query(default=25, le=200),
     cursor: str | None = None,
     db: AsyncSession = Depends(get_db),
@@ -100,10 +104,30 @@ async def list_equipment(
         category_id=parse_uuid(category_id, "category_id"),
         source=source,
         include_returned=include_returned,
+        nsmart_mismatch=nsmart_mismatch,
         limit=limit,
         cursor=cursor,
     )
-    items = [EquipmentOut.model_validate(_serialize(e)) for e in rows]
+    loans = {}
+    newest = None
+    if rows:
+        # One query: the page's loan rows plus the table-wide newest read_at (D61).
+        newest_col = select(func.max(NsmartLoanStatus.read_at)).scalar_subquery()
+        for r, newest in (await db.execute(
+            select(NsmartLoanStatus, newest_col).where(NsmartLoanStatus.equipment_id.in_([e.id for e in rows]))
+        )).all():
+            loans[r.equipment_id] = r
+    items = []
+    for e in rows:
+        d = _serialize(e)
+        ln = loans.get(e.id)
+        if ln is not None:
+            if ln.read_at == newest:
+                d["nsmart_loan"] = {"current": True, "state": ln.state, "slip_no": ln.slip_no,
+                                    "department": ln.department, "read_at": ln.read_at}
+            else:  # missing from the newest snapshot: unknown, with last-seen time
+                d["nsmart_loan"] = {"current": False, "read_at": ln.read_at}
+        items.append(EquipmentOut.model_validate(d))
     return Page(items=items, next_cursor=next_cursor, total=total)
 
 

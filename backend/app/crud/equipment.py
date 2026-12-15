@@ -14,6 +14,7 @@ from app.models.equipment import (
     EquipmentStatus,
     EquipmentStatusHistory,
 )
+from app.models.export import NsmartLoanStatus
 from app.services.identifiers import strip_bcm_prefix
 from app.utils.pagination import decode_cursor, encode_cursor
 
@@ -194,10 +195,27 @@ async def search(
     category_id: uuid.UUID | None = None,
     source: str | None = None,
     include_returned: bool = False,
+    nsmart_mismatch: bool = False,
     limit: int = 25,
     cursor: str | None = None,
 ) -> tuple[list[Equipment], str | None, int]:
     base_filters = [Equipment.deleted_at.is_(None)]
+    if nsmart_mismatch:
+        # D61: system says at pool but N Smart says borrowed, or issued but N Smart says returned.
+        loan = NsmartLoanStatus
+        base_filters.append(
+            Equipment.id.in_(
+                select(loan.equipment_id).where(
+                    or_(
+                        and_(loan.state == "borrowed", Equipment.status == EquipmentStatus.AVAILABLE_AT_POOL),
+                        and_(loan.state == "returned", Equipment.status == EquipmentStatus.ISSUED_TO_WARD),
+                    ),
+                    loan.equipment_id == Equipment.id,
+                    # Only rows from the newest snapshot count; older ones are unknown.
+                    loan.read_at == select(func.max(NsmartLoanStatus.read_at)).scalar_subquery(),
+                )
+            )
+        )
     # Roadmap PR33 (D14): returned-to-owner devices are hidden unless asked for.
     if not include_returned:
         base_filters.append(Equipment.returned_to_owner_at.is_(None))

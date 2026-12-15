@@ -39,7 +39,7 @@ beforeEach(() => {
 describe("persisted query cache", () => {
   it("persists only allowlisted list/search/reference keys", () => {
     expect(
-      isPersistableKey(["equipment", "search", "", "", "", "", false]),
+      isPersistableKey(["equipment", "search", "", "", "", "", false, false]),
     ).toBe(true);
     expect(isPersistableKey(["wards"])).toBe(true);
     expect(isPersistableKey(["reports", "defective", null])).toBe(true);
@@ -94,7 +94,7 @@ describe("cached data renders without a loading screen", () => {
       defaultOptions: { queries: { retry: false } },
     });
     qc.setQueryData(
-      ["equipment", "search", "", "", "", "", false],
+      ["equipment", "search", "", "", "", "", false, false],
       {
         pages: [
           {
