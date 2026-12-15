@@ -36,9 +36,10 @@ connector; Pool rules otherwise unchanged.
   (`app/connector/nsmart_http.py`, `nsmart_pages.py`, `html_source.py`;
   read-only GET guard kept; TLS verified by default, `NSMART_VERIFY_TLS`).
   `has_attachment` = N Smart Document filter ("any file"); the legacy
-  per-job document-page check is not ported. **Open:** the hospital-wide
-  register reader is in NsmartRepair, not NsmartPMCAL, so the `devices` job
-  reports "not ported" until that code is supplied.
+  per-job document-page check is not ported. Hospital-wide register reader
+  ported from NsmartRepair (`asset_mast_list_new.php`; rows without ID CODE
+  skipped; a short read never marks devices missing). **Open:** first run
+  against the real N Smart on the CES-BCM host.
   Deployment wiring (compose service) not yet added.
 
 ## PR 3 — PM/CAL screens

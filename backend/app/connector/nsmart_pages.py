@@ -271,3 +271,80 @@ def capture_options(soup, kind) -> dict:
             if form == form_name and child in mapping and parent in mapping:
                 out[mapping[child] + "_by"] = dict(PAIR_RE.findall(body))
     return out
+
+
+# ---- Hospital-wide register (ported from NsmartRepair pages.parse_asset_list /
+# sync.read_asset_index; asset_mast_list_new.php, verified there 2026-11) ----
+ASSET_LIST_PAGE = "asset_mast_list_new.php"
+ASSET_LIST_COLS = (("item no.", "item_no"), ("item no", "item_no"), ("asset id", "asset_id"), ("id code", "id"),
+                   ("ecri code", "ecri"), ("equipment name [english]", "name"), ("serial no.", "serial"),
+                   ("serial no", "serial"), ("brand", "brand"), ("model", "model"), ("department", "dept"))
+
+
+def asset_list_url(base: str, page: int = 1, page_size: int = 200) -> str:
+    q = {"s_sap_code": "", "s_warranty_year": "", "s_dept": "", "s_a_status": "",
+         "asset_masterPageSize": page_size, "asset_masterPage": page}
+    return base + ASSET_LIST_PAGE + "?" + urlencode(q)
+
+
+def parse_asset_list(soup) -> dict:
+    """Register page -> {'total', 'rows': [{item_no, id, name, serial, brand, model, dept, ...}]}"""
+    out = {"total": parse_total(soup), "rows": []}
+    titles = dict(ASSET_LIST_COLS)
+    for tr in soup.find_all("tr"):
+        cells = tr.find_all(["td", "th"], recursive=False) or tr.find_all(["td", "th"])
+        idx = {}
+        for i, c in enumerate(cells):
+            if c.find(["select", "input", "textarea"]) is not None:   # search-form row, not the header
+                continue
+            key = titles.get(clean(c.get_text(" ")).lower())
+            if key and key not in idx:
+                idx[key] = i
+        if "item_no" not in idx or not ({"name", "ecri", "asset_id", "serial"} & set(idx)):
+            continue
+        rows = tr.find_parent("table").find_all("tr")
+        need = max(idx.values())
+        for row in rows[rows.index(tr) + 1:]:
+            vals = row.find_all("td", recursive=False) or row.find_all("td")
+            if len(vals) <= need:
+                continue
+            item = {k: clean(vals[i].get_text(" ")) for k, i in idx.items() if i < len(vals)}
+            if item.get("item_no", "").isdigit():
+                out["rows"].append(item)
+        if out["rows"]:
+            break
+    return out
+
+
+def to_device(row: dict) -> dict | None:
+    """Register row -> NsmartDeviceIn dict (None when it has no ID CODE = BCM Code)."""
+    code = (row.get("id") or "").strip()
+    if not code or code == "-":
+        return None
+    dev = {"bcm_code": code[:100]}
+    for src, dst, limit in (("item_no", "item_no", 64), ("name", "equipment_name", 255),
+                            ("serial", "serial_number", 255), ("brand", "brand", 255),
+                            ("model", "model", 255), ("dept", "department", 255)):
+        v = (row.get(src) or "").strip()
+        if v and v != "-":
+            dev[dst] = v[:limit]
+    return dev
+
+
+def read_asset_index(session, page_size: int = 200, max_pages: int = 100):
+    """Every register row by item_no -> (rows dict, total). Stops on a repeated
+    or empty page (the site ignores paging past the end)."""
+    out: dict[str, dict] = {}
+    total = None
+    for page in range(1, max_pages + 1):
+        _u, _t, soup = session.get(asset_list_url(session.base, page, page_size))
+        got = parse_asset_list(soup)
+        total = got["total"] if got["total"] is not None else total
+        new = [r for r in got["rows"] if r["item_no"] not in out]
+        for r in got["rows"]:
+            out[r["item_no"]] = r
+        if not got["rows"] or not new or (total and len(out) >= total):
+            break
+    if not out:
+        raise NsmartError("อ่านทะเบียนเครื่องมือใน N Smart ไม่ได้ (หน้ารายการเปลี่ยน?)")
+    return out, total

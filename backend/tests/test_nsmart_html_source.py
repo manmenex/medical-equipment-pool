@@ -113,9 +113,50 @@ def test_form_options_from_close_form_of_a_read_job():
     FormOptionsIn.model_validate({"form": "pm_close", "options": opts["pm_close"], "synced_at": "2026-12-14T00:00:00Z"})
 
 
-def test_devices_refused_until_repair_code_is_ported():
-    with pytest.raises(NsmartError, match="NsmartRepair"):
-        list(_source(FakeNsmart(n=1)).iter_devices())
+ASSET_HEAD = ["Item no.", "ID CODE", "ECRI code", "Equipment name [English]", "Serial no.", "Brand", "Model",
+              "Department"]
+
+
+def _assets_page(rows, total):
+    form = "<table><tr><td>Item no.<input name='s_item'></td><td>ID CODE</td></tr></table>"
+    head = "".join(f"<th>{h}</th>" for h in ASSET_HEAD)
+    body = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows)
+    return f"<html>{form}<p>Total : {total:,} records</p><table><tr>{head}</tr>{body}</table></html>"
+
+
+class FakeAssets:
+    def __init__(self, n, report_total=None):
+        self.rows = [[str(1000 + i), f"BCM-{i:04}" if i % 50 else "-", "E", f"Dev {i}", f"SN{i}", "B", "M", "ICU"]
+                     for i in range(n)]
+        self.total = report_total if report_total is not None else n
+
+    def __call__(self, req):
+        if req.method == "POST":
+            return httpx.Response(200, headers={"set-cookie": "PHPSESSID=abc; path=/"})
+        q = {k: v[0] for k, v in parse_qs(urlparse(str(req.url)).query).items()}
+        assert req.url.path.endswith("asset_mast_list_new.php")
+        size, page = int(q["asset_masterPageSize"]), int(q["asset_masterPage"])
+        chunk = self.rows[(page - 1) * size: page * size] or self.rows[-size:]   # site repeats past the end
+        return httpx.Response(200, text=_assets_page(chunk, self.total))
+
+
+def test_register_reads_all_pages_skips_rows_without_id_code():
+    devs = list(_source(FakeAssets(450)).iter_devices())
+    assert len(devs) == 450 - 9                    # rows 0, 50, ... 400 have no ID CODE
+    from app.schemas.export import NsmartDeviceIn
+    for d in devs:
+        NsmartDeviceIn.model_validate(d)
+    assert devs[0] == {"bcm_code": "BCM-0001", "item_no": "1001", "equipment_name": "Dev 1", "serial_number": "SN1",
+                       "brand": "B", "model": "M", "department": "ICU"}
+
+
+def test_register_short_read_raises_after_yielding():
+    src = _source(FakeAssets(300, report_total=320))
+    got = []
+    with pytest.raises(NsmartError, match="ไม่ครบ"):
+        for d in src.iter_devices():
+            got.append(d)
+    assert len(got) == 300 - 6
 
 
 def test_login_without_session_cookie_fails_with_fixed_text():

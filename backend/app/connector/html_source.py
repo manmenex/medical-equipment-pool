@@ -7,8 +7,10 @@
   attached". Used only when "attached + not attached = total"; otherwise left
   unknown (None). The legacy per-job document-page check is not ported yet.
 * Form options: read from the close form of one job of each kind (GET only).
-* Hospital-wide register: not in the NsmartPMCAL source (it lives in the
-  NsmartRepair tool), so ``iter_devices`` refuses until that code is ported.
+* Hospital-wide register: ported from NsmartRepair (asset_mast_list_new.php).
+  A read that ends short of N Smart's total raises after the last batch, so
+  the runner never sends "full-sync-complete" (nothing is marked missing).
+  Rows without an ID CODE (BCM Code) are skipped.
 """
 from collections.abc import Iterator
 
@@ -20,8 +22,6 @@ from app.connector.nsmart_source import NsmartError
 
 
 class HtmlNsmartSource:
-    DEVICES_PENDING = "ยังไม่มีตัวอ่านทะเบียนเครื่องจาก N Smart (ต้องใช้โค้ดของ NsmartRepair)"
-
     def __init__(self, base_url: str, username: str, password: str, *, year: int, verify_tls: bool = True,
                  page_size: int = 100, transport: httpx.BaseTransport | None = None, sleep=None):
         kw = {"verify_tls": verify_tls, "transport": transport}
@@ -38,7 +38,13 @@ class HtmlNsmartSource:
         self.session.close()
 
     def iter_devices(self) -> Iterator[dict]:
-        raise NsmartError(self.DEVICES_PENDING)
+        rows, total = pages.read_asset_index(self.session)
+        for row in rows.values():
+            dev = pages.to_device(row)
+            if dev is not None:
+                yield dev
+        if total and len(rows) < total:
+            raise NsmartError(f"ทะเบียนเครื่องอ่านได้ {len(rows)} จาก {total} เครื่อง (ไม่ครบ ไม่ติดป้ายไม่พบ)")
 
     def iter_pmcal(self, kind: str) -> Iterator[dict]:
         soup, headers, rows, total = pages.fetch_rows(self.session, kind, self.year, self.page_size)
