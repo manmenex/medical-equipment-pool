@@ -169,3 +169,8 @@ def test_config_errors_are_fixed_text(bad):
 def test_config_sync_days_ranges_and_lists(text, days):
     # Compose passes NSMART_SYNC_DAYS="0-5" by default (host .env usually unset).
     assert set(load_config({**ENV, "NSMART_SYNC_DAYS": text}).schedule.days) == days
+
+
+@pytest.mark.parametrize("url", ["https://ns/DB01", "https://ns/DB01/", "https://ns/DB01/index.php", "https://ns/DB01/index.php/"])
+def test_config_base_url_trims_login_page(url):
+    assert load_config({**ENV, "NSMART_BASE_URL": url}).nsmart_base_url == "https://ns/DB01"

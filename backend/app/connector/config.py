@@ -66,6 +66,15 @@ def _days(text: str) -> frozenset[int]:
     return frozenset(out)
 
 
+def _base_url(text: str) -> str:
+    """N Smart folder URL; a pasted login-page URL (".../index.php") is trimmed."""
+    url = text.strip().rstrip("/")
+    for tail in ("/index.php", "/default.php"):
+        if url.lower().endswith(tail):
+            url = url[: -len(tail)]
+    return url.rstrip("/")
+
+
 def load_config(env=os.environ) -> ConnectorConfig:
     def need(name: str) -> str:
         v = (env.get(name) or "").strip()
@@ -88,7 +97,7 @@ def load_config(env=os.environ) -> ConnectorConfig:
         enabled=(env.get("NSMART_CONNECTOR_ENABLED", "").strip().lower() in _TRUE),
         mep_api_url=need("MEP_API_URL").rstrip("/"),
         mep_api_key=need("MEP_NSMART_API_KEY"),
-        nsmart_base_url=need("NSMART_BASE_URL").rstrip("/"),
+        nsmart_base_url=_base_url(need("NSMART_BASE_URL")),
         nsmart_username=need("NSMART_USERNAME"),
         nsmart_password=need("NSMART_PASSWORD"),
         schedule=Schedule(days, _hhmm(env.get("NSMART_SYNC_START", "08:00"), "NSMART_SYNC_START"),
