@@ -111,13 +111,12 @@ async def list_equipment(
     loans = {}
     newest = None
     if rows:
-        newest = (await db.execute(select(func.max(NsmartLoanStatus.read_at)))).scalar()
-        loans = {
-            r.equipment_id: r
-            for r in (await db.execute(
-                select(NsmartLoanStatus).where(NsmartLoanStatus.equipment_id.in_([e.id for e in rows]))
-            )).scalars().all()
-        }
+        # One query: the page's loan rows plus the table-wide newest read_at (D61).
+        newest_col = select(func.max(NsmartLoanStatus.read_at)).scalar_subquery()
+        for r, newest in (await db.execute(
+            select(NsmartLoanStatus, newest_col).where(NsmartLoanStatus.equipment_id.in_([e.id for e in rows]))
+        )).all():
+            loans[r.equipment_id] = r
     items = []
     for e in rows:
         d = _serialize(e)
