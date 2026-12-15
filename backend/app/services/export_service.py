@@ -529,13 +529,13 @@ def hash_key(key: str) -> str:
 
 async def create_key(
     db: AsyncSession, *, name: str, created_by: uuid.UUID, scope_hn: bool = False,
-    scope_keying_report: bool = False,
+    scope_keying_report: bool = False, scope_nsmart_sync: bool = False,
 ) -> tuple[ExportApiKey, str]:
     """Returns (row, plaintext key). The plaintext is shown once and never
     stored."""
     key = KEY_PREFIX + secrets.token_urlsafe(32)
     row = ExportApiKey(name=name, key_hash=hash_key(key), key_prefix=key[:12], created_by_user_id=created_by, scope_hn=scope_hn,
-                    scope_keying_report=scope_keying_report)
+                    scope_keying_report=scope_keying_report, scope_nsmart_sync=scope_nsmart_sync)
     db.add(row)
     await db.flush()
     return row, key

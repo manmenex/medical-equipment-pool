@@ -247,6 +247,40 @@ services:
       backend:
         condition: service_healthy
 
+  # N Smart connector worker (D52, docs/expansion/01-architecture.md).
+  # OFF by default: behind the `nsmart-connector` profile and, even when
+  # started, it does nothing unless NSMART_CONNECTOR_ENABLED=true. It reads
+  # N Smart (read-only GET guard) and pushes to the backend's export API with
+  # an `nsmart_sync` key; it never touches the database directly.
+  # First try:   docker compose --profile nsmart-connector run --rm nsmart-connector python -m app.connector --once
+  # Then run it: docker compose --profile nsmart-connector up -d nsmart-connector
+  # Secrets (N Smart password, MEP key) live only in .env on this host.
+  nsmart-connector:
+    profiles: ["nsmart-connector"]
+    image: mep-local-staging-backend:local
+    pull_policy: never
+    restart: unless-stopped
+    command: ["python", "-m", "app.connector", "--loop"]
+    healthcheck:
+      disable: true
+    environment:
+      NSMART_CONNECTOR_ENABLED: "${NSMART_CONNECTOR_ENABLED:-false}"
+      MEP_API_URL: "http://backend:8000/api/v1"
+      MEP_NSMART_API_KEY: "${MEP_NSMART_API_KEY:-}"
+      NSMART_BASE_URL: "${NSMART_BASE_URL:-}"
+      NSMART_USERNAME: "${NSMART_USERNAME:-}"
+      NSMART_PASSWORD: "${NSMART_PASSWORD:-}"
+      NSMART_SYNC_DAYS: "${NSMART_SYNC_DAYS:-0-5}"
+      NSMART_SYNC_START: "${NSMART_SYNC_START:-08:00}"
+      NSMART_SYNC_END: "${NSMART_SYNC_END:-18:00}"
+      NSMART_SYNC_INTERVAL_SECONDS: "${NSMART_SYNC_INTERVAL_SECONDS:-3600}"
+      NSMART_PMCAL_YEAR: "${NSMART_PMCAL_YEAR:-}"
+      NSMART_VERIFY_TLS: "${NSMART_VERIFY_TLS:-true}"
+      NSMART_CONNECTOR_HOST: "${NSMART_CONNECTOR_HOST:-CES-BCM}"
+    depends_on:
+      backend:
+        condition: service_healthy
+
   # OPTIONAL external N Smart keying tool (NsmartReserve), Governance D38
   # (docs/DECISION_LOG.md). OFF by default: it sits behind the `nsmart`
   # profile, so a plain `docker compose up` never builds or starts it and the

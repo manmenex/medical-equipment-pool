@@ -19,6 +19,7 @@ from app.models import (  # noqa: E402,F401
     legacy_history,
     legacy_reconciliation,
     master_data,
+    nsmart_register,
     notification,
     report_mapping,
     standby_summary,

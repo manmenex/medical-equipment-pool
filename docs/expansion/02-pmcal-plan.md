@@ -1,0 +1,99 @@
+# Expansion: PM/CAL Module — PR Plan (Draft)
+
+> Approved direction (D49–D60, 2026-12-14); implementation starts after
+> this governance change is merged. Reference implementation: the Owner's NsmartPMCAL tool
+> (Apps Script `Code.gs` + `Index.html`, Python service exe).
+
+## PR 0 — Governance (docs only)
+
+Adopt D49–D60 into `docs/DECISION_LOG.md`, `AGENTS.md`,
+`docs/BUSINESS_RULES.md`, `docs/ARCHITECTURE_GUARDRAILS.md`,
+`docs/ROADMAP.md`.
+**Done when:** guardrails no longer forbid PM/CAL/Repair/Recall or the
+connector; Pool rules otherwise unchanged.
+
+## PR 1 — Hospital-wide equipment register
+
+- Table for N Smart devices keyed by BCM Code; link Pool devices by BCM Code.
+- Worker-scoped API key + upsert endpoint.
+- **Tests:** upsert idempotent; Pool device links; demo/loan never linked;
+  non-worker key rejected.
+- **Status (2026-12-14, on branch):** done. Also: `nsmart_sync` checkbox in
+  Settings > export keys; "ไม่พบใน N Smart" flag (`missing_since`) set by
+  `full-sync-complete`, cleared on re-send, never deleted.
+
+## PR 2 — Connector worker skeleton + PM/CAL read sync
+
+- Worker process: N Smart login (central account from host secrets),
+  scheduled sync (default Mon–Sat 08:00–18:00 hourly), pushes PM, CAL,
+  attachment flags, close-form options; heartbeat; last-sync status.
+- **Tests:** API side with recorded fixtures (no live N Smart in CI); failed
+  sync keeps previous data and shows the error.
+- **Status (2026-12-14, on branch):** API side and worker (`backend/app/connector`,
+  `python -m app.connector --once|--loop`, off unless
+  `NSMART_CONNECTOR_ENABLED=true`) done and tested with a fake N Smart.
+  N Smart login + PM/CAL list parsing ported from the NsmartPMCAL source
+  (`app/connector/nsmart_http.py`, `nsmart_pages.py`, `html_source.py`;
+  read-only GET guard kept; TLS verified by default, `NSMART_VERIFY_TLS`).
+  `has_attachment` = N Smart Document filter ("any file"); the legacy
+  per-job document-page check is not ported. Hospital-wide register reader
+  ported from NsmartRepair (`asset_mast_list_new.php`; rows without ID CODE
+  skipped; a short read never marks devices missing). **Open:** first run
+  against the real N Smart on the CES-BCM host.
+  Deployment wiring (compose service) not yet added.
+
+## PR 3 — PM/CAL screens
+
+- Overview, calendar, by department, checklist; filters; export
+  Excel/CSV; Thai/English; attachment link to N Smart; open repairs per device.
+- **Tests:** API filters/paging; export never contains HN; frontend tests for
+  each view.
+
+## PR 4 — Reschedule
+
+- Fixed reasons (ช่าง/Vendor เลื่อน, BME เลื่อน, แผนกเลื่อน, PO ไม่ออก,
+  หาเครื่องไม่เจอ/ส่งซ่อม, อื่นๆ — "อื่นๆ" needs a note), optional time,
+  full history, cancel.
+- **Tests:** validation; latest-wins; history count; cancel.
+
+## PR 5 — N Smart command queue: close / bulk close
+
+- Queue model + API + UI; shadow/live switch (admin); duplicate guard;
+  cancel while pending; worker executes and re-reads to confirm.
+- **Tests:** state machine; duplicate/skip reasons in bulk; ≤ 60 limit;
+  shadow never sends; `uncertain` not retried.
+
+## PR 6 — Attach file through the queue
+
+- Upload photo/doc (≤ 15 MB each) to temp storage → worker attaches →
+  file deleted.
+- **Tests:** size/type limits; deletion after done and after cancel.
+
+## PR 7 — Battery due dates
+
+- Use the battery data the legacy NsmartRepair tool already produces today
+  (`battery_effective.json`: master list + closed battery-replacement
+  repairs, with its manual Y/N decisions). **NsmartRepair itself uploads
+  the file to this system's API** after each of its syncs, with its own
+  scoped key (`battery_upload`); no waiting for the Repair module
+  (Owner 2026-12-14). Requires a small change in the legacy NsmartRepair
+  tool (outside this repo).
+- When the Repair module replaces NsmartRepair, the derivation (repair date
+  from result text, else close date; checks do not count; manual Y/N for
+  unclear jobs) moves into this system.
+- **Tests:** upload rejected without the `battery_upload` key / bad JSON; import upsert by BCM Code; due/overdue display; stale-data notice when the legacy file is old.
+
+## PR 8 — Pool dispatch warning
+
+- Badge on dispatch for open repair / overdue PM/CAL; dispatch still allowed.
+- **Tests:** warning shown/not shown; dispatch succeeds either way; Pool
+  perf suite green.
+
+## Cut-over
+
+Run alongside the legacy PM/CAL web app; Owner switches when satisfied;
+then stop the legacy service's queue writes so only one writer exists.
+
+## Not in this phase
+
+E-Cert (D60) · Repair module · Recall module.

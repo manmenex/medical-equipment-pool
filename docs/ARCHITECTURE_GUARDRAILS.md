@@ -73,7 +73,15 @@
   department host under Docker (Governance 2026-10-13) and must remain
   managed-platform portable: no dependency on that host beyond what Docker
   Compose and the documented operations scripts provide.
-- Do not write to, call, or depend on a MEMS (N Smart). External tools may
+- **Amended by D52 (2026-12-14):** N Smart (and any outside site: openFDA,
+  ECRI) is reached only by a connector/worker process through this system's
+  API with a scoped key; never from a web request path or the core app.
+  N Smart writes go only through the audited command queue (shadow/live,
+  administrator switch); the N Smart password lives only in host secrets.
+  Module tables stay separate from Pool transaction tables, and the Pool perf
+  checks must stay green. Do not store N Smart attachments (D54). The bullet
+  below is kept as history.
+- (History) Do not write to, call, or depend on a MEMS (N Smart). External tools may
   consume read-only export APIs; MEMS integration stays outside this system.
   (D34: the external tool may report keying status back through the
   `keying_report` export-key scope; D35: likewise N Smart's per-type loan

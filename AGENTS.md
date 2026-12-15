@@ -65,7 +65,14 @@ serve.
   the export API may return HN only to an `hn`-scoped key whose socket-peer address
   is allowlisted, on a dedicated listener never mapped by the public Funnel, with count-only audit; see
   `docs/BUSINESS_RULES.md`.)
-- No MEMS integration, no PM/calibration/recall workflow.
+- **Amended by D50/D52 (Owner 2026-12-14):** PM/CAL, Repair and Recall are in
+  scope as modules (plan: `docs/expansion/`). N Smart stays the system of
+  record; this system reads from and writes to it **only through a separate
+  connector worker** with an audited shadow/live command queue, one central
+  N Smart account, and no stored attachments. The core app never calls N Smart
+  or any outside site. See `docs/DECISION_LOG.md` D49–D60. The text below is
+  kept as history.
+- (History) No MEMS integration, no PM/calibration/recall workflow.
   "No MEMS integration" means this system never writes to, calls, or depends
   on a MEMS (N Smart). An external tool may read this system's read-only
   export API (and, D34/D35/D42, report keying status, N Smart's per-type loan
