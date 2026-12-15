@@ -10430,3 +10430,16 @@ opening-balance transactions are created.
     (ยืมค้าง · ใบ … · แผนก … / คืนแล้ว), with the read time, and a filter
     "ไม่ตรงกับระบบ" (system state vs N Smart state).
   - Demo/loan devices are excluded, as in D42.
+  - **Relation to D42:** the "ไม่ตรงกับ N Smart" filter on the equipment list
+    is derived locally by comparing each device's state in this system with
+    its latest snapshot. It sits beside the D42 mismatch list, which stays the
+    keying tool's own report of what it would fix; the two can briefly differ
+    between runs, and both show their read time.
+  - **Relation to D49–D60:** this data comes from the external keying tool
+    because that tool already reads N Smart's equipment-usage page on every
+    reconcile run; the D52 connector does not read loan state today. This
+    system still never calls N Smart for it. Moving the reading to the
+    connector later would need its own Governance entry.
+- **Source:** Owner answers in chat, 2026-12-15 (source: keying tool; shown on
+  the equipment list/search; updated every reconcile run). **Status:** Approved
+  by the Owner; recorded on branch, not yet merged.
