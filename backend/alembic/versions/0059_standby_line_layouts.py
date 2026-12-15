@@ -4,7 +4,7 @@ Revision ID: 0059_standby_line_layouts
 Revises: 0058_nsmart_loan_status
 Create Date: 2026-12-15
 
-- `standby_line_layouts`: one saved layout (JSONB item list) per (user, cut-off).
+- `standby_line_layouts`: no foreign key on user_id (FK-count policy, see 0050/0058); one saved layout (JSONB item list) per (user, cut-off).
   No row = the D36 template.
 
 Dialect-gated like 0002-0058 (SQLite test DBs are built from the models).
@@ -25,7 +25,7 @@ def upgrade() -> None:
         return
     op.execute(sa.text(
         "CREATE TABLE IF NOT EXISTS standby_line_layouts ("
-        "id UUID PRIMARY KEY, user_id UUID NOT NULL REFERENCES users (id) ON DELETE RESTRICT, "
+        "id UUID PRIMARY KEY, user_id UUID NOT NULL, "
         "cutoff VARCHAR(5) NOT NULL, layout JSONB NOT NULL, "
         "created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), "
         "CONSTRAINT uq_standby_line_layout_user_cutoff UNIQUE (user_id, cutoff), "

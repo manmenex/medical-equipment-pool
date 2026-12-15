@@ -79,6 +79,7 @@ class StandbyLineLayout(UUIDPKMixin, TimestampMixin, Base):
         CheckConstraint("cutoff IN ('night', 'day')", name="ck_standby_line_layout_cutoff"),
     )
 
-    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    # No foreign key (FK-count policy since 0050; see 0058).
+    user_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
     cutoff: Mapped[str] = mapped_column(String(5), nullable=False)
     layout: Mapped[list] = mapped_column(JSONType, nullable=False)
