@@ -10409,3 +10409,24 @@ opening-balance transactions are created.
   (Stage 2), `knowledge/PROJECT_MEMORY.md`.
 - **Source:** Owner planning discussion, 2026-12-14. **Status:** Approved by
   the Owner; recorded on branch, not yet merged.
+
+## 2026-12-15 — N Smart loan status of every Pool device, reported by the keying tool (D61)
+
+- **Facts (Owner, 2026-12-15):** staff want to see, for every Pool device,
+  whether N Smart currently shows it as borrowed (and on which slip/ward) or
+  returned. The keying tool (NsmartReserve) already reads N Smart's
+  equipment-usage page on every reconcile run, but reports only mismatches
+  (D42).
+- **Decision (Owner, 2026-12-15):** **D61**, extending D42.
+  - On each reconcile run the keying tool may also report, through the
+    existing `keying_report`-scoped export key, a snapshot of N Smart's loan
+    state for every Pool device it read: BCM Code, `borrowed` / `returned`,
+    the open slip number and N Smart department name when borrowed, and the
+    time it was read. No HN, no patient data.
+  - This system only **stores and shows** the latest snapshot per device; it
+    never calls N Smart for it and never changes equipment state from it.
+    A device not in the latest snapshot shows "ไม่ทราบ" with the last-seen time.
+  - Shown on the equipment list / search as an "N Smart" status badge
+    (ยืมค้าง · ใบ … · แผนก … / คืนแล้ว), with the read time, and a filter
+    "ไม่ตรงกับระบบ" (system state vs N Smart state).
+  - Demo/loan devices are excluded, as in D42.
