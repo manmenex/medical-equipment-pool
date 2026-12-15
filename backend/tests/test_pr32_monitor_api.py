@@ -280,3 +280,21 @@ async def test_category_filter_is_server_side(client, seeded_users, db_session):
                               params={"category": "CRYOTHERAPY SYSTEMS", "count_only": "true", "limit": 1})).json()
     assert count["total"] == 1
     assert (await client.get("/api/v1/monitor/events", headers=staff)).json()["total"] == 2
+
+
+async def test_receipt_ward_filter_uses_return_ward(client, seeded_users, db_session):
+    """Owner 2026-12-15: on the receipt tab a ward filter means the ward it was returned at."""
+    admin = await _auth_headers(client, ROLE_ADMINISTRATOR)
+    staff = await _auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF)
+    wa = await _create_ward(client, admin, "W-RA", "Ward RA")
+    wb = await _create_ward(client, admin, "W-RB", "Ward RB")
+    e = await _eq(client, admin, "AST-RW-1", "BCM-RW-1")
+    t = await _dispatch(client, staff, e["id"], wa)
+    r = await client.post(f"/api/v1/return/{t['id']}", headers=staff, json={"receipt_outcome": "usable", "ward_id": wb})
+    assert r.status_code == 200, r.text
+    at_b = (await client.get("/api/v1/monitor/events", headers=staff, params={"kind": "receipt", "ward_id": wb})).json()
+    assert [i["equipment"]["bcm_code"] for i in at_b["items"]] == ["BCM-RW-1"]
+    at_a = (await client.get("/api/v1/monitor/events", headers=staff, params={"kind": "receipt", "ward_id": wa})).json()
+    assert at_a["total"] == 0
+    disp = (await client.get("/api/v1/monitor/events", headers=staff, params={"kind": "dispatch", "ward_id": wa})).json()
+    assert disp["total"] == 1

@@ -85,7 +85,11 @@ async def list_events(
     if not include_voided:
         filters.append(not_voided)
     if ward_uuid is not None:
-        filters.append(tx.ward_id == ward_uuid)
+        # Receipts are filed under the ward they were returned at (D37), falling back to the dispatch ward.
+        if is_dispatch:
+            filters.append(tx.ward_id == ward_uuid)
+        else:
+            filters.append(func.coalesce(tx.receipt_ward_id, tx.ward_id) == ward_uuid)
     if business_date_from is not None or business_date_to is not None:
         bd_expr, _ = business_date_and_shift_sql(event_col)
         # Loose UTC bound first so the event-time index is usable; the exact
