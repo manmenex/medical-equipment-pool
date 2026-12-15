@@ -16,7 +16,7 @@ STALE_AFTER = timedelta(hours=3)
 JOBS = ("devices", "pmcal")
 
 PMCAL_FIELDS = ("item_no", "bcm_code", "equipment_name", "department", "brand", "model", "serial_number",
-                "risk_level", "job_type", "vendor", "team", "frequency_months", "plan_date", "distribute_date",
+                "risk_level", "job_type", "vendor", "team", "frequency_months", "plan_date", "pmcal_year", "distribute_date",
                 "complete_date", "job_status", "result", "engineer_comments", "has_attachment")
 
 
@@ -64,12 +64,14 @@ async def upsert_pmcal(db: AsyncSession, synced_at: datetime, items) -> UpsertRe
     return result
 
 
-async def prune_pmcal(db: AsyncSession, started_at: datetime, kinds: list[str]) -> int:
-    """After a completed full pass: remove lines of ``kinds`` not sent since
-    ``started_at`` (no longer in N Smart). Does not commit."""
+async def prune_pmcal(db: AsyncSession, started_at: datetime, kinds: list[str], year: int) -> int:
+    """After a completed full pass of plan ``year``: remove lines of ``kinds``
+    and that year not sent since ``started_at`` (no longer in N Smart). Lines
+    of other years (or without a year) are never touched. Does not commit."""
     res = await db.execute(
         delete(NsmartPmcalJob)
-        .where(NsmartPmcalJob.kind.in_(kinds), NsmartPmcalJob.synced_at < _utc(started_at))
+        .where(NsmartPmcalJob.kind.in_(kinds), NsmartPmcalJob.pmcal_year == year,
+               NsmartPmcalJob.synced_at < _utc(started_at))
         .execution_options(synchronize_session=False)
     )
     return res.rowcount or 0

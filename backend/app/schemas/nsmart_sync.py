@@ -28,6 +28,7 @@ class PmcalJobIn(BaseModel):
     team: str | None = Field(default=None, max_length=255)
     frequency_months: int | None = Field(default=None, ge=0, le=240)
     plan_date: date | None = None
+    pmcal_year: int | None = Field(default=None, ge=2000, le=2100)
     distribute_date: date | None = None
     complete_date: date | None = None
     job_status: str | None = Field(default=None, max_length=100)
@@ -50,6 +51,8 @@ class PmcalFullSyncComplete(BaseModel):
     # Only kinds whose full pass finished are pruned (a failed CAL pass must
     # not wipe CAL lines).
     kinds: list[PmcalKind] = Field(min_length=1, max_length=2)
+    # Only lines of this plan year are pruned; other years are never touched.
+    year: int = Field(ge=2000, le=2100)
 
 
 class UpsertCounts(BaseModel):

@@ -55,6 +55,7 @@ class HtmlNsmartSource:
         jobs = pages.to_jobs(kind, headers, rows)
         marks = self._attachment_marks(kind, soup, total)
         for job in jobs:
+            job["pmcal_year"] = self.year
             if marks is not None:
                 job["has_attachment"] = job["work_order"] in marks
             if kind not in self._sample_job and job.get("item_no"):

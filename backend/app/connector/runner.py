@@ -86,13 +86,16 @@ def run_pass(source: NsmartSource, mep: MepClient, *, host: str, batch_size: int
             for batch in _chunks(source.iter_pmcal(kind), batch_size):
                 mep.push_pmcal(pm_started, batch)
                 n += len(batch)
-            done_kinds.append(kind)
             rep.counts[kind] = n
+            # Zero lines is never taken as "N Smart has none": an empty or
+            # changed page must not prune the whole kind (review of PR 399).
+            if n:
+                done_kinds.append(kind)
         except Exception as e:  # noqa: BLE001
             errors.append(f"{kind}: {_safe_error(e)}")
     try:
         if done_kinds:
-            mep.complete_pmcal(pm_started, done_kinds)
+            mep.complete_pmcal(pm_started, done_kinds, source.year)
         for form, options in source.form_options().items():
             mep.put_form_options(form, options, pm_started)
     except Exception as e:  # noqa: BLE001

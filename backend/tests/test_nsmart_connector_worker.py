@@ -26,6 +26,8 @@ SCHEMAS = {
 
 
 class FakeSource:
+    year = 2026
+
     def __init__(self, devices=3, pm=2, cal=2, fail_at=None):
         self.devices, self.pm, self.cal, self.fail_at = devices, pm, cal, fail_at
 
@@ -174,3 +176,11 @@ def test_config_sync_days_ranges_and_lists(text, days):
 @pytest.mark.parametrize("url", ["https://ns/DB01", "https://ns/DB01/", "https://ns/DB01/index.php", "https://ns/DB01/index.php/"])
 def test_config_base_url_trims_login_page(url):
     assert load_config({**ENV, "NSMART_BASE_URL": url}).nsmart_base_url == "https://ns/DB01"
+
+
+def test_kind_with_zero_lines_is_never_pruned(api):
+    # Review of PR 399: an empty or changed page must not wipe a whole kind.
+    mep, calls = api
+    run_pass(FakeSource(cal=0), mep, host="t")
+    done = [b for _, p, b in calls if p == "nsmart-pmcal/full-sync-complete"]
+    assert done and done[0]["kinds"] == ["PM"] and done[0]["year"] == 2026

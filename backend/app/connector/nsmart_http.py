@@ -73,10 +73,21 @@ class ReadOnlySession:
         self.base = base_url.rstrip("/") + "/"
         self._username, self._password = username, password
         self.http = httpx.Client(headers={**HEADERS, "Referer": self.base + "default.php"}, timeout=HTTP_TIMEOUT,
-                                 verify=verify_tls, transport=transport, follow_redirects=True)
+                                 verify=verify_tls, transport=transport, follow_redirects=True,
+                                 event_hooks={"request": [self._guard_request]})
         self.pause, self.sleep = pause, sleep
         self.logged_in = False
         self.requests = 0
+
+    def _guard_request(self, request: httpx.Request) -> None:
+        """Every request httpx sends, redirects included: GET pages pass the
+        read-only guard; the only POST allowed is the login form."""
+        url = str(request.url)
+        if request.method == "POST" and url.split("?")[0] == self.base + "index.php":
+            return
+        if request.method != "GET":
+            raise ReadOnlyViolation("ส่งได้เฉพาะ GET ไป N Smart")
+        guard_url(self.base, url)
 
     def close(self) -> None:
         self.http.close()

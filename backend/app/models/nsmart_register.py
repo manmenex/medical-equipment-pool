@@ -70,6 +70,9 @@ class NsmartPmcalJob(UUIDPKMixin, Base):
     team: Mapped[str | None] = mapped_column(String(255))
     frequency_months: Mapped[int | None] = mapped_column(Integer)
     plan_date: Mapped[date | None] = mapped_column(Date, index=True)
+    # N Smart plan year the line was read under (s_byear). A full pass prunes
+    # only lines of the year it read, never other years (review of PR 399).
+    pmcal_year: Mapped[int | None] = mapped_column(Integer, index=True)
     distribute_date: Mapped[date | None] = mapped_column(Date)
     complete_date: Mapped[date | None] = mapped_column(Date)
     job_status: Mapped[str | None] = mapped_column(String(100))

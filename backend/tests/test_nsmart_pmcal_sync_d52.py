@@ -45,7 +45,7 @@ async def ctx(client, seeded_users):
 async def test_every_worker_endpoint_needs_the_scope(client, ctx):
     calls = [
         ("post", JOBS, _batch(_job())),
-        ("post", DONE, {"started_at": _now().isoformat(), "kinds": ["PM"]}),
+        ("post", DONE, {"started_at": _now().isoformat(), "kinds": ["PM"], "year": 2026}),
         ("put", OPTS, {"form": "pm_close", "options": {}, "synced_at": _now().isoformat()}),
         ("post", STATUS, {"job": "pmcal", "ok": True, "started_at": _now().isoformat(),
                           "finished_at": _now().isoformat()}),
@@ -86,11 +86,12 @@ async def test_pmcal_upsert_idempotent_and_keyed_by_kind_wo_item(client, ctx, db
 
 async def test_full_pass_prunes_only_completed_kinds(client, ctx, db_session):
     old = _now() - timedelta(hours=1)
-    await client.post(JOBS, headers=ctx["key"], json=_batch(_job("PM", "1"), _job("PM", "2"), _job("CAL", "3"), at=old))
+    await client.post(JOBS, headers=ctx["key"], json=_batch(_job("PM", "1", pmcal_year=2026), _job("PM", "2", pmcal_year=2026),
+                                                              _job("CAL", "3", pmcal_year=2026), at=old))
     t1 = _now()
-    await client.post(JOBS, headers=ctx["key"], json=_batch(_job("PM", "1"), at=t1))
+    await client.post(JOBS, headers=ctx["key"], json=_batch(_job("PM", "1", pmcal_year=2026), at=t1))
     # Only PM finished; the CAL pass failed, so CAL line 3 must stay.
-    r = await client.post(DONE, headers=ctx["key"], json={"started_at": t1.isoformat(), "kinds": ["PM"]})
+    r = await client.post(DONE, headers=ctx["key"], json={"started_at": t1.isoformat(), "kinds": ["PM"], "year": 2026})
     assert r.json() == {"removed": 1}
     keys = sorted(x.job_key for x in (await db_session.execute(select(NsmartPmcalJob))).scalars())
     assert keys == ["CAL:3:1", "PM:1:1"]
@@ -134,3 +135,16 @@ async def test_status_goes_stale_after_three_hours(client, ctx):
                                                         "finished_at": old.isoformat()})
     s = {x["job"]: x for x in (await client.get(READ_STATUS, headers=ctx["staff"])).json()}["devices"]
     assert s["last_ok"] is True and s["stale"] is True
+
+
+async def test_full_pass_prunes_only_the_year_it_read(client, ctx, db_session):
+    # Review of PR 399: a 2027 pass must never remove 2026 lines.
+    old = _now() - timedelta(hours=1)
+    await client.post(JOBS, headers=ctx["key"], json=_batch(
+        _job("PM", "1", pmcal_year=2026), _job("PM", "2", pmcal_year=2027), _job("PM", "3"), at=old))
+    t1 = _now()
+    await client.post(JOBS, headers=ctx["key"], json=_batch(_job("PM", "4", pmcal_year=2027), at=t1))
+    r = await client.post(DONE, headers=ctx["key"], json={"started_at": t1.isoformat(), "kinds": ["PM"], "year": 2027})
+    assert r.json() == {"removed": 1}
+    keys = sorted(x.job_key for x in (await db_session.execute(select(NsmartPmcalJob))).scalars())
+    assert keys == ["PM:1:1", "PM:3:1", "PM:4:1"]

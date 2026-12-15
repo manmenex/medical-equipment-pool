@@ -184,7 +184,7 @@ async def post_nsmart_pmcal_complete(payload: PmcalFullSyncComplete, db: AsyncSe
                                      key=Depends(require_export_key)):
     """A full pass of the given kinds finished: lines not sent since ``started_at`` are gone from N Smart."""
     _require_nsmart_sync(key)
-    removed = await nsmart_sync_service.prune_pmcal(db, payload.started_at, list(set(payload.kinds)))
+    removed = await nsmart_sync_service.prune_pmcal(db, payload.started_at, list(set(payload.kinds)), payload.year)
     await db.commit()
     return PmcalFullSyncResult(removed=removed)
 

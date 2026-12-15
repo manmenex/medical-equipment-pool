@@ -113,7 +113,8 @@ class ExportApiKey(UUIDPKMixin, Base):
         Boolean, nullable=False, default=False, server_default=text("false")
     )
     # D52/D55: the N Smart connector worker may upsert the hospital-wide
-    # equipment register (never reads events or HN by virtue of this scope).
+    # register and PM/CAL lines. Like every export key it can also read the
+    # non-HN event stream; HN still needs scope_hn and the D29 listener.
     scope_nsmart_sync: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )

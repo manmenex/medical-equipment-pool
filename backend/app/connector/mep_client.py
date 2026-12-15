@@ -28,9 +28,9 @@ class MepClient:
     def push_pmcal(self, synced_at: datetime, items: list[dict]) -> dict:
         return self._send("POST", "/export/nsmart-pmcal", {"synced_at": synced_at.isoformat(), "items": items})
 
-    def complete_pmcal(self, started_at: datetime, kinds: list[str]) -> dict:
+    def complete_pmcal(self, started_at: datetime, kinds: list[str], year: int) -> dict:
         return self._send("POST", "/export/nsmart-pmcal/full-sync-complete",
-                          {"started_at": started_at.isoformat(), "kinds": kinds})
+                          {"started_at": started_at.isoformat(), "kinds": kinds, "year": year})
 
     def put_form_options(self, form: str, options: dict, synced_at: datetime) -> None:
         self._send("PUT", "/export/nsmart-form-options",

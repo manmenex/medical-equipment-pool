@@ -84,7 +84,7 @@ def test_reads_every_page_maps_fields_and_attachment_flags():
     for j in jobs:
         PmcalJobIn.model_validate(j)          # same contract as the server
     j0, j1 = jobs[0], jobs[1]
-    assert j0 == {"kind": "PM", "bcm_code": "BCM-000", "equipment_name": "Pump ปั๊ม", "department": "ICU",
+    assert j0 == {"kind": "PM", "pmcal_year": 2026, "bcm_code": "BCM-000", "equipment_name": "Pump ปั๊ม", "department": "ICU",
                   "item_no": "1", "work_order": "5000", "job_type": "PM", "plan_date": "2026-01-05",
                   "job_status": "Open", "frequency_months": 12, "has_attachment": True}
     assert j1["complete_date"] == "2026-01-07" and j1["has_attachment"] is False
@@ -176,3 +176,19 @@ def test_login_without_session_cookie_fails_with_fixed_text():
 def test_guard_refuses_writes_and_foreign_hosts(url):
     with pytest.raises(ReadOnlyViolation):
         guard_url(BASE, url)
+
+
+def test_redirect_to_a_write_page_is_refused():
+    # Review of PR 399: the guard runs on every request httpx sends, redirects included.
+    def site(r: httpx.Request):
+        if r.method == "POST":
+            return httpx.Response(302, headers={"Location": BASE + "default.php", "Set-Cookie": "PHPSESSID=x; path=/"})
+        if r.url.path.endswith("default.php"):
+            return httpx.Response(200, text="<html>ok</html>")
+        if r.url.path.endswith("list.php"):
+            return httpx.Response(302, headers={"Location": BASE + "pm/maintain_delete.php?id=1"})
+        raise AssertionError(f"write page was requested: {r.url}")
+
+    s = ReadOnlySession(BASE, "central", "pw", transport=httpx.MockTransport(site), sleep=lambda s: None)
+    with pytest.raises(ReadOnlyViolation):
+        s.get(BASE + "pm/list.php")
