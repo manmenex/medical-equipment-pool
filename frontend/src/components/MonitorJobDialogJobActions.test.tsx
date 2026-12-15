@@ -44,6 +44,8 @@ function mount(events: MonitorEvent[], onFinished = vi.fn()) {
       <MonitorJobDialog events={events} title="ICU" renderDevice={() => null} onClose={() => {}} onFinished={onFinished} />
     </QueryClientProvider>,
   );
+  // The whole-job actions are folded by default (Owner 2026-12-15).
+  fireEvent.click(screen.getByRole("button", { name: /ยกเลิก \/ สลับทั้งงาน/ }));
   return onFinished;
 }
 

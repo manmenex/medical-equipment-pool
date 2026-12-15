@@ -105,8 +105,21 @@ describe("Monitor row correction trigger", () => {
 
 async function openJob(user: ReturnType<typeof userEvent.setup>) {
   await user.click((await screen.findAllByRole("button", { name: "แก้ไข" }))[0]);
-  return screen.findByRole("dialog", { name: "แก้ไขงานนี้" });
+  const dialog = await screen.findByRole("dialog", { name: "แก้ไขงานนี้" });
+  // The whole-job actions are folded by default (Owner 2026-12-15).
+  await user.click(screen.getByRole("button", { name: /ยกเลิก \/ สลับทั้งงาน/ }));
+  return dialog;
 }
+
+it("whole-job void/switch is folded until the bar is opened", async () => {
+  setup([ev("1")]);
+  const user = userEvent.setup();
+  await user.click((await screen.findAllByRole("button", { name: "แก้ไข" }))[0]);
+  await screen.findByRole("dialog", { name: "แก้ไขงานนี้" });
+  expect(screen.queryByRole("button", { name: "ยกเลิกทั้งงาน" })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: /ยกเลิก \/ สลับทั้งงาน/ }));
+  expect(screen.getByRole("button", { name: "ยกเลิกทั้งงาน" })).toBeInTheDocument();
+});
 
 describe("Monitor job dialog (แก้ไขงานนี้)", () => {
   it("voids every transaction in the slip with N calls and one reason", async () => {
