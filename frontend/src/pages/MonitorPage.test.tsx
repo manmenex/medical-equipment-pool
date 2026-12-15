@@ -125,7 +125,7 @@ describe("groupEvents", () => {
 });
 
 describe("MonitorPage D37 returned-from", () => {
-  it("shows คืนจาก only on receipts whose returning ward differs from the dispatch ward", async () => {
+  it("files each receipt under the ward it was returned at (Owner 2026-12-15)", async () => {
     fetchMonitorEvents.mockImplementation(async ({ kind }: { kind: string }) => {
       if (kind === "receipt") {
         const items = [
@@ -147,12 +147,12 @@ describe("MonitorPage D37 returned-from", () => {
       </QueryClientProvider>,
     );
     await userEvent.click(await screen.findByRole("tab", { name: "รับ (2)" }));
-    await userEvent.click(await screen.findByRole("button", { name: /ICU/ }));
+    // RA came back at Ward 4B (dispatched to ICU): its job header is Ward 4B, not ICU.
+    await userEvent.click(await screen.findByRole("button", { name: /Ward 4B/ }));
     expect(screen.getByText("BCM-RA")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /ICU/ }));
     expect(screen.getByText("BCM-RB")).toBeInTheDocument();
-    const notes = screen.getAllByTestId("returned-from");
-    expect(notes).toHaveLength(1);
-    expect(notes[0]).toHaveTextContent("คืนจาก: Ward 4B");
+    expect(screen.queryByTestId("returned-from")).toBeNull();
   });
 });
 

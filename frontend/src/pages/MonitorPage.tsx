@@ -102,12 +102,15 @@ export function groupEvents(events: MonitorEvent[]): Group[] {
       groups.set(gKey, g);
     }
     const minute = e.event_at.slice(0, 16);
-    const sKey = `${gKey}|${e.kind}|${e.ward.id ?? ""}|${e.keyer_label?.trim() || e.operator.id || e.operator.full_name || ""}|${minute}`;
+    // Owner 2026-12-15: a receipt is shown under the ward it was RETURNED at (D37
+    // receipt ward), not the ward it was dispatched to.
+    const ward = e.kind === "receipt" && e.returned_from_ward?.id ? e.returned_from_ward : e.ward;
+    const sKey = `${gKey}|${e.kind}|${ward.id ?? ""}|${e.keyer_label?.trim() || e.operator.id || e.operator.full_name || ""}|${minute}`;
     let s = subs.get(sKey);
     if (!s) {
       s = {
         key: sKey,
-        ward: e.ward.name ?? "-",
+        ward: ward.name ?? "-",
         operator: e.keyer_label?.trim() || e.operator.full_name || "-",
         contact: e.ward_contact_name?.trim() || null,
         cuffsOutstanding: false,
@@ -660,11 +663,6 @@ export function MonitorPage() {
                               {e.equipment.bcm_code ?? e.equipment.name}
                             </Link>
                             <SourceBadge source={e.equipment.equipment_source} />
-                            {e.kind === "receipt" && !e.voided && e.returned_from_ward?.name && (
-                              <span className="ml-2 text-xs" data-testid="returned-from">
-                                คืนจาก: {e.returned_from_ward.name}
-                              </span>
-                            )}
                             <span className="ml-2">
                               {e.voided ? <span className="sr-only">-</span> : <ChecksSummary e={e} />}
                             </span>
