@@ -120,3 +120,50 @@ async def test_search_treats_like_wildcards_literally(client, headers, db_sessio
     for q, want in (("a_1", ["10"]), ("a%1", ["12"])):
         items = (await client.get("/api/v1/pmcal/jobs", headers=h, params={"q": q})).json()["items"]
         assert sorted(i["work_order"] for i in items) == want, q
+
+
+async def test_xlsx_export_is_text_only(client, headers, seeded):
+    from openpyxl import load_workbook
+
+    r = await client.get("/api/v1/pmcal/jobs/export?format=xlsx&year=2026", headers=headers[ROLE_READ_ONLY])
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("application/vnd.openxmlformats")
+    ws = load_workbook(io.BytesIO(r.content)).active
+    rows = list(ws.iter_rows(values_only=True))
+    assert rows[0][0] == "ประเภท" and rows[0][-1] == "สถานะ (คำนวณ)"
+    assert len(rows) == 1 + 4
+    cells = [c for row in ws.iter_rows(min_row=2) for c in row]
+    assert not [c for c in cells if c.data_type == "f"], {c.data_type for c in cells}  # never a formula
+    assert any(c.value == "'=HYPERLINK(1)" for c in cells)
+    assert "HN" not in " ".join(str(v) for v in rows[0])
+    bad = await client.get("/api/v1/pmcal/jobs/export?format=pdf", headers=headers[ROLE_READ_ONLY])
+    assert bad.status_code == 422
+
+
+async def test_by_department_counts_follow_filters(client, headers, seeded):
+    h = headers[ROLE_READ_ONLY]
+    r = await client.get("/api/v1/pmcal/by-department?year=2026", headers=h)
+    assert r.status_code == 200
+    assert r.json() == [
+        {"department": "ER", "total": 1, "done": 0, "overdue": 0, "due": 1},
+        {"department": "ICU", "total": 3, "done": 1, "overdue": 1, "due": 1},
+    ]
+    r = await client.get("/api/v1/pmcal/by-department?year=2026&kind=PM&state=overdue", headers=h)
+    assert r.json() == [{"department": "ICU", "total": 1, "done": 0, "overdue": 1, "due": 0}]
+    assert (await client.get("/api/v1/pmcal/by-department")).status_code == 401
+
+
+async def test_calendar_counts_per_day(client, headers, seeded):
+    h = headers[ROLE_READ_ONLY]
+    r = await client.get("/api/v1/pmcal/calendar?month=2026-12", headers=h)
+    assert r.status_code == 200
+    assert r.json() == [
+        {"day": "2026-12-12", "kind": "PM", "total": 1, "done": 0, "overdue": 1, "due": 0},
+        {"day": "2026-12-18", "kind": "PM", "total": 1, "done": 0, "overdue": 0, "due": 1},
+    ]
+    r = await client.get("/api/v1/pmcal/calendar?month=2027-01&kind=CAL", headers=h)
+    assert [d["day"] for d in r.json()] == ["2027-01-24"]
+    for bad in ("2026-13", "26-12"):
+        assert (await client.get(f"/api/v1/pmcal/calendar?month={bad}", headers=h)).status_code == 422
+    assert (await client.get("/api/v1/pmcal/calendar?month=1999-01", headers=h)).status_code == 400
+    assert (await client.get("/api/v1/pmcal/calendar?month=2026-12")).status_code == 401

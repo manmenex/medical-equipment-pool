@@ -7,11 +7,15 @@ import { PmcalPage } from "@/pages/PmcalPage";
 
 const fetchPmcalJobs = vi.fn();
 const fetchPmcalSummary = vi.fn();
-const downloadPmcalCsv = vi.fn();
+const downloadPmcalExport = vi.fn();
+const fetchPmcalCalendar = vi.fn();
+const fetchPmcalByDepartment = vi.fn();
 vi.mock("@/services/pmcal", () => ({
   fetchPmcalJobs: (...a: unknown[]) => fetchPmcalJobs(...a),
   fetchPmcalSummary: (...a: unknown[]) => fetchPmcalSummary(...a),
-  downloadPmcalCsv: (...a: unknown[]) => downloadPmcalCsv(...a),
+  downloadPmcalExport: (...a: unknown[]) => downloadPmcalExport(...a),
+  fetchPmcalCalendar: (...a: unknown[]) => fetchPmcalCalendar(...a),
+  fetchPmcalByDepartment: (...a: unknown[]) => fetchPmcalByDepartment(...a),
 }));
 
 const job = (wo: string, over: Record<string, unknown> = {}) => ({
@@ -45,7 +49,9 @@ describe("PmcalPage", () => {
   beforeEach(() => {
     fetchPmcalJobs.mockReset();
     fetchPmcalSummary.mockReset();
-    downloadPmcalCsv.mockReset();
+    downloadPmcalExport.mockReset();
+    fetchPmcalCalendar.mockReset();
+    fetchPmcalByDepartment.mockReset();
     fetchPmcalSummary.mockResolvedValue(summary());
     fetchPmcalJobs.mockResolvedValue({
       items: [job("1", { pool_equipment_id: "eq-1" }), job("2", { state: "done", complete_date: "2026-12-11", has_attachment: true })],
@@ -76,12 +82,61 @@ describe("PmcalPage", () => {
     expect(fetchPmcalSummary).toHaveBeenLastCalledWith(undefined, "ER");
   });
 
-  it("exports CSV with the current filters", async () => {
-    downloadPmcalCsv.mockResolvedValue(undefined);
+  it("exports CSV and Excel with the current filters", async () => {
+    downloadPmcalExport.mockResolvedValue(undefined);
     renderPage();
     fireEvent.change(await screen.findByLabelText("ประเภท"), { target: { value: "CAL" } });
     fireEvent.click(screen.getByRole("button", { name: "ส่งออก CSV" }));
-    await waitFor(() => expect(downloadPmcalCsv).toHaveBeenCalledWith({ kind: "CAL" }));
+    await waitFor(() => expect(downloadPmcalExport).toHaveBeenCalledWith({ kind: "CAL" }, "csv"));
+    fireEvent.click(screen.getByRole("button", { name: "ส่งออก Excel" }));
+    await waitFor(() => expect(downloadPmcalExport).toHaveBeenLastCalledWith({ kind: "CAL" }, "xlsx"));
+  });
+
+  it("calendar shows counts per day and a day click filters the list", async () => {
+    const month = new Date().toISOString().slice(0, 7);
+    fetchPmcalCalendar.mockResolvedValue([
+      { day: `${month}-05`, kind: "PM", total: 2, done: 0, overdue: 1, due: 1 },
+      { day: `${month}-05`, kind: "CAL", total: 1, done: 1, overdue: 0, due: 0 },
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("tab", { name: "ปฏิทิน" }));
+    const cell = await screen.findByTestId(`day-${month}-05`);
+    await waitFor(() => expect(cell).toHaveTextContent("PM 2"));
+    expect(cell).toHaveTextContent("CAL 1");
+    expect(cell).toHaveTextContent("เลย 1");
+    expect(screen.getByTestId(`day-${month}-06`)).toBeDisabled();
+    fireEvent.click(cell);
+    await waitFor(() =>
+      expect(fetchPmcalJobs).toHaveBeenLastCalledWith(
+        expect.objectContaining({ plan_from: `${month}-05`, plan_to: `${month}-05` }), 0, 50,
+      ),
+    );
+    expect(screen.getByRole("tab", { name: "รายการ" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("calendar moves between months", async () => {
+    fetchPmcalCalendar.mockResolvedValue([]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("tab", { name: "ปฏิทิน" }));
+    await waitFor(() => expect(fetchPmcalCalendar).toHaveBeenCalled());
+    const first = fetchPmcalCalendar.mock.calls[0][0] as string;
+    fireEvent.click(screen.getByRole("button", { name: "เดือนถัดไป" }));
+    await waitFor(() => expect(fetchPmcalCalendar.mock.calls[fetchPmcalCalendar.mock.calls.length - 1][0]).not.toBe(first));
+  });
+
+  it("by-department shows counts and a click filters the list", async () => {
+    fetchPmcalByDepartment.mockResolvedValue([
+      { department: "ER", total: 4, done: 1, overdue: 2, due: 1 },
+      { department: null, total: 1, done: 0, overdue: 0, due: 1 },
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("tab", { name: "ตามหน่วยงาน" }));
+    const er = await screen.findByRole("button", { name: "ER" });
+    expect(screen.getByText("(ไม่ระบุ)")).toBeInTheDocument();
+    fireEvent.click(er);
+    await waitFor(() =>
+      expect(fetchPmcalJobs).toHaveBeenLastCalledWith(expect.objectContaining({ department: "ER" }), 0, 50),
+    );
   });
 
   it("pages through results", async () => {

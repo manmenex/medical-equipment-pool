@@ -13375,3 +13375,11 @@ async def test_pmcal_read_api_on_postgres(pg_client, pg_seeded_users, pg_session
     assert s.status_code == 200 and s.json()["kinds"][0]["total"] == 2
     e = await pg_client.get("/api/v1/pmcal/jobs/export", headers=headers)
     assert e.status_code == 200 and e.content.startswith("\ufeff".encode())
+    d = await pg_client.get("/api/v1/pmcal/by-department", headers=headers, params={"year": 2026})
+    assert d.status_code == 200, d.text
+    assert d.json() == [{"department": "ICU", "total": 2, "done": 1, "overdue": 1, "due": 0}]
+    c = await pg_client.get("/api/v1/pmcal/calendar", headers=headers, params={"month": "2026-01"})
+    assert c.status_code == 200, c.text
+    assert c.json() == [{"day": "2026-01-05", "kind": "PM", "total": 2, "done": 1, "overdue": 1, "due": 0}]
+    x = await pg_client.get("/api/v1/pmcal/jobs/export", headers=headers, params={"format": "xlsx"})
+    assert x.status_code == 200 and x.content[:2] == b"PK"

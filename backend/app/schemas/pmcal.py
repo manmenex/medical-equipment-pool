@@ -59,3 +59,20 @@ class PmcalSummary(BaseModel):
     departments: list[str]
     years: list[int]
     last_synced_at: datetime | None
+
+
+class PmcalDepartmentCount(BaseModel):
+    department: str | None
+    total: int
+    done: int
+    overdue: int
+    due: int
+
+
+class PmcalDayCount(BaseModel):
+    day: date
+    kind: str
+    total: int
+    done: int
+    overdue: int
+    due: int

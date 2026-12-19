@@ -56,9 +56,14 @@ connector; Pool rules otherwise unchanged.
   paging), `GET /pmcal/summary`, `GET /pmcal/jobs/export` (CSV, Excel-ready
   BOM, formula guard); page `/pmcal` (summary per kind, filters, table/cards,
   link to the Pool device with the same BCM Code), entry card on Reports.
-  **Left for PR 3b:** calendar and by-department views, checklist, Excel
-  (.xlsx) export, English labels, direct link to the N Smart job page (needs
-  N Smart's job id, not yet mirrored), open repairs per device (needs Repair).
+  **PR 3b (2026-12-19):** views รายการ / ปฏิทิน (per plan day and kind, a day
+  click filters the list) / ตามหน่วยงาน (counts per department, a click filters
+  the list), all over the same filters; `GET /pmcal/calendar?month=YYYY-MM`,
+  `GET /pmcal/by-department`; Excel export (`format=xlsx`, every cell text,
+  never a formula).
+  **Still left:** checklist, English labels, direct link to the N Smart job
+  page (needs N Smart's job id, not yet mirrored), open repairs per device
+  (needs Repair).
 
 ## PR 4 — Reschedule
 

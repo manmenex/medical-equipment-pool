@@ -5,8 +5,9 @@ import { Link } from "react-router-dom";
 import { ListSkeleton } from "@/components/Skeleton";
 import { useDebounce } from "@/hooks/useDebounce";
 import { apiErrorMessage } from "@/services/api";
+import { monthKey, PmcalByDepartment, PmcalCalendar } from "@/pages/PmcalViews";
 import {
-  downloadPmcalCsv,
+  downloadPmcalExport,
   fetchPmcalJobs,
   fetchPmcalSummary,
   type PmcalFilters,
@@ -63,6 +64,8 @@ const attach = (v: boolean | null) => (v === null ? "-" : v ? "มี" : "ไม
 export function PmcalPage() {
   const [filters, setFilters] = useState<PmcalFilters>({});
   const [offset, setOffset] = useState(0);
+  const [view, setView] = useState<"list" | "calendar" | "department">("list");
+  const [month, setMonth] = useState(() => monthKey(new Date()));
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   // Search text waits for a short pause before it queries (one request, not one per key).
@@ -83,13 +86,14 @@ export function PmcalPage() {
     queryKey: ["pmcal", "jobs", applied, offset],
     queryFn: () => fetchPmcalJobs(applied, offset, PAGE),
     placeholderData: keepPreviousData,
+    enabled: view === "list",
   });
 
-  const onExport = async () => {
+  const onExport = async (format: "csv" | "xlsx") => {
     setExporting(true);
     setExportError(null);
     try {
-      await downloadPmcalCsv(applied);
+      await downloadPmcalExport(applied, format);
     } catch (e) {
       setExportError(apiErrorMessage(e));
     } finally {
@@ -201,15 +205,60 @@ export function PmcalPage() {
           }}>
           ล้างตัวกรอง
         </button>
-        <button type="button" className="rounded-lg border px-3 py-2" onClick={onExport} disabled={exporting}>
+        <button type="button" className="rounded-lg border px-3 py-2" onClick={() => onExport("csv")} disabled={exporting}>
           {exporting ? "กำลังส่งออก..." : "ส่งออก CSV"}
+        </button>
+        <button type="button" className="rounded-lg border px-3 py-2" onClick={() => onExport("xlsx")} disabled={exporting}>
+          ส่งออก Excel
         </button>
       </section>
       {exportError && <p className="text-sm text-red-600">{exportError}</p>}
 
-      {jobs.isLoading && <ListSkeleton rows={5} rowClassName="h-9" label="กำลังโหลด..." />}
-      {jobs.isError && <p className="text-sm text-red-600">{apiErrorMessage(jobs.error)}</p>}
-      {data && (
+      <div role="tablist" aria-label="มุมมอง" className="flex gap-2 text-sm">
+        {(
+          [
+            ["list", "รายการ"],
+            ["calendar", "ปฏิทิน"],
+            ["department", "ตามหน่วยงาน"],
+          ] as const
+        ).map(([v, label]) => (
+          <button
+            key={v}
+            type="button"
+            role="tab"
+            aria-selected={view === v}
+            className={`rounded-lg border px-3 py-1 ${view === v ? "font-semibold" : "opacity-70"}`}
+            onClick={() => setView(v)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {view === "calendar" && (
+        <PmcalCalendar
+          filters={applied}
+          month={month}
+          onMonth={setMonth}
+          onPickDay={(day) => {
+            set({ plan_from: day, plan_to: day });
+            setView("list");
+          }}
+        />
+      )}
+      {view === "department" && (
+        <PmcalByDepartment
+          filters={applied}
+          onPick={(department) => {
+            set({ department });
+            setView("list");
+          }}
+        />
+      )}
+
+      {view === "list" && jobs.isLoading && <ListSkeleton rows={5} rowClassName="h-9" label="กำลังโหลด..." />}
+      {view === "list" && jobs.isError && <p className="text-sm text-red-600">{apiErrorMessage(jobs.error)}</p>}
+      {view === "list" && data && (
         <>
           <p className="text-sm">พบ {data.total} รายการ</p>
           {data.items.length === 0 && !noData && <p className="text-sm text-[var(--text-muted)]">ไม่พบรายการตามตัวกรอง</p>}

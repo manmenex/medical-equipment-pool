@@ -13,7 +13,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.deps import VIEW_AND_REPORT_ROLES, require_roles
 from app.core.exceptions import InvalidInputError
 from app.db.session import get_db
-from app.schemas.pmcal import PmcalJobOut, PmcalJobPage, PmcalState, PmcalSummary
+from app.schemas.pmcal import (
+    PmcalDayCount,
+    PmcalDepartmentCount,
+    PmcalJobOut,
+    PmcalJobPage,
+    PmcalState,
+    PmcalSummary,
+)
 from app.services import pmcal_service
 
 router = APIRouter(prefix="/pmcal", tags=["pmcal"])
@@ -71,9 +78,38 @@ async def get_pmcal_summary(
 @router.get("/jobs/export")
 async def export_pmcal_jobs(
     filters: dict = Depends(_filters),
+    format: str = Query("csv", pattern="^(csv|xlsx)$"),
     db: AsyncSession = Depends(get_db),
     _user=Depends(require_roles(*VIEW_AND_REPORT_ROLES)),
 ):
+    if format == "xlsx":
+        content = await pmcal_service.export_xlsx(db, **filters)
+        return Response(content=content,
+                        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": 'attachment; filename="pmcal.xlsx"'})
     content = await pmcal_service.export_csv(db, **filters)
     return Response(content=content, media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": 'attachment; filename="pmcal.csv"'})
+
+
+@router.get("/by-department", response_model=list[PmcalDepartmentCount])
+async def pmcal_by_department(
+    filters: dict = Depends(_filters),
+    db: AsyncSession = Depends(get_db),
+    _user=Depends(require_roles(*VIEW_AND_REPORT_ROLES)),
+):
+    return await pmcal_service.by_department(db, **filters)
+
+
+@router.get("/calendar", response_model=list[PmcalDayCount])
+async def pmcal_calendar(
+    month: str = Query(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    filters: dict = Depends(_filters),
+    db: AsyncSession = Depends(get_db),
+    _user=Depends(require_roles(*VIEW_AND_REPORT_ROLES)),
+):
+    y, m = (int(x) for x in month.split("-"))
+    if not 2000 <= y <= 2100:
+        raise InvalidInputError("'month' is out of range")
+    # The month sets the plan date window; plan_from/plan_to are ignored here.
+    return await pmcal_service.calendar(db, date(y, m, 1), **filters)
