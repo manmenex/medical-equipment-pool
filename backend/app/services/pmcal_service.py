@@ -7,7 +7,7 @@ import csv
 import io
 from datetime import date, datetime
 
-from sqlalchemy import Select, and_, case, func, or_, select
+from sqlalchemy import Select, String, and_, case, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.equipment import EQUIPMENT_SOURCE_POOL, Equipment
@@ -31,7 +31,8 @@ def _state_expr(today: date):
 
 def _pool_link():
     return (
-        select(func.min(Equipment.id).label("eq_id"), func.lower(func.trim(Equipment.bcm_code)).label("k"))
+        select(func.min(cast(Equipment.id, String)).label("eq_id"),  # PostgreSQL has no min(uuid)
+                func.lower(func.trim(Equipment.bcm_code)).label("k"))
         .where(Equipment.equipment_source == EQUIPMENT_SOURCE_POOL, Equipment.deleted_at.is_(None),
                Equipment.bcm_code.is_not(None))
         .group_by(func.lower(func.trim(Equipment.bcm_code)))
@@ -57,14 +58,13 @@ def _filtered(today: date, *, kind=None, state=None, department=None, q=None, ye
     if state:
         stmt = stmt.where(_state_expr(today) == state)
     if q:
-        like = f"%{q.strip().lower()}%"
-        stmt = stmt.where(or_(
-            func.lower(func.coalesce(NsmartPmcalJob.bcm_code, "")).like(like),
-            func.lower(NsmartPmcalJob.work_order).like(like),
-            func.lower(func.coalesce(NsmartPmcalJob.item_no, "")).like(like),
-            func.lower(func.coalesce(NsmartPmcalJob.equipment_name, "")).like(like),
-            func.lower(func.coalesce(NsmartPmcalJob.serial_number, "")).like(like),
-        ))
+        # %, _ and \ in the search text are literal, not LIKE wildcards.
+        text = q.strip().lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        like = f"%{text}%"
+        cols = (func.coalesce(NsmartPmcalJob.bcm_code, ""), NsmartPmcalJob.work_order,
+                func.coalesce(NsmartPmcalJob.item_no, ""), func.coalesce(NsmartPmcalJob.equipment_name, ""),
+                func.coalesce(NsmartPmcalJob.serial_number, ""))
+        stmt = stmt.where(or_(*(func.lower(c).like(like, escape="\\") for c in cols)))
     return stmt
 
 

@@ -111,3 +111,12 @@ async def test_csv_export_filtered_bom_and_formula_guard(client, headers, seeded
     assert len(rows) == 2 and rows[0][0] == "ประเภท"
     assert rows[1][4] == "'=HYPERLINK(1)"
     assert "HN" not in rows[0]  # the mirror holds no patient data
+
+
+async def test_search_treats_like_wildcards_literally(client, headers, db_session):
+    db_session.add_all([_job("PM", "10", bcm="A_1"), _job("PM", "11", bcm="AB1"), _job("PM", "12", bcm="A%1")])
+    await db_session.commit()
+    h = headers[ROLE_READ_ONLY]
+    for q, want in (("a_1", ["10"]), ("a%1", ["12"])):
+        items = (await client.get("/api/v1/pmcal/jobs", headers=h, params={"q": q})).json()["items"]
+        assert sorted(i["work_order"] for i in items) == want, q

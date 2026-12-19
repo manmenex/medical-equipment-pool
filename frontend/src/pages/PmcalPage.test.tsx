@@ -105,3 +105,16 @@ describe("PmcalPage", () => {
     expect(screen.queryByTestId("summary-PM")).toBeNull();
   });
 });
+
+describe("PmcalPage search", () => {
+  it("waits for a pause before searching", async () => {
+    fetchPmcalSummary.mockResolvedValue(summary());
+    fetchPmcalJobs.mockResolvedValue({ items: [], total: 0, last_synced_at: null });
+    renderPage();
+    const box = await screen.findByLabelText("ค้นหา");
+    fireEvent.change(box, { target: { value: "B" } });
+    fireEvent.change(box, { target: { value: "BCM" } });
+    await waitFor(() => expect(fetchPmcalJobs).toHaveBeenLastCalledWith({ q: "BCM" }, 0, 50));
+    expect(fetchPmcalJobs.mock.calls.some((c) => (c[0] as { q?: string }).q === "B")).toBe(false);
+  });
+});

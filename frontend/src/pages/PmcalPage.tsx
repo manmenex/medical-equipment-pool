@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 
 import { ListSkeleton } from "@/components/Skeleton";
+import { useDebounce } from "@/hooks/useDebounce";
 import { apiErrorMessage } from "@/services/api";
 import {
   downloadPmcalCsv,
@@ -64,6 +65,10 @@ export function PmcalPage() {
   const [offset, setOffset] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  // Search text waits for a short pause before it queries (one request, not one per key).
+  const [qText, setQText] = useState("");
+  const q = useDebounce(qText.trim(), 300);
+  const applied: PmcalFilters = { ...filters, q: q || undefined };
 
   const set = (patch: PmcalFilters) => {
     setFilters((f) => ({ ...f, ...patch }));
@@ -75,8 +80,8 @@ export function PmcalPage() {
     queryFn: () => fetchPmcalSummary(filters.year, filters.department),
   });
   const jobs = useQuery({
-    queryKey: ["pmcal", "jobs", filters, offset],
-    queryFn: () => fetchPmcalJobs(filters, offset, PAGE),
+    queryKey: ["pmcal", "jobs", applied, offset],
+    queryFn: () => fetchPmcalJobs(applied, offset, PAGE),
     placeholderData: keepPreviousData,
   });
 
@@ -84,7 +89,7 @@ export function PmcalPage() {
     setExporting(true);
     setExportError(null);
     try {
-      await downloadPmcalCsv(filters);
+      await downloadPmcalCsv(applied);
     } catch (e) {
       setExportError(apiErrorMessage(e));
     } finally {
@@ -182,11 +187,18 @@ export function PmcalPage() {
           <input
             type="search"
             placeholder="BCM / ใบงาน / ชื่อเครื่อง"
-            value={filters.q ?? ""}
-            onChange={(e) => set({ q: e.target.value || undefined })}
+            value={qText}
+            onChange={(e) => {
+              setQText(e.target.value);
+              setOffset(0);
+            }}
           />
         </label>
-        <button type="button" className="rounded-lg border px-3 py-2" onClick={() => set({ kind: undefined, state: undefined, year: undefined, department: undefined, plan_from: undefined, plan_to: undefined, q: undefined })}>
+        <button type="button" className="rounded-lg border px-3 py-2" onClick={() => {
+            setFilters({});
+            setQText("");
+            setOffset(0);
+          }}>
           ล้างตัวกรอง
         </button>
         <button type="button" className="rounded-lg border px-3 py-2" onClick={onExport} disabled={exporting}>
