@@ -13383,3 +13383,28 @@ async def test_pmcal_read_api_on_postgres(pg_client, pg_seeded_users, pg_session
     assert c.json() == [{"day": "2026-01-05", "kind": "PM", "total": 2, "done": 1, "overdue": 1, "due": 0}]
     x = await pg_client.get("/api/v1/pmcal/jobs/export", headers=headers, params={"format": "xlsx"})
     assert x.status_code == 200 and x.content[:2] == b"PK"
+
+
+async def test_pmcal_reschedule_on_postgres(pg_client, pg_seeded_users, pg_session):
+    """D52 (PM/CAL PR4): reschedule add/cancel and the list's current reschedule on PostgreSQL."""
+    from datetime import date, datetime, timezone
+
+    from app.models.nsmart_register import NsmartPmcalJob
+
+    j = NsmartPmcalJob(job_key="PM:R:1", kind="PM", work_order="R", item_no="1", plan_date=date(2026, 1, 5),
+                       pmcal_year=2026, synced_at=datetime.now(timezone.utc))
+    pg_session.add(j)
+    await pg_session.commit()
+    headers = await _admin_headers(pg_client)
+    url = f"/api/v1/pmcal/jobs/{j.id}/reschedules"
+    r = await pg_client.post(url, headers=headers, json={"new_date": "2026-01-20", "new_time": "08:15", "reason": "bme"})
+    assert r.status_code == 201, r.text
+    r = await pg_client.post(url, headers=headers, json={"new_date": "2026-02-01", "reason": "other", "note": "x"})
+    hist = r.json()
+    assert [h["current"] for h in hist] == [True, False]
+    c = await pg_client.post(f"/api/v1/pmcal/reschedules/{hist[0]['id']}/cancel", headers=headers)
+    assert c.status_code == 200, c.text
+    assert c.json()[1]["current"] is True
+    assert (await pg_client.post(f"/api/v1/pmcal/reschedules/{hist[0]['id']}/cancel", headers=headers)).status_code == 409
+    item = (await pg_client.get("/api/v1/pmcal/jobs", headers=headers)).json()["items"][0]
+    assert item["reschedule"]["new_date"] == "2026-01-20" and item["reschedule_count"] == 2

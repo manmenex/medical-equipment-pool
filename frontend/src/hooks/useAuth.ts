@@ -195,3 +195,8 @@ export function canReviewSyncConflicts(user: RoleLike): boolean {
 export function canViewHealthAlerts(user: RoleLike): boolean {
   return hasRole(user, "administrator");
 }
+
+// D52 PM/CAL PR4: add or cancel a PM/CAL reschedule. Mirrors backend EQUIPMENT_POOL_OPERATION_ROLES.
+export function canReschedulePmcal(user: RoleLike): boolean {
+  return hasRole(user, "administrator", "equipment_pool_staff");
+}
