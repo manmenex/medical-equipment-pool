@@ -5,7 +5,7 @@ same BCM Code (equipment_source = pool, not deleted) for a link.
 """
 import csv
 import io
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import Select, String, and_, case, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -138,12 +138,70 @@ def _cell(v):
     return "'" + s if s[:1] in ("=", "+", "-", "@", "\t", "\r") else s
 
 
-async def export_csv(db: AsyncSession, **filters) -> bytes:
+async def _export_rows(db: AsyncSession, filters: dict):
     today = today_bkk()
     rows = (await db.execute(_order(_filtered(today, **filters)).limit(EXPORT_LIMIT))).all()
+    header = [h for h, _ in CSV_COLUMNS] + ["สถานะ (คำนวณ)"]
+    body = [[_cell(getattr(job, f)) for _, f in CSV_COLUMNS] + [STATE_TH[state]] for job, state, _eq in rows]
+    return header, body
+
+
+async def export_csv(db: AsyncSession, **filters) -> bytes:
+    header, body = await _export_rows(db, filters)
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow([h for h, _ in CSV_COLUMNS] + ["สถานะ (คำนวณ)"])
-    for job, state, _eq in rows:
-        w.writerow([_cell(getattr(job, f)) for _, f in CSV_COLUMNS] + [STATE_TH[state]])
+    w.writerow(header)
+    w.writerows(body)
     return ("\ufeff" + buf.getvalue()).encode("utf-8")  # BOM so Excel reads Thai
+
+
+async def export_xlsx(db: AsyncSession, **filters) -> bytes:
+    from openpyxl import Workbook
+
+    header, body = await _export_rows(db, filters)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "PM-CAL"
+    ws.append(header)
+    for row in body:
+        # Every cell is written as text (data_type "s"), never as a formula.
+        ws.append(row)
+        for c in ws[ws.max_row]:
+            c.data_type = "s"
+    ws.freeze_panes = "A2"
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+def _counts(st):
+    return (
+        func.count(),
+        func.sum(case((st == "done", 1), else_=0)),
+        func.sum(case((st == "overdue", 1), else_=0)),
+        func.sum(case((st == "due", 1), else_=0)),
+    )
+
+
+async def by_department(db: AsyncSession, **filters):
+    """Counts per department over the same filters as the job list."""
+    today = today_bkk()
+    sub = _filtered(today, **filters).subquery()
+    st = sub.c.state
+    stmt = (select(sub.c.department, *_counts(st)).group_by(sub.c.department)
+            .order_by(sub.c.department.is_(None), sub.c.department))
+    return [{"department": d, "total": t, "done": int(a or 0), "overdue": int(b or 0), "due": int(c or 0)}
+            for d, t, a, b, c in (await db.execute(stmt)).all()]
+
+
+async def calendar(db: AsyncSession, month_start: date, **filters):
+    """Counts per plan day and kind for one month, over the same filters."""
+    month_end = date(month_start.year + (month_start.month == 12), month_start.month % 12 + 1, 1)
+    today = today_bkk()
+    filters = {**filters, "plan_from": month_start, "plan_to": month_end - timedelta(days=1)}
+    sub = _filtered(today, **filters).subquery()
+    st = sub.c.state
+    stmt = (select(sub.c.plan_date, sub.c.kind, *_counts(st))
+            .group_by(sub.c.plan_date, sub.c.kind).order_by(sub.c.plan_date, sub.c.kind))
+    return [{"day": d, "kind": k, "total": t, "done": int(a or 0), "overdue": int(b or 0), "due": int(c or 0)}
+            for d, k, t, a, b, c in (await db.execute(stmt)).all()]

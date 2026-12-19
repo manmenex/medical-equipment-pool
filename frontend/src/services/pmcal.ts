@@ -74,12 +74,40 @@ export async function fetchPmcalSummary(year?: number, department?: string): Pro
   return (await api.get<PmcalSummary>("/pmcal/summary", { params: clean({ year, department }) })).data;
 }
 
+export interface PmcalCounts {
+  total: number;
+  done: number;
+  overdue: number;
+  due: number;
+}
+export interface PmcalDepartmentCount extends PmcalCounts {
+  department: string | null;
+}
+export interface PmcalDayCount extends PmcalCounts {
+  day: string;
+  kind: PmcalKind;
+}
+
+export async function fetchPmcalByDepartment(filters: PmcalFilters): Promise<PmcalDepartmentCount[]> {
+  return (await api.get<PmcalDepartmentCount[]>("/pmcal/by-department", { params: clean(filters) })).data;
+}
+
+/** month = "YYYY-MM"; the month sets the plan date window, so plan_from/plan_to are dropped. */
+export async function fetchPmcalCalendar(month: string, filters: PmcalFilters): Promise<PmcalDayCount[]> {
+  const { plan_from: _f, plan_to: _t, ...rest } = filters;
+  return (await api.get<PmcalDayCount[]>("/pmcal/calendar", { params: { ...clean(rest), month } })).data;
+}
+
 export async function downloadPmcalCsv(filters: PmcalFilters): Promise<void> {
-  const resp = await api.get("/pmcal/jobs/export", { params: clean(filters), responseType: "blob" });
+  return downloadPmcalExport(filters, "csv");
+}
+
+export async function downloadPmcalExport(filters: PmcalFilters, format: "csv" | "xlsx"): Promise<void> {
+  const resp = await api.get("/pmcal/jobs/export", { params: { ...clean(filters), format }, responseType: "blob" });
   const url = URL.createObjectURL(resp.data as Blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = "pmcal.csv";
+  a.download = `pmcal.${format}`;
   a.click();
   URL.revokeObjectURL(url);
 }
