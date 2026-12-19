@@ -51,6 +51,14 @@ connector; Pool rules otherwise unchanged.
   Excel/CSV; Thai/English; attachment link to N Smart; open repairs per device.
 - **Tests:** API filters/paging; export never contains HN; frontend tests for
   each view.
+- **Status (PR 3a, 2026-12-19):** read API `GET /pmcal/jobs` (filters kind,
+  derived state done/overdue/due, year, department, plan date range, search;
+  paging), `GET /pmcal/summary`, `GET /pmcal/jobs/export` (CSV, Excel-ready
+  BOM, formula guard); page `/pmcal` (summary per kind, filters, table/cards,
+  link to the Pool device with the same BCM Code), entry card on Reports.
+  **Left for PR 3b:** calendar and by-department views, checklist, Excel
+  (.xlsx) export, English labels, direct link to the N Smart job page (needs
+  N Smart's job id, not yet mirrored), open repairs per device (needs Repair).
 
 ## PR 4 — Reschedule
 

@@ -1,0 +1,149 @@
+"""D51/D52 (PM/CAL PR3): read queries over the PM/CAL mirror (nsmart_pmcal_jobs).
+
+Read-only. Never touches Pool tables except to look up the Pool device with the
+same BCM Code (equipment_source = pool, not deleted) for a link.
+"""
+import csv
+import io
+from datetime import date, datetime
+
+from sqlalchemy import Select, and_, case, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.equipment import EQUIPMENT_SOURCE_POOL, Equipment
+from app.models.nsmart_register import NsmartPmcalJob
+from app.utils.bkk_time import BKK
+
+EXPORT_LIMIT = 20000
+
+
+def today_bkk() -> date:
+    return datetime.now(BKK).date()
+
+
+def _state_expr(today: date):
+    return case(
+        (NsmartPmcalJob.complete_date.is_not(None), "done"),
+        (and_(NsmartPmcalJob.plan_date.is_not(None), NsmartPmcalJob.plan_date < today), "overdue"),
+        else_="due",
+    )
+
+
+def _pool_link():
+    return (
+        select(func.min(Equipment.id).label("eq_id"), func.lower(func.trim(Equipment.bcm_code)).label("k"))
+        .where(Equipment.equipment_source == EQUIPMENT_SOURCE_POOL, Equipment.deleted_at.is_(None),
+               Equipment.bcm_code.is_not(None))
+        .group_by(func.lower(func.trim(Equipment.bcm_code)))
+        .subquery()
+    )
+
+
+def _filtered(today: date, *, kind=None, state=None, department=None, q=None, year=None,
+              plan_from=None, plan_to=None) -> Select:
+    pool = _pool_link()
+    st = _state_expr(today).label("state")
+    stmt = select(NsmartPmcalJob, st, pool.c.eq_id).outerjoin(pool, pool.c.k == NsmartPmcalJob.bcm_key)
+    if kind:
+        stmt = stmt.where(NsmartPmcalJob.kind == kind)
+    if year:
+        stmt = stmt.where(NsmartPmcalJob.pmcal_year == year)
+    if department:
+        stmt = stmt.where(NsmartPmcalJob.department == department)
+    if plan_from:
+        stmt = stmt.where(NsmartPmcalJob.plan_date >= plan_from)
+    if plan_to:
+        stmt = stmt.where(NsmartPmcalJob.plan_date <= plan_to)
+    if state:
+        stmt = stmt.where(_state_expr(today) == state)
+    if q:
+        like = f"%{q.strip().lower()}%"
+        stmt = stmt.where(or_(
+            func.lower(func.coalesce(NsmartPmcalJob.bcm_code, "")).like(like),
+            func.lower(NsmartPmcalJob.work_order).like(like),
+            func.lower(func.coalesce(NsmartPmcalJob.item_no, "")).like(like),
+            func.lower(func.coalesce(NsmartPmcalJob.equipment_name, "")).like(like),
+            func.lower(func.coalesce(NsmartPmcalJob.serial_number, "")).like(like),
+        ))
+    return stmt
+
+
+def _order(stmt: Select) -> Select:
+    # Earliest plan first, jobs without a plan date last; stable by key.
+    return stmt.order_by(NsmartPmcalJob.plan_date.is_(None), NsmartPmcalJob.plan_date, NsmartPmcalJob.job_key)
+
+
+async def list_jobs(db: AsyncSession, *, offset: int, limit: int, **filters):
+    today = today_bkk()
+    stmt = _filtered(today, **filters)
+    total = (await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
+    rows = (await db.execute(_order(stmt).offset(offset).limit(limit))).all()
+    last = (await db.execute(select(func.max(NsmartPmcalJob.synced_at)))).scalar_one()
+    return rows, total, last
+
+
+async def summary(db: AsyncSession, *, year: int | None = None, department: str | None = None):
+    today = today_bkk()
+    month_start = today.replace(day=1)
+    month_end = date(today.year + (today.month == 12), today.month % 12 + 1, 1)
+    st = _state_expr(today)
+    stmt = select(
+        NsmartPmcalJob.kind,
+        func.count(),
+        func.sum(case((st == "done", 1), else_=0)),
+        func.sum(case((st == "overdue", 1), else_=0)),
+        func.sum(case((st == "due", 1), else_=0)),
+        func.sum(case((and_(st == "due", NsmartPmcalJob.plan_date >= month_start,
+                            NsmartPmcalJob.plan_date < month_end), 1), else_=0)),
+    ).group_by(NsmartPmcalJob.kind)
+    if year:
+        stmt = stmt.where(NsmartPmcalJob.pmcal_year == year)
+    if department:
+        stmt = stmt.where(NsmartPmcalJob.department == department)
+    by_kind = {r[0]: r for r in (await db.execute(stmt)).all()}
+    kinds = []
+    for k in ("PM", "CAL"):
+        r = by_kind.get(k)
+        kinds.append({"kind": k, "total": r[1] if r else 0, "done": int(r[2] or 0) if r else 0,
+                      "overdue": int(r[3] or 0) if r else 0, "due": int(r[4] or 0) if r else 0,
+                      "due_this_month": int(r[5] or 0) if r else 0})
+    departments = [d for (d,) in (await db.execute(
+        select(NsmartPmcalJob.department).where(NsmartPmcalJob.department.is_not(None))
+        .distinct().order_by(NsmartPmcalJob.department))).all()]
+    years = [y for (y,) in (await db.execute(
+        select(NsmartPmcalJob.pmcal_year).where(NsmartPmcalJob.pmcal_year.is_not(None))
+        .distinct().order_by(NsmartPmcalJob.pmcal_year.desc()))).all()]
+    last = (await db.execute(select(func.max(NsmartPmcalJob.synced_at)))).scalar_one()
+    return {"kinds": kinds, "departments": departments, "years": years, "last_synced_at": last}
+
+
+CSV_COLUMNS = [
+    ("ประเภท", "kind"), ("ใบงาน", "work_order"), ("Item No", "item_no"), ("BCM Code", "bcm_code"),
+    ("ชื่อเครื่อง", "equipment_name"), ("หน่วยงาน", "department"), ("ยี่ห้อ", "brand"), ("รุ่น", "model"),
+    ("Serial", "serial_number"), ("ความเสี่ยง", "risk_level"), ("ชนิดงาน", "job_type"), ("ผู้ให้บริการ", "vendor"),
+    ("ทีม", "team"), ("ความถี่ (เดือน)", "frequency_months"), ("วันที่แผน", "plan_date"),
+    ("วันที่เสร็จ", "complete_date"), ("สถานะ N Smart", "job_status"), ("ผล", "result"),
+    ("มีไฟล์แนบ", "has_attachment"), ("ปีแผน", "pmcal_year"),
+]
+STATE_TH = {"done": "เสร็จแล้ว", "overdue": "เลยกำหนด", "due": "ยังไม่ถึง/ถึงกำหนด"}
+
+
+def _cell(v):
+    if v is None:
+        return ""
+    if isinstance(v, bool):
+        return "มี" if v else "ไม่มี"
+    s = str(v)
+    # Spreadsheet formula injection guard (same idea as the Pool exports).
+    return "'" + s if s[:1] in ("=", "+", "-", "@", "\t", "\r") else s
+
+
+async def export_csv(db: AsyncSession, **filters) -> bytes:
+    today = today_bkk()
+    rows = (await db.execute(_order(_filtered(today, **filters)).limit(EXPORT_LIMIT))).all()
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow([h for h, _ in CSV_COLUMNS] + ["สถานะ (คำนวณ)"])
+    for job, state, _eq in rows:
+        w.writerow([_cell(getattr(job, f)) for _, f in CSV_COLUMNS] + [STATE_TH[state]])
+    return ("\ufeff" + buf.getvalue()).encode("utf-8")  # BOM so Excel reads Thai

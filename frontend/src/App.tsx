@@ -70,6 +70,7 @@ const CutoverReadinessRunDetailPage = lazy(() =>
 const SyncReviewPage = lazy(() => import("@/pages/SyncReviewPage").then((m) => ({ default: m.SyncReviewPage })));
 const SettingsPage = lazy(() => import("@/pages/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 const ChangePasswordPage = lazy(() => import("@/pages/ChangePasswordPage").then((m) => ({ default: m.ChangePasswordPage })));
+const PmcalPage = lazy(() => import("@/pages/PmcalPage").then((m) => ({ default: m.PmcalPage })));
 const NotFoundPage = lazy(() => import("@/pages/NotFoundPage").then((m) => ({ default: m.NotFoundPage })));
 
 function PageFallback() {
@@ -125,6 +126,8 @@ export function App() {
           <Route path="/reports/defective" element={<DefectiveReportPage />} />
           <Route path="/reports/defective/history" element={<DefectiveHistoryPage />} />
           <Route path="/reports/nsmart-mismatches" element={<NsmartMismatchesPage />} />
+          {/* D51/D52 (PM/CAL PR3): read-only PM/CAL module page. */}
+          <Route path="/pmcal" element={<PmcalPage />} />
           <Route path="/reports/receive"element={<ReceiveReportPage />} />
           <Route path="/reports/issue" element={<IssueReportPage />} />
           {/* Roadmap PR17 Slice 4: the final PR17 report screen, same
