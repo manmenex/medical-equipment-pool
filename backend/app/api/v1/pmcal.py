@@ -4,24 +4,28 @@ Read-only for every signed-in role (D57: read_only reads, administrator and
 equipment_pool_staff use the module). Writes come only from the connector
 worker. Holds no patient data, so no export path can carry HN.
 """
+import uuid
 from datetime import date
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.deps import VIEW_AND_REPORT_ROLES, require_roles
+from app.api.v1.deps import EQUIPMENT_POOL_OPERATION_ROLES, VIEW_AND_REPORT_ROLES, require_roles
 from app.core.exceptions import InvalidInputError
 from app.db.session import get_db
 from app.schemas.pmcal import (
     PmcalDayCount,
     PmcalDepartmentCount,
     PmcalJobOut,
+    PmcalCurrentReschedule,
     PmcalJobPage,
+    PmcalRescheduleIn,
+    PmcalRescheduleOut,
     PmcalState,
     PmcalSummary,
 )
-from app.services import pmcal_service
+from app.services import pmcal_reschedule_service, pmcal_service
 
 router = APIRouter(prefix="/pmcal", tags=["pmcal"])
 
@@ -50,6 +54,12 @@ async def list_pmcal_jobs(
     _user=Depends(require_roles(*VIEW_AND_REPORT_ROLES)),
 ):
     rows, total, last = await pmcal_service.list_jobs(db, offset=offset, limit=limit, **filters)
+    resched = await pmcal_reschedule_service.current_for(db, [j.job_key for j, _s, _e in rows])
+
+    def _cur(key):
+        r, _n = resched.get(key, (None, 0))
+        return PmcalCurrentReschedule(new_date=r.new_date, new_time=r.new_time, reason=r.reason) if r else None
+
     items = [
         PmcalJobOut(
             id=j.id, kind=j.kind, work_order=j.work_order, item_no=j.item_no, bcm_code=j.bcm_code,
@@ -59,6 +69,7 @@ async def list_pmcal_jobs(
             complete_date=j.complete_date, job_status=j.job_status, result=j.result,
             has_attachment=j.has_attachment, pmcal_year=j.pmcal_year, state=state,
             pool_equipment_id=eq_id, synced_at=j.synced_at,
+            reschedule=_cur(j.job_key), reschedule_count=resched.get(j.job_key, (None, 0))[1],
         )
         for j, state, eq_id in rows
     ]
@@ -113,3 +124,34 @@ async def pmcal_calendar(
         raise InvalidInputError("'month' is out of range")
     # The month sets the plan date window; plan_from/plan_to are ignored here.
     return await pmcal_service.calendar(db, date(y, m, 1), **filters)
+
+
+# D52 PR4: reschedules. This system's own history; nothing is sent to N Smart.
+@router.get("/jobs/{job_id}/reschedules", response_model=list[PmcalRescheduleOut])
+async def list_reschedules(
+    job_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _user=Depends(require_roles(*VIEW_AND_REPORT_ROLES)),
+):
+    return await pmcal_reschedule_service.history(db, job_id)
+
+
+@router.post("/jobs/{job_id}/reschedules", response_model=list[PmcalRescheduleOut], status_code=201)
+async def add_reschedule(
+    job_id: uuid.UUID,
+    body: PmcalRescheduleIn,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(require_roles(*EQUIPMENT_POOL_OPERATION_ROLES)),
+):
+    await pmcal_reschedule_service.add(db, job_id, body, user.id)
+    return await pmcal_reschedule_service.history(db, job_id)
+
+
+@router.post("/reschedules/{reschedule_id}/cancel", response_model=list[PmcalRescheduleOut])
+async def cancel_reschedule(
+    reschedule_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(require_roles(*EQUIPMENT_POOL_OPERATION_ROLES)),
+):
+    job_id = await pmcal_reschedule_service.cancel(db, reschedule_id, user.id)
+    return await pmcal_reschedule_service.history(db, job_id) if job_id else []

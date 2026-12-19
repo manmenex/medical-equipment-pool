@@ -71,6 +71,15 @@ connector; Pool rules otherwise unchanged.
   หาเครื่องไม่เจอ/ส่งซ่อม, อื่นๆ — "อื่นๆ" needs a note), optional time,
   full history, cancel.
 - **Tests:** validation; latest-wins; history count; cancel.
+- **Status (PR 4, 2026-12-19):** table `pmcal_reschedules` (migration 0060,
+  keyed by the mirror's `job_key` so history survives a re-sync, no FKs);
+  `GET/POST /pmcal/jobs/{id}/reschedules`, `POST /pmcal/reschedules/{id}/cancel`
+  (add/cancel: administrator and equipment_pool_staff; read: every role).
+  Latest non-cancelled row wins; rows are cancelled, never deleted; cancel is
+  a conditional update (409 if already cancelled). The list shows the current
+  reschedule and history count; a dialog on each row adds, lists and cancels.
+  Nothing is sent to N Smart, and the N Smart plan date and the derived
+  state (overdue/due) are unchanged by a reschedule.
 
 ## PR 5 — N Smart command queue: close / bulk close
 

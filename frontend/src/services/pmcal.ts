@@ -29,6 +29,56 @@ export interface PmcalJob {
   state: PmcalState;
   pool_equipment_id: string | null;
   synced_at: string;
+  reschedule?: PmcalCurrentReschedule | null;
+  reschedule_count?: number;
+}
+
+export type RescheduleReason = "vendor" | "bme" | "department" | "no_po" | "not_found" | "other";
+
+export const RESCHEDULE_REASONS: [RescheduleReason, string][] = [
+  ["vendor", "ช่าง/Vendor เลื่อน"],
+  ["bme", "BME เลื่อน"],
+  ["department", "แผนกเลื่อน"],
+  ["no_po", "PO ไม่ออก"],
+  ["not_found", "หาเครื่องไม่เจอ/ส่งซ่อม"],
+  ["other", "อื่นๆ"],
+];
+
+export const reasonLabel = (r: RescheduleReason) => RESCHEDULE_REASONS.find(([k]) => k === r)?.[1] ?? r;
+
+export interface PmcalCurrentReschedule {
+  new_date: string;
+  new_time: string | null;
+  reason: RescheduleReason;
+}
+
+export interface PmcalReschedule extends PmcalCurrentReschedule {
+  id: string;
+  note: string | null;
+  created_by_name: string | null;
+  created_at: string;
+  cancelled_at: string | null;
+  cancelled_by_name: string | null;
+  current: boolean;
+}
+
+export interface PmcalRescheduleInput {
+  new_date: string;
+  new_time?: string;
+  reason: RescheduleReason;
+  note?: string;
+}
+
+export async function fetchPmcalReschedules(jobId: string): Promise<PmcalReschedule[]> {
+  return (await api.get<PmcalReschedule[]>(`/pmcal/jobs/${jobId}/reschedules`)).data;
+}
+
+export async function addPmcalReschedule(jobId: string, body: PmcalRescheduleInput): Promise<PmcalReschedule[]> {
+  return (await api.post<PmcalReschedule[]>(`/pmcal/jobs/${jobId}/reschedules`, body)).data;
+}
+
+export async function cancelPmcalReschedule(id: string): Promise<PmcalReschedule[]> {
+  return (await api.post<PmcalReschedule[]>(`/pmcal/reschedules/${id}/cancel`)).data;
 }
 
 export interface PmcalJobPage {

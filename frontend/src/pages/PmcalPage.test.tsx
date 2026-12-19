@@ -173,3 +173,17 @@ describe("PmcalPage search", () => {
     expect(fetchPmcalJobs.mock.calls.some((c) => (c[0] as { q?: string }).q === "B")).toBe(false);
   });
 });
+
+describe("PmcalPage reschedule column", () => {
+  it("shows the current reschedule on the row", async () => {
+    fetchPmcalSummary.mockResolvedValue(summary());
+    fetchPmcalJobs.mockResolvedValue({
+      items: [job("9", { reschedule: { new_date: "2026-12-20", new_time: "09:30:00", reason: "bme" }, reschedule_count: 2 })],
+      total: 1, last_synced_at: null,
+    });
+    renderPage();
+    const btns = await screen.findAllByRole("button", { name: "เลื่อนนัด 9" });
+    expect(btns[0]).toHaveTextContent("09:30");
+    expect(btns[0]).toHaveTextContent("(2)");
+  });
+});

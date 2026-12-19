@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { ListSkeleton } from "@/components/Skeleton";
 import { useDebounce } from "@/hooks/useDebounce";
 import { apiErrorMessage } from "@/services/api";
+import { PmcalRescheduleDialog } from "@/pages/PmcalRescheduleDialog";
 import { monthKey, PmcalByDepartment, PmcalCalendar } from "@/pages/PmcalViews";
 import {
   downloadPmcalExport,
@@ -61,9 +62,20 @@ function Bcm({ j }: { j: PmcalJob }) {
 
 const attach = (v: boolean | null) => (v === null ? "-" : v ? "มี" : "ไม่มี");
 
+function ReschedButton({ j, onOpen }: { j: PmcalJob; onOpen: (j: PmcalJob) => void }) {
+  const r = j.reschedule;
+  return (
+    <button type="button" className="underline" onClick={() => onOpen(j)} aria-label={`เลื่อนนัด ${j.work_order}`}>
+      {r ? `→ ${fmtDate(r.new_date)}${r.new_time ? ` ${r.new_time.slice(0, 5)}` : ""}` : "เลื่อน"}
+      {j.reschedule_count ? ` (${j.reschedule_count})` : ""}
+    </button>
+  );
+}
+
 export function PmcalPage() {
   const [filters, setFilters] = useState<PmcalFilters>({});
   const [offset, setOffset] = useState(0);
+  const [resched, setResched] = useState<PmcalJob | null>(null);
   const [view, setView] = useState<"list" | "calendar" | "department">("list");
   const [month, setMonth] = useState(() => monthKey(new Date()));
   const [exporting, setExporting] = useState(false);
@@ -276,6 +288,7 @@ export function PmcalPage() {
                   <th>สถานะ</th>
                   <th>N Smart</th>
                   <th>ไฟล์แนบ</th>
+                  <th>เลื่อนนัด</th>
                 </tr>
               </thead>
               <tbody>
@@ -295,6 +308,9 @@ export function PmcalPage() {
                     </td>
                     <td>{dash(j.job_status)}</td>
                     <td>{attach(j.has_attachment)}</td>
+                    <td>
+                      <ReschedButton j={j} onOpen={setResched} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -319,6 +335,10 @@ export function PmcalPage() {
                   </dd>
                   <dt className="opacity-70">ไฟล์แนบ</dt>
                   <dd>{attach(j.has_attachment)}</dd>
+                  <dt className="opacity-70">เลื่อนนัด</dt>
+                  <dd>
+                    <ReschedButton j={j} onOpen={setResched} />
+                  </dd>
                 </dl>
               </li>
             ))}
@@ -338,6 +358,7 @@ export function PmcalPage() {
           )}
         </>
       )}
+      {resched && <PmcalRescheduleDialog job={resched} onClose={() => setResched(null)} />}
     </div>
   );
 }
