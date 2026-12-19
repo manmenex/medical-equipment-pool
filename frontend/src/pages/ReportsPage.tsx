@@ -161,6 +161,10 @@ export function ReportsPage() {
               <CardBody icon="🔀" title="ไม่ตรงกับ N Smart" desc="รายการที่สถานะใน N Smart ไม่ตรงกับระบบนี้ (ข้อมูลจากเครื่องมือคีย์ N Smart)" />
             </Link>
           )}
+          {/* D51/D52 (PM/CAL PR3): entry to the PM/CAL module (read-only, every role). */}
+          <Link to="/pmcal" className={cardClass}>
+            <CardBody icon="🧪" title="PM / CAL" desc="แผนและผลงาน PM / Calibration จาก N Smart (อ่านอย่างเดียว)" />
+          </Link>
           {renderCard(RAW_CARD)}
         </div>
         {open && panels[open]}

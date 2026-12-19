@@ -13345,3 +13345,33 @@ async def test_export_cursor_accepts_non_utc_offset_on_postgres(pg_client, pg_se
         resp = await pg_client.get("/api/v1/export/cursor", headers=headers, params={"at": at.isoformat()})
         assert resp.status_code == 200, resp.text
         assert resp.json()["cursor"] == 0  # empty event table
+
+
+async def test_pmcal_read_api_on_postgres(pg_client, pg_seeded_users, pg_session):
+    """D52 (PM/CAL PR3): the PM/CAL list (Pool link via min() over a UUID
+    cast), summary and CSV export run on PostgreSQL, not only on SQLite."""
+    from datetime import date, datetime, timezone
+
+    from app.models.equipment import Equipment
+    from app.models.nsmart_register import NsmartPmcalJob
+
+    eq = Equipment(bcm_code="BCM-PG", item_no="I-PG", equipment_name="Pump", equipment_source="pool")
+    pg_session.add(eq)
+    pg_session.add_all([
+        NsmartPmcalJob(job_key=f"PM:{wo}:1", kind="PM", work_order=wo, item_no="1", bcm_code=bcm,
+                       bcm_key=bcm.lower(), plan_date=date(2026, 1, 5), complete_date=done, pmcal_year=2026,
+                       department="ICU", synced_at=datetime.now(timezone.utc))
+        for wo, bcm, done in (("1", "BCM-PG", None), ("2", "A_1", date(2026, 1, 6)))
+    ])
+    await pg_session.commit()
+    headers = await _admin_headers(pg_client)
+    r = await pg_client.get("/api/v1/pmcal/jobs", headers=headers, params={"q": "a_1"})
+    assert r.status_code == 200, r.text
+    assert [i["work_order"] for i in r.json()["items"]] == ["2"]
+    r = await pg_client.get("/api/v1/pmcal/jobs", headers=headers, params={"state": "overdue"})
+    assert r.status_code == 200, r.text
+    assert r.json()["items"][0]["pool_equipment_id"] == str(eq.id)
+    s = await pg_client.get("/api/v1/pmcal/summary", headers=headers)
+    assert s.status_code == 200 and s.json()["kinds"][0]["total"] == 2
+    e = await pg_client.get("/api/v1/pmcal/jobs/export", headers=headers)
+    assert e.status_code == 200 and e.content.startswith("\ufeff".encode())

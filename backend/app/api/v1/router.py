@@ -6,7 +6,6 @@ from app.api.v1 import (
     app_settings,
     audit,
     auth,
-    passkeys,
     borrow,
     cuffs,
     cutover_readiness,
@@ -24,9 +23,11 @@ from app.api.v1 import (
     legacy_reconciliation,
     master_data,
     me_preferences,
-    nsmart_register,
     monitor,
     notifications,
+    nsmart_register,
+    passkeys,
+    pmcal,
     report_options,
     reports,
     standby_summary,
@@ -74,3 +75,4 @@ api_router.include_router(admin_update.router)
 api_router.include_router(me_preferences.router)
 api_router.include_router(nsmart_register.router)
 api_router.include_router(nsmart_register.status_router)
+api_router.include_router(pmcal.router)
