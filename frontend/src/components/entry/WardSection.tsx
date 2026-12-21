@@ -4,6 +4,7 @@ import { PlusEditorButton, QuickWardsEditor } from "@/components/QuickPresetEdit
 import { useQuickPresets } from "@/hooks/useQuickPresets";
 import { useWardSuggestions, type WardSuggestionKind } from "@/hooks/useWardSuggestions";
 import { rankWards, SCORE, scoreWard } from "@/lib/wardMatch";
+import { LatestJobBar } from "@/components/entry/LatestJobBar";
 import { ShiftChip } from "@/components/entry/ShiftChip";
 import { useUiStore } from "@/store/uiStore";
 import type { Ward } from "@/types";
@@ -148,6 +149,16 @@ export function WardSection({
         <h2 className="text-sm font-semibold">{title}</h2>
         <ShiftChip />
       </div>
+      {suggestKind && (
+        <LatestJobBar
+          kind={suggestKind}
+          wards={wards}
+          wardId={wardId}
+          contact={contact}
+          onWardChange={onWardChange}
+          onContact={onContact}
+        />
+      )}
       <div className="flex items-start gap-2">
         <div
           ref={wrapRef}

@@ -20,6 +20,7 @@ vi.mock("@/hooks/useWardSuggestions", () => ({
     { ward_id: "w9", name: "Ward 9A", reason: "neighbour" },
   ],
 }));
+vi.mock("@/hooks/useLatestJob", () => ({ useLatestJob: () => null }));
 vi.mock("@/components/QuickPresetEditors", () => ({ PlusEditorButton: () => null, QuickWardsEditor: () => null }));
 
 describe("WardSection smart suggestions", () => {

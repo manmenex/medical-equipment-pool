@@ -67,6 +67,7 @@ const getTransaction = vi.fn();
 const listWards = vi.fn();
 
 vi.mock("@/hooks/useWardSuggestions", () => ({ useWardSuggestions: () => [] }));
+vi.mock("@/hooks/useLatestJob", () => ({ useLatestJob: () => null }));
 vi.mock("@/services/keyingStatus", () => ({ getKeyingStatus: () => Promise.resolve({}) }));
 vi.mock("@/services/equipment", () => ({
   getEquipment: (...args: unknown[]) => getEquipment(...args),

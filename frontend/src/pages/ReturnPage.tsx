@@ -25,6 +25,8 @@ import { defectReasonError } from "@/lib/defectReason";
 import { listActiveBorrows, receiptBatch, type ReceiptBatchItem } from "@/services/borrow";
 import { batchErrorText, defaultChecks, hasAbnormal, totalCuffs } from "@/services/checks";
 import { getDispatchCheck, getEquipment, resolveEquipmentByQr } from "@/services/equipment";
+import { saveLatestJobLocal } from "@/lib/latestJobLocal";
+import { useAuthStore } from "@/store/authStore";
 import { useUiStore } from "@/store/uiStore";
 import type { Checks, ChecklistKind, Cuffs, Equipment, EquipmentStatus, EquipmentSource, ReceiptOutcome, TransactionOut } from "@/types";
 
@@ -83,6 +85,15 @@ export function ReturnPage() {
   const [tab, setTab] = useState<"receive" | "cuffs">("receive");
   const [wardId, setWardId] = useState("");
   const [contact, setContact] = useState("");
+  const userId = useAuthStore((s) => s.user?.id);
+  const latestQc = useQueryClient();
+  // Owner 2026-12-21: remember this job on the device for the offline "งานล่าสุด" bar.
+  const rememberJob = () => {
+    const w = wards.find((x) => x.id === wardId);
+    if (!w) return;
+    saveLatestJobLocal(userId, "receipt", { ward_id: w.id, ward_name: w.name, contact_name: contact.trim() || null });
+    void latestQc.invalidateQueries({ queryKey: ["latest-job", "receipt"] });
+  };
   // Same as Borrow: the ward card folds to one line while the camera is open.
   const [wardCollapsed, setWardCollapsed] = useState(false);
   const [note, setNote] = useState("");
@@ -310,6 +321,7 @@ export function ReturnPage() {
         }
         setItems(failed);
         setQueuedCount((n) => n + queued);
+        if (queued > 0 && wardId) rememberJob();
         return;
       }
       const payload: ReceiptBatchItem[] = sent.map((it) => ({
@@ -342,6 +354,7 @@ export function ReturnPage() {
         if (wardId) {
           setLastWard(wardId);
           bumpWardUsage(wardId);
+          rememberJob();
         }
         setNote("");
         if (okIds.length > 0) setUndo({ ids: okIds, labels: okLabels, seconds: UNDO_WINDOW_SECONDS.receipt, kind: "receipt" });
