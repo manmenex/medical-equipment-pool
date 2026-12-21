@@ -196,3 +196,5 @@ Format per entry: **Symptom** → **Cause** → **Fix** (PR) → **Prevent**.
       4. The page is very long and the HTML parser truncates it before the result table.
     - Fix: per-year fetch, browser-identical URL first, pagination, and a raw-HTML `RowAsset` row reader as fallback that skips the HN and patient columns (3.0.1–3.1.3).
     - Prevent: compare against the page source the browser receives, not a guessed URL. Log page size and row counts, never row data.
+
+- **Ward chips vanished after a non-numbered ward (2026-12-21).** `suggest_wards` used "frequent" only when no ward was used yet this shift, so a latest ward like "Wellness Center" with no transitions and no number returned nothing. Lesson: every ranked list that has fallbacks must fill leftover slots from the next tier, and needs a test for the case where the top tier is empty.
