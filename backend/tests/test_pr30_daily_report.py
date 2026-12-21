@@ -921,3 +921,18 @@ async def test_night_forms_for_date_d_are_the_night_starting_on_d(client, seeded
                                  params={"date": "2026-07-28", "kind": "dispatch", "shift": "both"}))
     assert "BCM-PREVNIGHT" not in both and "27/Jul/2026" not in both
     assert both.index("BCM-DAY") < both.index("BCM-NIGHT-EVE")  # Day of D, then the Night starting on D
+
+
+def test_daily_form_is_centred_on_the_page():
+    """Owner 2026-12-21: the dispatch/receipt form (table, logo, footers) is centred on A4."""
+    for kind in ("dispatch", "receipt"):
+        left = forms.form_left(kind)
+        right = forms.PAGE_W - left - sum(forms.COLUMN_WIDTHS[kind])
+        assert left > 18 and abs(left - right) < 0.01
+    report = svc.DailyReport(report_date=D, grace_minutes=60, events=[], ward_rows=[], categories=[],
+                             operators=[], totals=svc.Counts())
+    html_doc = forms.render_forms_html(report, "dispatch")
+    left = f"{forms.form_left('dispatch'):.2f}pt"
+    assert f"class='body' style='left:{left};" in html_doc
+    assert f"class='logo' style='left:{left}'" in html_doc
+    assert f"class='footer right' style='right:{left}'" in html_doc

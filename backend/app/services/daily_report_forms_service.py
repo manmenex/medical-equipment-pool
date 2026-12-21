@@ -203,6 +203,7 @@ def _page_html(events: list[DailyEvent], kind: str, form_date: date) -> str:
     cols = "".join(f"<col style='width:{w}pt'>" for w in COLUMN_WIDTHS[kind])
     width = sum(COLUMN_WIDTHS[kind])
     W = COLUMN_WIDTHS[kind]
+    left = form_left(kind)  # Owner 2026-12-21: the form is centred on the page
 
     def hc(text: str, i: int, base: float) -> str:  # header text, shrunk only if it overflows
         return f"<span{_fit(text, W[i], base, True)}>{text}</span>"
@@ -220,15 +221,21 @@ def _page_html(events: list[DailyEvent], kind: str, form_date: date) -> str:
     body = "".join(_row_html(e, kind) for e in padded)
     return (
         "<section class='page'>"
-        f"<img class='logo' src='{_logo_uri()}'>"
-        f"<div class='body' style='width:{width}pt'>"
+        f"<img class='logo' style='left:{left:.2f}pt' src='{_logo_uri()}'>"
+        f"<div class='body' style='left:{left:.2f}pt;width:{width}pt'>"
         f"<div class='r1'>{KIND_TITLES[kind]}</div>"
         f"<div class='r2'>วันที่ {format_date(form_date)}</div>"
         f"<div class='r3'>{FORM_TITLE}</div>"
         f"<table><colgroup>{cols}</colgroup>{head}<tbody>{body}</tbody></table></div>"
-        f"<div class='footer left'>{FOOTER_LEFT}</div><div class='footer right'>{FOOTER_RIGHT}</div>"
+        f"<div class='footer left' style='left:{left:.2f}pt'>{FOOTER_LEFT}</div>"
+        f"<div class='footer right' style='right:{left:.2f}pt'>{FOOTER_RIGHT}</div>"
         "</section>"
     )
+
+
+def form_left(kind: str) -> float:
+    """Left edge (pt) that centres the dispatch/receipt table on the A4 page."""
+    return (PAGE_W - sum(COLUMN_WIDTHS[kind])) / 2
 
 
 def _check_scale() -> float:
