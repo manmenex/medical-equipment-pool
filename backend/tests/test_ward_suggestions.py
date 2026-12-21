@@ -193,3 +193,16 @@ async def test_shift_boundaries_0800_2000(db_session, seeded_users):
     # and not in its stats; only the 07:59 Night event is (as "frequent").
     night = await suggest_wards(db_session, user_id=u.id, kind="dispatch", now=at(0, 20, 0))
     assert names(night) == [("Ward 1", "frequent")]
+
+
+async def test_frequent_fills_when_latest_ward_has_no_number(db_session, seeded_users):
+    """Owner 2026-12-21: chips vanished after a non-numbered ward (no transitions yet)."""
+    u = seeded_users[ROLE_EQUIPMENT_POOL_STAFF]
+    w = await wards(db_session, "Wellness Center", "Ward 6B", "Ward 8A")
+    for d in (-1, -2):
+        await ev(db_session, u, w["Ward 6B"], at(d, 9))
+        await ev(db_session, u, w["Ward 8A"], at(d, 11))
+    await ev(db_session, u, w["Wellness Center"], at(0, 9))
+    got = names(await run(db_session, u))
+    assert {n for n, r in got if r == "frequent"} == {"Ward 6B", "Ward 8A"}
+    assert "Wellness Center" not in {n for n, _ in got}

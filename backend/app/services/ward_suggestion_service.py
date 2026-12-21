@@ -110,7 +110,7 @@ async def suggest_wards(
             .limit(LIMIT)
         )
         out = [(r.ward_id, "next") for r in rows]
-    else:
+    if len(out) < LIMIT:
         rows = await db.execute(
             select(lagged.c.ward_id, func.count().label("n"))
             .where(lagged.c.prev.is_(None) | (lagged.c.prev != lagged.c.ward_id))
@@ -118,12 +118,16 @@ async def suggest_wards(
             .order_by(func.count().desc(), lagged.c.ward_id)
             .limit(LIMIT)
         )
-        out = [(r.ward_id, "frequent") for r in rows]
+        seen = {i for i, _ in out} | {last_ward_id}
+        out += [(r.ward_id, "frequent") for r in rows if r.ward_id not in seen]
 
     wards = list((await db.execute(select(Ward))).scalars())
     by_id = {w.id: w for w in wards}
     result = [(by_id[i], r) for i, r in out if i in by_id]
     if last_ward_id in by_id:
-        taken = {w.id for w, _ in result}
-        result += [(w, "neighbour") for w in _neighbours(by_id[last_ward_id], wards, taken, LIMIT - len(result))]
+        nexts = [x for x in result if x[1] == "next"]
+        taken = {w.id for w, _ in nexts} | {last_ward_id}
+        neigh = [(w, "neighbour") for w in _neighbours(by_id[last_ward_id], wards, taken, LIMIT - len(nexts))]
+        taken |= {w.id for w, _ in neigh}
+        result = nexts + neigh + [x for x in result if x[1] == "frequent" and x[0].id not in taken]
     return [{"ward_id": str(w.id), "name": w.name, "reason": r} for w, r in result[:LIMIT]]
