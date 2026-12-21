@@ -70,6 +70,7 @@ const listActiveBorrows = vi.fn();
 const undoTransaction = vi.fn();
 
 vi.mock("@/hooks/useWardSuggestions", () => ({ useWardSuggestions: () => [] }));
+vi.mock("@/hooks/useLatestJob", () => ({ useLatestJob: () => null }));
 vi.mock("@/services/equipment", () => ({
   getEquipment: (...a: unknown[]) => getEquipment(...a),
   resolveEquipmentByQr: (...a: unknown[]) => resolveEquipmentByQr(...a),

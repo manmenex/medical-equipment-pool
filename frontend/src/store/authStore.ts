@@ -5,6 +5,7 @@ import { queryClient } from "@/lib/queryClient";
 import { clearPersistedQueryCache } from "@/lib/queryPersist";
 import { DEFAULT_DEVICE_FONT, applyDeviceFont, clearDeviceFont } from "@/lib/deviceFont";
 import { applyPreferences, cachePreferences } from "@/lib/theme";
+import { clearLatestJobLocal } from "@/lib/latestJobLocal";
 import { wipeOnLogout } from "@/offline/offlineStore";
 import type { UserProfile } from "@/types";
 
@@ -72,6 +73,7 @@ export const useAuthStore = create<AuthState>()(
         applyPreferences(null);
         // So is the font: a shared workstation must not keep the last user's choice.
         clearDeviceFont();
+        clearLatestJobLocal();
         applyDeviceFont({ ...DEFAULT_DEVICE_FONT });
         pendingWipe = wipeCachedData();
       },

@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
@@ -23,6 +24,8 @@ import { dispatchBatch, type DispatchBatchItem } from "@/services/borrow";
 import { batchErrorText, defaultChecks } from "@/services/checks";
 import { getDispatchCheck, getEquipment, resolveEquipmentByQr, type DispatchCheck } from "@/services/equipment";
 import { STATUS_LABELS } from "@/components/StatusBadge";
+import { saveLatestJobLocal } from "@/lib/latestJobLocal";
+import { useAuthStore } from "@/store/authStore";
 import { useUiStore } from "@/store/uiStore";
 import type { Checks, ChecklistKind, Equipment, EquipmentSource } from "@/types";
 
@@ -76,6 +79,15 @@ export function BorrowPage() {
 
   const [wardId, setWardId] = useState("");
   const [contact, setContact] = useState("");
+  const userId = useAuthStore((s) => s.user?.id);
+  const latestQc = useQueryClient();
+  // Owner 2026-12-21: remember this job on the device for the offline "งานล่าสุด" bar.
+  const rememberJob = () => {
+    const w = wards.find((x) => x.id === wardId);
+    if (!w) return;
+    saveLatestJobLocal(userId, "dispatch", { ward_id: w.id, ward_name: w.name, contact_name: contact.trim() || null });
+    void latestQc.invalidateQueries({ queryKey: ["latest-job", "dispatch"] });
+  };
   // Owner request (2026-12-06): the ward card shrinks to one line while the camera is open.
   const [wardCollapsed, setWardCollapsed] = useState(false);
   const [note, setNote] = useState("");
@@ -289,6 +301,7 @@ export function BorrowPage() {
         if (queued > 0) {
           setLastWard(wardId);
           bumpWardUsage(wardId);
+          rememberJob();
         }
         return;
       }
@@ -336,6 +349,7 @@ export function BorrowPage() {
       if (ok.length > 0) {
         setLastWard(wardId);
         bumpWardUsage(wardId);
+        rememberJob();
         setNote("");
         if (okIds.length > 0) setUndo({ ids: okIds, labels: okLabels, seconds: UNDO_WINDOW_SECONDS.dispatch, kind: "dispatch" });
       }
