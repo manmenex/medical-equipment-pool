@@ -31,7 +31,7 @@ Get-Content C:\MEP\update-agent\host-watch.log -Tail 15
 | `502`, `503`, `504` | backend หรือฐานข้อมูลมีปัญหา: รัน `docker compose -p mep-local-staging ps --all` แล้วใช้ `.\start.ps1` |
 
 - ระบบรีสตาร์ต backend หรือหน้าเว็บที่ค้างให้เอง ไม่เกิน 3 ครั้งใน 6 ชั่วโมง ถ้ายังไม่หายต้องมีคนตรวจ
-- Docker ค้าง: ถ้าเปิดไว้ด้วย `.\install-docker-restart.ps1 -Install` (รันครั้งเดียว ปิดด้วย `-Remove`) ระบบรีสตาร์ต Docker Desktop ให้เอง เมื่อ Docker ไม่ตอบ**และ**เว็บเข้าไม่ได้ต่อเนื่อง 5 นาที ไม่เกิน 2 ครั้งใน 24 ชั่วโมง ต้องมีคน sign in เข้า Windows ค้างไว้ ผลอยู่ใน `host-watch.log` บรรทัด `docker restart:`
+- Docker ค้าง: ถ้าเปิดไว้ด้วย `.\install-docker-restart.ps1 -Install` (รันครั้งเดียว ปิดด้วย `-Remove`) ระบบรีสตาร์ต Docker Desktop ให้เอง เมื่อ Docker ไม่ตอบ**และ**เว็บเข้าไม่ได้ต่อเนื่อง 5 นาที ไม่เกิน 2 ครั้งใน 24 ชั่วโมง ต้องมีคน sign in เข้า Windows ค้างไว้ ผลอยู่ใน `host-watch.log` บรรทัด `docker restart:` ถ้าค้างระหว่างสำรองข้อมูล ระบบจะไม่รีสตาร์ตให้จนกว่างานสำรองจะจบ (อาจถึง 2 ชั่วโมง) ให้รีสตาร์ต Docker Desktop เอง
 - เครื่องรีบูตแล้วต้อง sign in เข้า Windows ก่อน Docker จึงจะเริ่ม
 - ใช้ `.\start.ps1` เพื่อเปิดระบบ **ห้ามใช้ `.\update.ps1`** เพื่อรีสตาร์ต
 - **ห้ามรัน `docker compose down -v`** และห้ามลบโฟลเดอร์ `backups`, volume หรือไฟล์ `.env`

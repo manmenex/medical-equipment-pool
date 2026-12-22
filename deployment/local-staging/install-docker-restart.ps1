@@ -32,13 +32,18 @@ try {
         exit 0
     }
     if ($Install) {
+        # A task registered by an elevated window may not be startable by the ordinary agent.
+        $me = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+        if ($me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+            throw 'Run this in an ordinary PowerShell window, not "Run as administrator".'
+        }
         $script = Join-Path $PSScriptRoot 'restart-docker.ps1'
         if (-not (Test-Path -LiteralPath $script)) { throw "restart-docker.ps1 not found at $script" }
         $action = New-ScheduledTaskAction -Execute (Get-MepPwshPath) `
             -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -File `"$script`" -StateDir `"$StateDir`"" -WorkingDirectory $PSScriptRoot
         $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
         $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
-            -ExecutionTimeLimit (New-TimeSpan -Minutes 20)
+            -ExecutionTimeLimit (New-TimeSpan -Minutes 20) -Priority 5   # the default (7) would leave Docker Desktop below normal
         Register-ScheduledTask -TaskName $Script:MepDockerRestartTaskName -Action $action -Principal $principal -Settings $settings `
             -Description 'Runs deployment/local-staging/restart-docker.ps1 when update-agent.ps1 finds Docker hung (D67).' -Force -ErrorAction Stop | Out-Null
         if ($null -eq (Get-ScheduledTask -TaskName $Script:MepDockerRestartTaskName -ErrorAction SilentlyContinue)) { throw 'The task was not found after registering.' }

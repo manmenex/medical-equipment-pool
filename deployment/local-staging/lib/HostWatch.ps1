@@ -88,8 +88,8 @@ function Test-MepSiteAnswers {
 
 function Test-MepDockerRestartDue {
     <#
-    D67: Docker silent AND the site not answering, seen in every run for five minutes, and
-    not restarted twice already in 24 hours. A Docker that refuses ('down') was closed or
+    D67: Docker silent AND the site not answering, seen in every run for five minutes, not
+    asked for in the last 20 minutes (the task's own limit) and not twice already in 24 hours. A Docker that refuses ('down') was closed or
     is starting: that is left alone.
     #>
     param(
@@ -98,9 +98,11 @@ function Test-MepDockerRestartDue {
         [AllowNull()] $RestartTimes,
         [datetime]$Now = (Get-Date).ToUniversalTime()
     )
-    if (-not $StuckSince -or $StuckRuns -lt 3) { return $false }
+    if (-not $StuckSince -or $StuckRuns -lt 5) { return $false }
     if (($Now - ([datetime]$StuckSince).ToUniversalTime()).TotalMinutes -lt $Script:MepDockerStuckMinutes) { return $false }
-    $recent = @($RestartTimes | Where-Object { $_ } | Where-Object { ($Now - ([datetime]$_).ToUniversalTime()).TotalHours -lt 24 })
+    $ages = @(foreach ($t in @($RestartTimes | Where-Object { $_ })) { ($Now - ([datetime]$t).ToUniversalTime()).TotalMinutes })
+    if (@($ages | Where-Object { $_ -lt 20 }).Count -gt 0) { return $false }
+    $recent = @($ages | Where-Object { $_ -lt 24 * 60 })
     return ($recent.Count -lt $Script:MepDockerMaxRestarts)
 }
 

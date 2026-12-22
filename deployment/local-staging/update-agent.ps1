@@ -222,7 +222,7 @@ function Invoke-AgentHostWatch {
                         $restartedAt = & $nowIso; $restarted = 'docker'
                         Add-WatchLog 'asked for a restart of the hung Docker Desktop'
                     }
-                    catch { Add-WatchLog 'asking for a Docker restart FAILED (is anyone signed in to Windows?)' }
+                    catch { Add-WatchLog "asking for a Docker restart FAILED: $($_.Exception.Message)" }
                 }
             }
         }
