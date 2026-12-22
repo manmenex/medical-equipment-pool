@@ -142,11 +142,14 @@ export function apiErrorMessage(error: unknown, fallback = "เกิดข้�
 
 /**
  * Message for a failed dispatch/receipt save. When no answer came back the server may
- * already have saved it, so the operator is told to check before pressing again.
+ * already have saved it. The Borrow and Return pages may simply repeat it (the server
+ * recognises the same entry); elsewhere the operator checks the Monitor first.
  */
-export function saveErrorMessage(error: unknown, fallback: string): string {
+export function saveErrorMessage(error: unknown, fallback: string, opts: { repeatIsSafe?: boolean } = {}): string {
   if (isUnreachableError(error)) {
-    return "ติดต่อเซิร์ฟเวอร์ไม่ได้ ยังไม่แน่ใจว่าบันทึกแล้วหรือยัง เมื่อเชื่อมต่อได้ให้ดูใน Monitor ก่อนกดยืนยันซ้ำ";
+    return opts.repeatIsSafe
+      ? "ติดต่อเซิร์ฟเวอร์ไม่ได้ ยังไม่แน่ใจว่าบันทึกแล้วหรือยัง กดยืนยันอีกครั้งได้โดยไม่ต้องแก้ข้อมูล ระบบจะไม่บันทึกซ้ำ"
+      : "ติดต่อเซิร์ฟเวอร์ไม่ได้ ยังไม่แน่ใจว่าบันทึกแล้วหรือยัง เมื่อเชื่อมต่อได้ให้ดูใน Monitor ก่อนกดยืนยันซ้ำ";
   }
   return apiErrorMessage(error, fallback);
 }
