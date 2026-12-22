@@ -1,21 +1,27 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { fetchMe } from "@/services/auth";
-import { useAuthStore } from "@/store/authStore";
+import { tokenUserId, useAuthStore } from "@/store/authStore";
 import type { Role, UserProfile } from "@/types";
+
+/** Load the signed-in user's profile; an answer that arrives after a sign-out or a user
+ * change is dropped, so it can never sit next to another user's token. */
+export async function loadProfile(): Promise<UserProfile> {
+  const profile = await fetchMe();
+  const { accessToken, setUser } = useAuthStore.getState();
+  const owner = accessToken ? tokenUserId(accessToken) : null;
+  if (!accessToken || (owner !== null && owner !== String(profile.id))) throw new Error("SESSION_CHANGED");
+  setUser(profile);
+  return profile;
+}
 
 export function useAuth() {
   const accessToken = useAuthStore((s) => s.accessToken);
   const storedUser = useAuthStore((s) => s.user);
-  const setUser = useAuthStore((s) => s.setUser);
 
   const query = useQuery({
     queryKey: ["me"],
-    queryFn: async () => {
-      const profile = await fetchMe();
-      setUser(profile);
-      return profile;
-    },
+    queryFn: loadProfile,
     enabled: Boolean(accessToken),
     initialData: storedUser ?? undefined,
     staleTime: 5 * 60 * 1000,
