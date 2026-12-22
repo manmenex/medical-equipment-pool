@@ -33,6 +33,7 @@ function Test-Case {
 }
 
 . (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib/UpdateAgent.ps1')
+. (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib/HostWatch.ps1')
 
 $sha = 'a' * 40
 function New-Run { param($Status, $Conclusion) [pscustomobject]@{ status = $Status; conclusion = $Conclusion } }
@@ -228,6 +229,33 @@ Test-Case 'image cleanup: only our prebuilt tags, never the kept version or one 
 Test-Case 'agent: never forces an image removal or prunes' {
     $agentText = Get-Content -Raw -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'update-agent.ps1')
     Assert-True ($agentText -notmatch "'prune'|'volume'|'-f'|'--force'") 'no prune, volume or forced docker call'
+}
+
+# --- Host watch (Owner 2026-12-22) --------------------------------------------
+
+Test-Case 'host watch: backup time comes from the newest archive that has a manifest' {
+    $a = 'mep-postgres-localstaging-20261222T011500Z.dump'; $b = 'mep-postgres-localstaging-20261222T021500Z.dump'
+    $t = Get-MepNewestBackupTime -FileNames @($a, "$a.manifest.json", $b, 'mep-postgres-evil.dump')
+    Assert-Equal '2026-12-22T01:15:00.0000000Z' $t.ToString('o') 'incomplete newer archive ignored'
+    Assert-True ($null -eq (Get-MepNewestBackupTime -FileNames @())) 'none'
+}
+Test-Case 'host watch: tailscale state' {
+    Assert-Equal 'online' (Get-MepTailscaleState -Json '{"BackendState":"Running","Self":{"Online":true}}') 'online'
+    Assert-Equal 'offline' (Get-MepTailscaleState -Json '{"BackendState":"Running","Self":{"Online":false}}') 'no coordination'
+    Assert-Equal 'offline' (Get-MepTailscaleState -Json '{"BackendState":"Stopped"}') 'stopped'
+    Assert-Equal 'unknown' (Get-MepTailscaleState -Json 'oops') 'unreadable'
+}
+Test-Case 'host watch: restarts only a long-unhealthy app container with a healthy database' {
+    $now = [datetime]'2026-12-22T10:00:00Z'
+    function New-Facts { param($B = 'unhealthy', $F = 'healthy', $P = 'healthy', $D = 'ok') [pscustomobject]@{ internet = 'ok'; tailscale = 'online'; docker = $D; backend = $B; frontend = $F; postgres = $P } }
+    $three = @{ backend = 3; frontend = 0 }
+    Assert-Equal 'backend' (Get-MepHungContainer -Facts (New-Facts) -UnhealthyRuns $three -LastRestartAt $null -Now $now) 'hung'
+    Assert-True ($null -eq (Get-MepHungContainer -Facts (New-Facts) -UnhealthyRuns @{ backend = 2; frontend = 0 } -LastRestartAt $null -Now $now)) 'too early'
+    Assert-True ($null -eq (Get-MepHungContainer -Facts (New-Facts -P 'unhealthy') -UnhealthyRuns $three -LastRestartAt $null -Now $now)) 'database problem'
+    Assert-True ($null -eq (Get-MepHungContainer -Facts (New-Facts -B 'starting') -UnhealthyRuns $three -LastRestartAt $null -Now $now)) 'starting'
+    Assert-True ($null -eq (Get-MepHungContainer -Facts (New-Facts -B 'exited') -UnhealthyRuns $three -LastRestartAt $null -Now $now)) 'stopped on purpose'
+    Assert-True ($null -eq (Get-MepHungContainer -Facts (New-Facts) -UnhealthyRuns $three -LastRestartAt '2026-12-22T09:50:00Z' -Now $now)) 'cooldown'
+    Assert-Equal 'backend' (Get-MepHungContainer -Facts (New-Facts) -UnhealthyRuns $three -LastRestartAt '2026-12-22T09:40:00Z' -Now $now) 'cooldown over'
 }
 
 Write-Host ''

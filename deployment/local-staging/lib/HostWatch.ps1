@@ -1,0 +1,68 @@
+# Host watch (Owner 2026-12-22): once a minute update-agent.ps1 records facts about this
+# host that the app cannot see from inside its container, for three purposes:
+#   * <ControlDir>\host.json   - read by the app (read-only mount) for the admin alerts:
+#                                disk space, backup age, Drive upload age, Tailscale.
+#   * <StateDir>\host-watch.log - one line per CHANGE of internet / Tailscale / Docker /
+#                                container state, so the next outage can be explained.
+#   * restart of a hung backend or frontend container (Docker only restarts one that
+#     exits, never one that is running but unhealthy).
+# No secret, address, account or device name is read into these files. The functions here
+# are pure so tests/Invoke-UpdateAgentTests.ps1 can exercise them.
+
+Set-StrictMode -Version Latest
+
+$Script:MepHostWatchLogMaxLines = 2000
+$Script:MepHungAfterRuns = 3          # about 3 minutes unhealthy, after Docker's own retries
+$Script:MepRestartCooldownMinutes = 15
+
+function Get-MepNewestBackupTime {
+    <# UTC time from the newest complete archive's own file name, or $null. #>
+    param([AllowNull()] $FileNames)
+    $names = @($FileNames | Where-Object { $_ })
+    $times = foreach ($n in $names) {
+        if ($n -cmatch '^mep-postgres-[a-z0-9]+-(\d{8}T\d{6}Z)\.dump\z' -and $names -ccontains "$n.manifest.json") { $Matches[1] }
+    }
+    $newest = @($times | Sort-Object -Descending) | Select-Object -First 1
+    if (-not $newest) { return $null }
+    $style = [Globalization.DateTimeStyles]::AssumeUniversal -bor [Globalization.DateTimeStyles]::AdjustToUniversal
+    return [datetime]::ParseExact($newest, "yyyyMMdd'T'HHmmss'Z'", [Globalization.CultureInfo]::InvariantCulture, $style)
+}
+
+function Get-MepTailscaleState {
+    <# 'online', 'offline' or 'unknown' from `tailscale status --json`. Nothing else is kept. #>
+    param([AllowNull()] [string]$Json)
+    try { $o = $Json | ConvertFrom-Json -ErrorAction Stop } catch { return 'unknown' }
+    if ($null -eq $o -or $null -eq $o.PSObject.Properties['BackendState']) { return 'unknown' }
+    if ("$($o.BackendState)" -cne 'Running') { return 'offline' }
+    $self = if ($o.PSObject.Properties['Self']) { $o.Self } else { $null }
+    if ($null -ne $self -and $self.PSObject.Properties['Online'] -and $self.Online -eq $false) { return 'offline' }
+    return 'online'
+}
+
+function Get-MepWatchSummary {
+    <# The one-line state whose changes are logged. #>
+    param([Parameter(Mandatory)] $Facts)
+    return ('internet={0} tailscale={1} docker={2} backend={3} frontend={4} postgres={5}' -f
+        $Facts.internet, $Facts.tailscale, $Facts.docker, $Facts.backend, $Facts.frontend, $Facts.postgres)
+}
+
+function Get-MepHungContainer {
+    <#
+    .SYNOPSIS
+    'backend', 'frontend' or $null: the container to restart now. Only when it has been
+    unhealthy for several runs, PostgreSQL itself is healthy (restarting the app cannot
+    cure a database problem) and nothing was restarted recently. Never PostgreSQL.
+    #>
+    param(
+        [Parameter(Mandatory)] $Facts,
+        [Parameter(Mandatory)] [hashtable]$UnhealthyRuns,
+        [AllowNull()] $LastRestartAt,
+        [datetime]$Now = (Get-Date).ToUniversalTime()
+    )
+    if ($Facts.docker -cne 'ok' -or $Facts.postgres -cne 'healthy') { return $null }
+    if ($null -ne $LastRestartAt -and ($Now - ([datetime]$LastRestartAt).ToUniversalTime()).TotalMinutes -lt $Script:MepRestartCooldownMinutes) { return $null }
+    foreach ($name in 'backend', 'frontend') {
+        if ($Facts.$name -ceq 'unhealthy' -and [int]$UnhealthyRuns[$name] -ge $Script:MepHungAfterRuns) { return $name }
+    }
+    return $null
+}
