@@ -143,6 +143,7 @@ export function BorrowPage() {
           }
         }
         // D28 layer 1: a device scanned twice in one batch is flagged at once, never added twice.
+        if (listed.error === UNSENT_DEVICE_MESSAGE) patch(eq.id, { error: undefined }); // sent meanwhile
         const m = `⚠ ${label} สแกนซ้ำ อยู่ในรายการแล้ว`;
         setNotice(m);
         return problem(label, "สแกนซ้ำ", m);
@@ -307,11 +308,17 @@ export function BorrowPage() {
     setInlineMsg(`✓ รับคืน ${it?.bcm ?? ""} แล้ว พร้อมเบิกจ่าย`);
   };
 
+  // The answer of a save replaces only what was in the list when confirm was pressed; a
+  // device scanned while it was running stays.
+  const settleItems = (atConfirm: DispatchItem[], left: DispatchItem[]) =>
+    setItems((prev) => [...left, ...prev.filter((i) => !atConfirm.some((s) => s.equipmentId === i.equipmentId))]);
+
   const submit = async () => {
     if (!wardId || items.length === 0 || submittingRef.current) return;
     submittingRef.current = true;
     setSubmitting(true);
     setNotice(null);
+    const atConfirm = items;
     let sent = items;
     try {
       if (offline) {
@@ -335,7 +342,7 @@ export function BorrowPage() {
             failed.push({ ...it, error: msg });
           }
         }
-        setItems(failed);
+        settleItems(sent, failed);
         setQueuedCount((n) => n + queued);
         if (queued > 0) {
           setLastWard(wardId);
@@ -353,7 +360,7 @@ export function BorrowPage() {
         .map((it) => ({ ...it, error: UNSENT_DEVICE_MESSAGE }));
       sent = sent.filter((it) => !waiting.some((w) => w.equipmentId === it.equipmentId));
       if (sent.length === 0) {
-        setItems(waiting);
+        settleItems(atConfirm, waiting);
         return;
       }
       const payloadItems: DispatchBatchItem[] = sent.map((it) => {
@@ -409,7 +416,7 @@ export function BorrowPage() {
         if (okIds.length > 0) setUndo({ ids: okIds, labels: okLabels, seconds: UNDO_WINDOW_SECONDS.dispatch, kind: "dispatch" });
       }
       setDone(ok);
-      setItems(keep);
+      settleItems(atConfirm, keep);
       // A status that changed since the scan needs a fresh check before the retry.
       await Promise.all(
         refresh.map(async (id) => {
