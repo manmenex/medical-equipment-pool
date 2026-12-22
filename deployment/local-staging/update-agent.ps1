@@ -16,11 +16,15 @@ trusts anything in the shared folder anyway):
     is ever used.
 
 Each run (single instance, lock file in StateDir):
-  1. Every ~10 minutes (or without state) asks GitHub's public REST API for the
-     base-branch head and publishes it only when: its prebuilt-image builds
-     succeeded, it is the merge commit of a merged PR, and that PR's head has all
-     18 required CI checks completed green (>100 runs fails closed).
-  2. If requests\request.json exists: it is consumed (deleted), re-verified as
+  1. Reads the branch head from git's public ref listing (a hint only). When it is
+     new (or every ~10 minutes without a hint) asks GitHub's public REST API and
+     publishes the head only when: its prebuilt-image builds succeeded, it is the
+     merge commit of a merged PR, and that PR's head has all 18 required CI checks
+     completed green (>100 runs fails closed).
+  2. Downloads the published version's images ahead of time (docker pull only: the
+     running system is not touched), and removes old prebuilt images of this app.
+  3. Watches for a request until the next scheduled run (~50 s), so a press on the
+     button is picked up in seconds. If requests\request.json exists: it is consumed (deleted), re-verified as
      above, then status=running, the commit's ZIP is downloaded from the fixed
      public URL and .\update-online.ps1 -SourceZip -Version -Force runs with
      FIXED parameters. Output (secret-scrubbed) goes to update.log; status ends
@@ -38,7 +42,8 @@ param(
     [string]$ControlDir = $(if ($env:MEP_UPDATE_CONTROL_DIR) { $env:MEP_UPDATE_CONTROL_DIR } else { 'C:\MEP\update-control' }),
     [string]$StateDir = 'C:\MEP\update-agent',
     [string]$Branch = 'claude/medical-equipment-pool-0c7fz0',
-    [int]$CheckIntervalMinutes = 10
+    [int]$CheckIntervalMinutes = 10,
+    [int]$WatchSeconds = 50
 )
 
 $ErrorActionPreference = 'Stop'
@@ -50,6 +55,64 @@ function Get-MepGitHubJson {
     return Invoke-RestMethod -Uri "https://api.github.com/repos/$Script:MepUpdateRepo/$Path" `
         -Headers @{ 'Accept' = 'application/vnd.github+json'; 'User-Agent' = 'mep-update-agent' } `
         -TimeoutSec 30 -ErrorAction Stop
+}
+
+function Get-MepHeadHint {
+    # Never fails the run: without a hint the REST API interval applies.
+    try {
+        $r = Invoke-WebRequest -Uri "https://github.com/$Script:MepUpdateRepo.git/info/refs?service=git-upload-pack" `
+            -Headers @{ 'User-Agent' = 'mep-update-agent' } -TimeoutSec 15 -ErrorAction Stop
+        $text = if ($r.Content -is [byte[]]) { [Text.Encoding]::ASCII.GetString($r.Content) } else { "$($r.Content)" }
+        return Get-MepHeadFromRefs -Text $text -Branch $Branch
+    }
+    catch { return $null }
+}
+
+function Invoke-AgentDocker {
+    <# docker with a time limit. Returns @{ Ok; Output }; never throws. Arguments are fixed or 40-hex derived. #>
+    param([Parameter(Mandatory)] [string[]]$Arguments, [int]$TimeoutSeconds = 30)
+    $out = [IO.Path]::GetTempFileName(); $err = [IO.Path]::GetTempFileName()
+    try {
+        $p = Start-Process -FilePath 'docker' -ArgumentList $Arguments -NoNewWindow -PassThru `
+            -RedirectStandardOutput $out -RedirectStandardError $err -ErrorAction Stop
+        $null = $p.Handle   # keeps ExitCode readable after exit
+        if (-not $p.WaitForExit($TimeoutSeconds * 1000)) {
+            try { $p.Kill($true) } catch { $null = $_ }
+            return @{ Ok = $false; Output = @() }
+        }
+        $p.WaitForExit()
+        return @{ Ok = ($p.ExitCode -eq 0); Output = @(Get-Content -LiteralPath $out) }
+    }
+    catch { return @{ Ok = $false; Output = @() } }
+    finally { Remove-Item -LiteralPath $out, $err -Force -ErrorAction SilentlyContinue }
+}
+
+function Invoke-AgentImagePrefetch {
+    <#
+    Optimisation only: update.ps1 pulls whatever is missing itself. Tried once per version
+    (recorded first), so an unreachable registry cannot delay every run.
+    #>
+    param([Parameter(Mandatory)] [string]$Sha)
+    $done = Read-MepJsonFile $prefetchPath
+    if ($done -and "$($done.sha)" -ceq $Sha) { return }
+    Write-MepJsonAtomic -Path $prefetchPath -Object ([ordered]@{ sha = $Sha; at = (& $nowIso) })
+    foreach ($name in 'backend', 'frontend') {
+        $r = Invoke-AgentDocker -Arguments @('pull', '--quiet', "ghcr.io/manmenex/medical-equipment-pool-${name}:$Sha") -TimeoutSeconds 300
+        if (-not $r.Ok) { return }   # keep the old images until the new pair is complete
+    }
+    # Free the disk: every update leaves a full set of images behind.
+    $inUse = @(foreach ($name in 'backend', 'frontend') {
+            $r = Invoke-AgentDocker -Arguments @('image', 'inspect', '--format', '{{.Id}}', "mep-local-staging-${name}:local")
+            if (-not $r.Ok) { return }   # cannot tell what is in use: remove nothing
+            $r.Output
+        })
+    $images = @(foreach ($name in 'backend', 'frontend') {
+            $r = Invoke-AgentDocker -Arguments @('image', 'ls', '--no-trunc', '--format', '{{.Repository}}:{{.Tag}}|{{.ID}}', "ghcr.io/manmenex/medical-equipment-pool-$name")
+            foreach ($line in $r.Output) { $parts = "$line".Split('|'); if ($parts.Count -eq 2) { [pscustomobject]@{ Ref = $parts[0]; Id = $parts[1] } } }
+        })
+    foreach ($ref in @(Select-MepStaleImageRefs -Images $images -KeepSha $Sha -InUseIds $inUse)) {
+        $null = Invoke-AgentDocker -Arguments @('image', 'rm', $ref)   # never -f: docker refuses while a container uses it
+    }
 }
 
 function Add-AgentLog {
@@ -89,6 +152,9 @@ $statusPath = Join-Path $ControlDir 'status.json'
 $logPath = Join-Path $ControlDir 'update.log'
 $statePath = Join-Path $StateDir 'state.json'
 $processingPath = Join-Path $StateDir 'request.processing'
+$hintPath = Join-Path $StateDir 'head-hint.json'
+$prefetchPath = Join-Path $StateDir 'prefetch.json'
+$runStarted = [Diagnostics.Stopwatch]::StartNew()
 $lockPath = Join-Path $StateDir 'agent.lock'
 $branchPath = [uri]::EscapeDataString($Branch).Replace('%2F', '/')
 $fetch = { param($p) Get-MepGitHubJson $p }
@@ -107,28 +173,44 @@ try {
         Remove-Item -LiteralPath $processingPath -Force -ErrorAction SilentlyContinue
     }
 
-    # 1. Publish the newest verified version (every ~10 minutes).
+    # 1. Publish the newest verified version.
     $state = Read-MepJsonFile $statePath
     $last = if ($state -and $state.PSObject.Properties['checked_at']) { $state.checked_at } else { $null }
-    if (-not $state -or -not (Test-MepUpdateSha "$($state.sha)") -or (Test-MepCheckDue -LastCheckedAt $last -IntervalMinutes $CheckIntervalMinutes)) {
+    $stateSha = if ($state) { "$($state.sha)" } else { '' }
+    $hint = Get-MepHeadHint
+    $seen = Read-MepJsonFile $hintPath
+    if ($hint -and -not ($seen -and "$($seen.sha)" -ceq $hint)) {
+        $seen = [pscustomobject]@{ sha = $hint; first_seen_at = (& $nowIso) }
+        Write-MepJsonAtomic -Path $hintPath -Object $seen
+    }
+    $firstSeen = if ($hint) { $seen.first_seen_at } else { $null }
+    if (Test-MepVerifyDue -HintSha $hint -StateSha $stateSha -LastCheckedAt $last -HintFirstSeenAt $firstSeen -IntervalMinutes $CheckIntervalMinutes) {
         try {
             $verified = Get-MepVerifiedGreenSha -Fetch $fetch -Branch $branchPath
             if ($verified) { Publish-AgentState $verified }
             elseif ($state -and (Test-MepUpdateSha "$($state.sha)")) { Publish-AgentState "$($state.sha)" }
-            # Keep the display copy in step with the authoritative state (it may have been tampered with).
-            $state = Read-MepJsonFile $statePath
-            if ($state -and (Test-MepUpdateSha "$($state.sha)")) {
-                Copy-Item -LiteralPath $statePath -Destination "$availablePath.tmp" -Force
-                Move-Item -LiteralPath "$availablePath.tmp" -Destination $availablePath -Force
-            }
         }
         catch {
             Add-AgentLog "check failed: $($_.Exception.Message)"
             Limit-AgentLog
         }
     }
+    elseif ($hint -and $hint -ceq $stateSha) {
+        Publish-AgentState $stateSha   # just compared with GitHub: still the newest
+    }
+    # Keep the display copy in step with the authoritative state (it may have been tampered with).
+    $state = Read-MepJsonFile $statePath
+    if ($state -and (Test-MepUpdateSha "$($state.sha)")) {
+        Copy-Item -LiteralPath $statePath -Destination "$availablePath.tmp" -Force
+        Move-Item -LiteralPath "$availablePath.tmp" -Destination $availablePath -Force
+        # 2. Download ahead, unless someone is already waiting for an update.
+        if (-not (Test-Path -LiteralPath $requestPath -PathType Leaf)) { Invoke-AgentImagePrefetch "$($state.sha)" }
+    }
 
-    # 2. Handle a request (untrusted input).
+    # 3. Handle a request (untrusted input), watching for one until the next scheduled run.
+    while (-not (Test-Path -LiteralPath $requestPath -PathType Leaf) -and $runStarted.Elapsed.TotalSeconds -lt $WatchSeconds) {
+        Start-Sleep -Seconds 2
+    }
     if (Test-Path -LiteralPath $requestPath -PathType Leaf) {
         $state = Read-MepJsonFile $statePath
         $stateSha = if ($state) { "$($state.sha)" } else { '' }
