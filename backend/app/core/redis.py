@@ -30,7 +30,15 @@ def _redact(value: str) -> str:
 def get_redis() -> redis.Redis:
     global _redis_client
     if _redis_client is None:
-        _redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
+        # Every caller treats a Redis failure as "cache unavailable". Without a time
+        # limit a Redis that hangs (rather than refuses) would hang sign-in instead.
+        _redis_client = redis.from_url(
+            settings.REDIS_URL,
+            decode_responses=True,
+            socket_connect_timeout=2,
+            socket_timeout=2,
+            health_check_interval=30,
+        )
     return _redis_client
 
 

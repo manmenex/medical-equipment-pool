@@ -56,10 +56,19 @@
 # cannot control. No Windows service, Task Scheduler job, or registry Run
 # entry is created; see install.ps1/start.ps1's own module docstrings.
 
+# Bound the container logs: Docker keeps them without limit by default, and a full
+# disk stops the database. At most 5 x 20 MB per service.
+x-logging: &bounded-logs
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *bounded-logs
     environment:
       POSTGRES_DB: "${POSTGRES_DB:?POSTGRES_DB must be set, see .env.example}"
       POSTGRES_USER: "${POSTGRES_USER:?POSTGRES_USER must be set, see .env.example}"
@@ -75,6 +84,7 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    logging: *bounded-logs
     command: redis-server --appendonly yes
     volumes:
       - local_staging_redis_data:/data
@@ -103,6 +113,7 @@ services:
     # test_pr24d_local_staging_compose.py's own scale-guard test.
     container_name: mep-local-staging-backend
     restart: unless-stopped
+    logging: *bounded-logs
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:?POSTGRES_USER must be set}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:?POSTGRES_DB must be set}
       REDIS_URL: redis://redis:6379/0
@@ -198,6 +209,7 @@ services:
         APP_VERSION: "${APP_VERSION:-}"
         APP_BUILD_TIME: "${APP_BUILD_TIME:-}"
     restart: unless-stopped
+    logging: *bounded-logs
     depends_on:
       backend:
         condition: service_healthy
@@ -222,6 +234,7 @@ services:
     image: mep-local-staging-backend:local
     pull_policy: never
     restart: unless-stopped
+    logging: *bounded-logs
     command: ["python", "-m", "app.services.legacy_sheet_sync", "--loop"]
     # Serves no HTTP; the backend image's HEALTHCHECK (port 8000) would
     # report this container as permanently unhealthy.
@@ -260,6 +273,7 @@ services:
     image: mep-local-staging-backend:local
     pull_policy: never
     restart: unless-stopped
+    logging: *bounded-logs
     command: ["python", "-m", "app.connector", "--loop"]
     healthcheck:
       disable: true
@@ -308,6 +322,7 @@ services:
       # Folder holding the tool's Dockerfile, requirements.txt and src/.
       context: "${NSMART_DIR:-./nsmart-dir-not-set}"
     restart: unless-stopped
+    logging: *bounded-logs
     depends_on:
       backend:
         condition: service_healthy

@@ -224,3 +224,10 @@ def test_backend_passes_webauthn_settings_d48():
     env = compose["services"]["backend"]["environment"]
     assert env["WEBAUTHN_RP_ID"] == "${WEBAUTHN_RP_ID:-}"
     assert env["WEBAUTHN_ORIGIN"] == "${WEBAUTHN_ORIGIN:-}"
+
+
+def test_every_service_has_bounded_logs():
+    """Docker's default log has no size limit; a full disk stops the database."""
+    for name, service in _load_compose()["services"].items():
+        options = service.get("logging", {}).get("options", {})
+        assert options.get("max-size") and options.get("max-file"), f"{name}: log size is not bounded"
