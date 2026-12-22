@@ -108,3 +108,29 @@ async def test_history_survives_a_resync(client, headers, job, db_session):
     await db_session.commit()
     hist = (await client.get(f"/api/v1/pmcal/jobs/{j2.id}/reschedules", headers=h)).json()
     assert len(hist) == 1 and hist[0]["reason"] == "not_found"
+
+
+async def test_overdue_counts_from_the_reschedule_date(client, headers, job, monkeypatch):
+    """Owner 2026-12-21: a rescheduled job is overdue/due by its latest reschedule date."""
+    from app.services import pmcal_service
+
+    monkeypatch.setattr(pmcal_service, "today_bkk", lambda: date(2026, 12, 15))
+    h = headers[ROLE_ADMINISTRATOR]
+
+    async def state():
+        page = (await client.get("/api/v1/pmcal/jobs", headers=h)).json()
+        summ = (await client.get("/api/v1/pmcal/summary", headers=h)).json()["kinds"][0]
+        return page["items"][0]["state"], summ["overdue"], summ["due"], summ["due_this_month"]
+
+    assert await state() == ("overdue", 1, 0, 0)  # plan 2026-12-01 < today
+    hist = (await client.post(_url(job), json={"new_date": "2026-12-20", "reason": "bme"}, headers=h)).json()
+    assert await state() == ("due", 0, 1, 1)
+    only = (await client.get("/api/v1/pmcal/jobs?state=due", headers=h)).json()
+    assert only["total"] == 1
+    await client.post(_url(job), json={"new_date": "2026-12-10", "reason": "vendor"}, headers=h)
+    assert await state() == ("overdue", 1, 0, 0)  # latest wins
+    latest = (await client.get(_url(job), headers=h)).json()[0]["id"]
+    await client.post(f"/api/v1/pmcal/reschedules/{latest}/cancel", headers=h)
+    assert await state() == ("due", 0, 1, 1)  # back to the 2026-12-20 reschedule
+    await client.post(f"/api/v1/pmcal/reschedules/{hist[0]['id']}/cancel", headers=h)
+    assert await state() == ("overdue", 1, 0, 0)  # no reschedule left: N Smart plan date
