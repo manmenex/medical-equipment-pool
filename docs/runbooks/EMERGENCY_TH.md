@@ -26,7 +26,7 @@ Get-Content C:\MEP\update-agent\host-watch.log -Tail 15
 | `200` แต่มือถือเข้าไม่ได้ | ทางเข้ามีปัญหา: เปิด PowerShell แบบ Run as administrator แล้วรัน `Restart-Service Tailscale` รอ 1 นาที **ยังไม่ต้องปิด Docker** |
 | log บอก `github=unreachable` | เครื่อง server ออกอินเทอร์เน็ตไม่ได้ (หรือ GitHub ล่ม): ลองเปิดเว็บอื่นบนเครื่องนั้น ถ้าเปิดไม่ได้ ตรวจสายหรือ Wi-Fi แล้วแจ้ง IT |
 | log บอก `tailscale=offline` | รัน `Restart-Service Tailscale` เหมือนข้อแรก |
-| log บอก `docker=noanswer` | Docker ตอบช้า (มักเป็นช่วงอัพเดทหรือเครื่องทำงานหนัก) ระบบอาจยังใช้ได้ปกติ: รอ 5 นาทีแล้วดู log อีกครั้ง **ยังไม่ต้องปิด Docker** |
+| log บอก `docker=noanswer` | Docker ตอบช้า (มักเป็นช่วงอัพเดทหรือเครื่องทำงานหนัก) ระบบอาจยังใช้ได้ปกติ: ลองเปิดเว็บก่อน ถ้าใช้ได้ไม่ต้องทำอะไร ถ้าใช้ไม่ได้ให้รอ 10 นาที แล้วยังไม่หายค่อยรีสตาร์ต Docker Desktop |
 | log บอก `docker=down` | เปิด Docker Desktop แล้วรอ 2-3 นาที |
 | `502`, `503`, `504` | backend หรือฐานข้อมูลมีปัญหา: รัน `docker compose -p mep-local-staging ps --all` แล้วใช้ `.\start.ps1` |
 

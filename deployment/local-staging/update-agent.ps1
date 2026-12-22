@@ -105,6 +105,7 @@ function Invoke-AgentHostWatch {
         $get = { param($Name, $Default) if ($prev -is [pscustomobject] -and $prev.PSObject.Properties[$Name] -and $null -ne $prev.$Name) { $prev.$Name } else { $Default } }
         $runs = @{ backend = [int](& $get 'unhealthy_backend' 0); frontend = [int](& $get 'unhealthy_frontend' 0) }
         $tsOffline = [int](& $get 'tailscale_offline_runs' 0)
+        $tsSilent = [int](& $get 'tailscale_silent_runs' 0)
         $lastSummary = "$(& $get 'summary' '')"
         $restarts = @(& $get 'restarts' @())      # start times, newest last
         $restartedAt = & $get 'last_restart_at' $null
@@ -127,7 +128,9 @@ function Invoke-AgentHostWatch {
                 default { 'offline' }
             }
         }
-        $tsOffline = if ($tailscale -ceq 'offline') { $tsOffline + 1 } else { 0 }
+        $tsSilent = if ($tailscale -ceq 'noanswer') { $tsSilent + 1 } else { 0 }
+        # Silence says nothing about an outage seen before it: that count is kept.
+        if ($tailscale -ceq 'offline') { $tsOffline++ } elseif ($tailscale -cne 'noanswer') { $tsOffline = 0 }
 
         $facts = [pscustomobject]@{
             internet = $(if ($Hint) { 'ok' } else { 'unreachable' }); tailscale = $tailscale
@@ -161,7 +164,7 @@ function Invoke-AgentHostWatch {
         $save = {
             Write-MepJsonAtomic -Path $watchPath -Object ([ordered]@{
                     summary = $summary; unhealthy_backend = $runs.backend; unhealthy_frontend = $runs.frontend
-                    tailscale_offline_runs = $tsOffline
+                    tailscale_offline_runs = $tsOffline; tailscale_silent_runs = $tsSilent
                     restarts = @($restarts); last_restart_at = $restartedAt; last_restarted = $restarted
                 })
         }
@@ -194,8 +197,7 @@ function Invoke-AgentHostWatch {
                 disk_free_bytes = $drive.AvailableFreeSpace; disk_total_bytes = $drive.TotalSize
                 last_backup_at = $(if ($backupAt) { $backupAt.ToString('o') } else { $null })
                 last_upload_at = $uploadAt
-                # One slow answer is not an outage: reported from the second run on.
-                tailscale = $(if ($tailscale -ceq 'noanswer' -or ($tailscale -ceq 'offline' -and $tsOffline -lt 2)) { 'unknown' } else { $tailscale }); internet = $facts.internet
+                tailscale = (Get-MepTailscaleReport -State $tailscale -OfflineRuns $tsOffline -SilentRuns $tsSilent); internet = $facts.internet
                 last_restart_at = $restartedAt; last_restarted = $restarted
             })
     }
