@@ -2,7 +2,7 @@ import axios, { type AxiosAdapter } from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { queryClient } from "@/lib/queryClient";
-import { api, resetRefreshState } from "@/services/api";
+import { api, LONG_TIMEOUT_MS, READ_TIMEOUT_MS, resetRefreshState, saveErrorMessage, WRITE_TIMEOUT_MS } from "@/services/api";
 import { isMarkedOffline, isUnreachableError, setMarkedOffline } from "@/services/connectivity";
 import { useAuthStore } from "@/store/authStore";
 
@@ -138,5 +138,37 @@ describe("logout wipe", () => {
     queryClient.setQueryData(["x"], 1);
     useAuthStore.getState().logout();
     expect(queryClient.getQueryData(["x"])).toBeUndefined();
+  });
+});
+
+describe("request time limits (Owner 2026-12-22)", () => {
+  beforeEach(() => setMarkedOffline(false));
+  const seen: AxiosAdapter = (config) => Promise.resolve({ data: config.timeout, status: 200, statusText: "", headers: {}, config });
+
+  it.each([
+    ["get", "/equipment", undefined, READ_TIMEOUT_MS],
+    ["get", "/sync/conflicts", undefined, READ_TIMEOUT_MS],
+    ["post", "/transactions/dispatch-batch", undefined, WRITE_TIMEOUT_MS],
+    ["get", "/sync/snapshot", undefined, LONG_TIMEOUT_MS],
+    ["post", "/import-sessions/1/execute", undefined, LONG_TIMEOUT_MS],
+    ["get", "/anything", "blob", LONG_TIMEOUT_MS],
+  ] as const)("%s %s", async (method, url, responseType, expected) => {
+    expect((await api.request({ method, url, responseType, adapter: seen })).data).toBe(expected);
+  });
+
+  it("keeps a limit set by the caller", async () => {
+    expect((await api.get("/equipment", { timeout: 5, adapter: seen })).data).toBe(5);
+  });
+
+  it("a timed-out request switches the app to offline mode", async () => {
+    const adapter: AxiosAdapter = (config) =>
+      Promise.reject({ isAxiosError: true, code: "ECONNABORTED", message: "timeout exceeded", config });
+    await expect(api.get("/equipment", { adapter })).rejects.toBeTruthy();
+    expect(isMarkedOffline()).toBe(true);
+  });
+
+  it("an unanswered save says the result is unknown; a refusal keeps the server's reason", () => {
+    expect(saveErrorMessage({ isAxiosError: true }, "x")).toMatch(/ยังไม่แน่ใจว่าบันทึกแล้วหรือยัง/);
+    expect(saveErrorMessage({ isAxiosError: true, response: { status: 409, data: { detail: "busy" } } }, "x")).toBe("busy");
   });
 });

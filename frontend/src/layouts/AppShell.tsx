@@ -1,9 +1,11 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { prefetchProps } from "@/lib/routePrefetch";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 
 import { BackLink } from "@/components/BackLink";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { LogoutButton } from "@/components/LogoutButton";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { useEdgeSwipeBack } from "@/hooks/useEdgeSwipeBack";
 import { PageTransition } from "@/components/PageTransition";
@@ -21,8 +23,6 @@ import {
 } from "@/hooks/useAuth";
 import { startOfflineServices } from "@/offline/lifecycle";
 import { fetchSyncConflicts } from "@/services/syncReview";
-import { logout as apiLogout } from "@/services/auth";
-import { useAuthStore } from "@/store/authStore";
 import { useServerFont } from "@/hooks/useServerFont";
 import { useSaveUserTheme, useUserTheme } from "@/hooks/useUserTheme";
 import { applyPreferences, readCachedPreferences } from "@/lib/theme";
@@ -55,10 +55,9 @@ const DISPATCH_NAV_ITEMS: NavItem[] = [
 export function AppShell() {
   useAutoUpdate();
   const { user } = useAuth();
-  const navigate = useNavigate();
+  const { pathname } = useLocation();
   const theme = useUiStore((s) => s.theme);
   const setTheme = useUiStore((s) => s.setTheme);
-  const logoutStore = useAuthStore((s) => s.logout);
   const { prefs, isLoading: prefsLoading } = useUserTheme();
   useServerFont();
   const { isSubPage, goBack } = useBackNavigation();
@@ -90,15 +89,6 @@ export function AppShell() {
     const nextPrefs = { ...(prefs ?? readCachedPreferences() ?? {}), mode: next };
     applyPreferences(nextPrefs);
     saveTheme.mutate(nextPrefs);
-  };
-
-  const handleLogout = async () => {
-    try {
-      await apiLogout();
-    } finally {
-      logoutStore();
-      navigate("/login", { replace: true });
-    }
   };
 
   return (
@@ -175,16 +165,16 @@ export function AppShell() {
             <NavLink to="/settings" className="text-sm text-[var(--text-muted)] hover:underline">
               ตั้งค่า
             </NavLink>
-            <button onClick={handleLogout} className="text-sm text-status-repair hover:underline">
-              ออกจากระบบ
-            </button>
+            <LogoutButton />
           </div>
         </header>
 
         <main className="flex-1 overflow-y-auto p-4 pb-20 md:pb-4">
           <BackLink />
           <PageTransition>
-            <Outlet />
+            <ErrorBoundary resetKey={pathname}>
+              <Outlet />
+            </ErrorBoundary>
           </PageTransition>
         </main>
 

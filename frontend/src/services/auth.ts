@@ -17,7 +17,7 @@ export async function fetchMe(): Promise<UserProfile> {
 }
 
 export async function logout(): Promise<void> {
-  await api.post("/auth/logout");
+  await api.post("/auth/logout", undefined, { timeout: 8_000 });
 }
 
 export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
