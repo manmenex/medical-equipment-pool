@@ -21,7 +21,7 @@ Each run (single instance, lock file in StateDir):
      publishes the head only when: its prebuilt-image builds succeeded, it is the
      merge commit of a merged PR, and that PR's head has all 18 required CI checks
      completed green (>100 runs fails closed).
-  2. Downloads the published version's images ahead of time (docker pull only: the
+  2. Downloads the published version's images ahead of time, 00:00-02:59 only (docker pull only: the
      running system is not touched), and removes old prebuilt images of this app.
   3. Watches for a request until the next scheduled run (~50 s), so a press on the
      button is picked up in seconds. If requests\request.json exists: it is consumed (deleted), re-verified as

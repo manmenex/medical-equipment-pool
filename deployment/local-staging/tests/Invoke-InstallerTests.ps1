@@ -1072,6 +1072,8 @@ function Get-UpdateCallOrder {
     }
 }
 
+$Script:MepPullRetrySeconds = 0   # no waiting in tests
+
 function Get-PrebuiltUpdateRun {
     <#
     .SYNOPSIS
@@ -1155,6 +1157,7 @@ Test-Case 'prebuilt: pull success tags both images, skips the local build, keeps
 
 Test-Case 'prebuilt: pull failure falls back to the local build and the update still succeeds' {
     $r = Get-PrebuiltUpdateRun -PullRules @(@{ Match = 'pull ghcr.io'; ExitCode = 1; Output = @('denied') })
+    Assert-Equal 3 @($r.Calls | Where-Object { $_ -match '^pull ' }).Count 'three tries before the heavier local build'
     Assert-True (-not $r.Threw) 'a failed pull must never fail the update'
     Assert-True ((Get-CallIndex -Calls $r.Calls -Pattern '^tag ghcr\.io') -lt 0) 'nothing may be tagged after a failed pull'
     $build = Get-CallIndex -Calls $r.Calls -Pattern 'build backend frontend'

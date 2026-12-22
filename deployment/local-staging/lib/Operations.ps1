@@ -179,6 +179,7 @@ $Script:MepGhcrBackendImage = 'ghcr.io/manmenex/medical-equipment-pool-backend'
 $Script:MepGhcrFrontendImage = 'ghcr.io/manmenex/medical-equipment-pool-frontend'
 $Script:MepLocalBackendImage = 'mep-local-staging-backend:local'
 $Script:MepLocalFrontendImage = 'mep-local-staging-frontend:local'
+$Script:MepPullRetrySeconds = 10
 
 function Invoke-MepPrebuiltImagePull {
     <#
@@ -201,7 +202,12 @@ function Invoke-MepPrebuiltImagePull {
         )
         foreach ($p in $pairs) {
             Write-Host "Pulling prebuilt image $($p.Remote) ..."
-            $r = Invoke-MepCommand -FilePath 'docker' -Arguments @('pull', $p.Remote) -AllowNonZeroExit -Phase 'pull'
+            # Three tries: a short network fault must not start a local build, which loads the host far more.
+            for ($try = 1; $try -le 3; $try++) {
+                $r = Invoke-MepCommand -FilePath 'docker' -Arguments @('pull', $p.Remote) -AllowNonZeroExit -Phase 'pull'
+                if ($r.ExitCode -eq 0 -or $try -eq 3) { break }
+                Start-Sleep -Seconds $Script:MepPullRetrySeconds
+            }
             if ($r.ExitCode -ne 0) {
                 Write-Host 'Prebuilt image not available (not logged in to ghcr.io, offline, or not built yet); will build locally.' -ForegroundColor Yellow
                 Write-InstallLog -Phase 'pull' -Level 'WARN' -Message "docker pull $($p.Remote) failed (exit $($r.ExitCode)); falling back to a local build."
