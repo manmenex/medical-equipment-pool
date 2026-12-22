@@ -19,7 +19,10 @@ import { useUiStore } from "@/store/uiStore";
 const requestSync = vi.fn();
 vi.mock("@/hooks/useWardSuggestions", () => ({ useWardSuggestions: () => [] }));
 vi.mock("@/hooks/useLatestJob", () => ({ useLatestJob: () => null }));
-vi.mock("@/offline/syncWorker", () => ({ requestSync: () => requestSync() }));
+vi.mock("@/offline/syncWorker", async (orig) => ({
+  ...(await orig<typeof import("@/offline/syncWorker")>()),
+  requestSync: (...a: unknown[]) => requestSync(...a),
+}));
 
 const dispatchBatch = vi.fn();
 const receiptBatch = vi.fn();

@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Awaitable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
@@ -982,6 +983,21 @@ async def _prepare_correction(
     return _CorrectionTarget(tx=tx, equipment=equipment, event=event, role=role_name)
 
 
+async def _reopen(db: AsyncSession, update: Awaitable[bool]) -> bool:
+    """Runs a reopening UPDATE. Another request may have dispatched the device after the
+    state guard was read: the one-open-transaction index then refuses the reopen, which is
+    a conflict to report (409), not a server error."""
+    try:
+        return await update
+    except IntegrityError as exc:
+        await db.rollback()
+        if classify_integrity_error(exc) is not IntegrityViolationKind.UNIQUE:
+            raise
+        raise CorrectionStateChangedError(
+            "The device was dispatched by someone else while the correction was processed; nothing was changed."
+        ) from exc
+
+
 async def _void_event(
     db: AsyncSession,
     target: _CorrectionTarget,
@@ -1025,7 +1041,7 @@ async def _void_event(
             await db.rollback()
             raise CorrectionConflictError("The transaction was changed by someone else. Refresh and retry.")
         if reopen_id is not None:
-            if not await transaction_crud.reopen_redispatch_closed(db, reopen_id):
+            if not await _reopen(db, transaction_crud.reopen_redispatch_closed(db, reopen_id)):
                 await db.rollback()
                 raise CorrectionConflictError("The earlier transaction was changed by someone else. Refresh and retry.")
             restore = EquipmentStatus.ISSUED_TO_WARD
@@ -1048,7 +1064,7 @@ async def _void_event(
                 returned_cuffs = CryoCuffChecks.model_validate(tx.receipt_checks).cuffs
             except Exception:  # malformed stored JSON must not block a correction
                 returned_cuffs = CuffCounts()
-        if not await transaction_crud.reopen_received(db, tx, notes=notes or None):
+        if not await _reopen(db, transaction_crud.reopen_received(db, tx, notes=notes or None)):
             await db.rollback()
             raise CorrectionConflictError("The transaction was changed by someone else. Refresh and retry.")
         if returned_cuffs.total() > 0:

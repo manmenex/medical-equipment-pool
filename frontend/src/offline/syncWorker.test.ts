@@ -7,15 +7,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SyncOperationResult } from "@/services/syncClient";
 import { useAuthStore } from "@/store/authStore";
 
-import { closeOfflineDb, enqueueOperation, listJournal, listOutbox } from "./offlineStore";
+import { closeOfflineDb, enqueueOperation, listJournal, listOutbox, listRefs, upsertRefs } from "./offlineStore";
 import {
   BACKOFF_MAX_MS,
   computeBackoff,
   getSyncState,
   LEASE_KEY,
   resetSyncState,
+  settleUnsent,
   startSyncWorker,
   syncNow,
+  touchesDevice,
 } from "./syncWorker";
 
 const post = vi.fn();
@@ -320,5 +322,42 @@ describe("S6 stale client handling", () => {
     expect(await syncNow()).toBe("backoff");
     expect(getSyncState().lastError).toBe("ENVELOPE_VERSION_UNSUPPORTED");
     expect((await listOutbox("u1")).map((r) => r.state)).toEqual(["pending"]);
+  });
+});
+
+describe("settleUnsent (Owner 2026-12-22)", () => {
+  it("sends the queue first, and the offline copy shows the receipt as soon as it is accepted", async () => {
+    await upsertRefs("ref_equipment", [{ id: "e1", status: "issued_to_ward" }]);
+    await upsertRefs("ref_open_tx", [{ id: "t1", equipment_id: "e1" }]);
+    await enqueueOperation("u1", { body: { op_type: "receipt", receipt: { transaction_id: "t1", receipt_outcome: "usable" } } });
+    post.mockImplementation(async (ops) => ok(ops));
+    expect(await settleUnsent()).toEqual([]);
+    expect(await listRefs("ref_equipment")).toMatchObject([{ status: "available_at_pool" }]);
+    expect(await listRefs("ref_open_tx")).toEqual([]);
+  });
+
+  it("waits for a run already under way", async () => {
+    await enqueueOperation("u1", { body: recv("t1") });
+    let answer!: () => void;
+    post.mockImplementation((ops) => new Promise((r) => (answer = () => r(ok(ops)))));
+    const first = syncNow();
+    const settled = settleUnsent();
+    await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    answer();
+    await first;
+    expect(await settled).toEqual([]);
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns what could not be sent, in limited time, and names the device it moves", async () => {
+    await enqueueOperation("u1", { body: recv("t1") });
+    post.mockRejectedValueOnce(httpError(503));
+    const left = await settleUnsent();
+    expect(left).toHaveLength(1);
+    expect(touchesDevice(left, "e1", "t1")).toBe(true);
+    expect(touchesDevice(left, "e1", "t2")).toBe(false);
+    post.mockImplementation(() => new Promise(() => undefined));
+    vi.useRealTimers();
+    expect(await settleUnsent(300)).toHaveLength(1);
   });
 });

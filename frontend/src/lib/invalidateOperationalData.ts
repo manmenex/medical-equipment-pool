@@ -19,6 +19,19 @@ export const OPERATIONAL_QUERY_KEYS: readonly string[] = [
   "cuffs-outstanding",
 ];
 
-export function invalidateOperationalData(client: QueryClient = sharedClient): Promise<void[]> {
+type SaveListener = () => void;
+const saveListeners = new Set<SaveListener>();
+
+/** Called after every save that reached the server (the offline copy refreshes itself on it). */
+export function onOperationalSave(listener: SaveListener): () => void {
+  saveListeners.add(listener);
+  return () => saveListeners.delete(listener);
+}
+
+export function invalidateOperationalData(
+  client: QueryClient = sharedClient,
+  { saved = true }: { saved?: boolean } = {},
+): Promise<void[]> {
+  if (saved) saveListeners.forEach((l) => l());
   return Promise.all(OPERATIONAL_QUERY_KEYS.map((k) => client.invalidateQueries({ queryKey: [k] })));
 }

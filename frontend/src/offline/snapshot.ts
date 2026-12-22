@@ -1,13 +1,16 @@
 import { fetchSnapshotPage, SNAPSHOT_SECTIONS, type SnapshotSection } from "@/services/syncClient";
+import { onOperationalSave } from "@/lib/invalidateOperationalData";
 import { useAuthStore, whenLogoutWipeDone } from "@/store/authStore";
 
 import {
+  applySavedMovements,
   getMeta,
   pruneRefsExcept,
   setMeta,
   SNAPSHOT_PAGE_PREFIX,
   upsertRefs,
   type RefStoreName,
+  type SavedMovement,
 } from "./offlineStore";
 import { recordServerTime } from "./serverTime";
 
@@ -26,7 +29,11 @@ export const SECTION_STORE: Record<SnapshotSection, RefStoreName> = {
   locations: "ref_locations",
   open_transactions: "ref_open_tx",
 };
-export const REFRESH_INTERVAL_MS = 15 * 60 * 1000;
+export const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+/** Wait after a save, so a run of saves costs one refresh. */
+export const REFRESH_AFTER_SAVE_MS = 1_500;
+/** The page came back to the front: refresh unless the last one is this recent. */
+const VISIBLE_REFRESH_MIN_MS = 60_000;
 const MAX_PAGES_PER_SECTION = 1000; // loop guard against a cursor cycle
 
 interface PageMeta {
@@ -53,16 +60,36 @@ export interface RefreshResult {
 
 class Aborted extends Error {}
 
+/** Counts local changes, so a page requested before a save never overwrites it. */
+let movementVersion = 0;
+
+/** Record saves the server accepted in the offline copy. Best effort, never throws. */
+export async function noteSavedMovements(moves: SavedMovement[]): Promise<void> {
+  if (moves.length === 0) return;
+  movementVersion++;
+  await applySavedMovements(moves).catch(() => undefined);
+}
+
 async function refreshSection(section: SnapshotSection, userId: string, out: RefreshResult): Promise<void> {
   const store = SECTION_STORE[section];
   const seen = new Set<string>();
   let cursor: string | null = null;
+  let version = movementVersion;
+  const restart = () => {
+    seen.clear();
+    cursor = null;
+    version = movementVersion;
+  };
   for (let i = 0; i < MAX_PAGES_PER_SECTION; i++) {
     const key = pageKey(section, cursor);
     const known = await getMeta<PageMeta>(key);
     const res = await fetchSnapshotPage(section, { cursor, etag: known?.etag ?? null });
     // Logout / user switch mid-scan: write nothing more (the wipe owns the stores).
     if (currentUserId() !== userId) throw new Aborted();
+    if (version !== movementVersion) {
+      restart(); // this answer may be from before a save made meanwhile
+      continue;
+    }
     if (res.notModified) {
       if (!known) throw new Error("snapshot 304 without a remembered page");
       out.pagesNotModified++;
@@ -74,6 +101,10 @@ async function refreshSection(section: SnapshotSection, userId: string, out: Ref
       await upsertRefs(store, page.items);
       out.rowsWritten += page.items.length;
       page.items.forEach((r) => seen.add(r.id));
+      if (version !== movementVersion) {
+        restart();
+        continue;
+      }
       await setMeta(key, { etag, next_cursor: page.next_cursor, ids: page.items.map((r) => r.id) } satisfies PageMeta);
       const serverMs = Date.parse(page.server_time);
       if (!Number.isNaN(serverMs)) await recordServerTime(serverMs, Date.now(), { force: true });
@@ -81,6 +112,10 @@ async function refreshSection(section: SnapshotSection, userId: string, out: Ref
     }
     if (cursor === null) {
       if (currentUserId() !== userId) throw new Aborted();
+      if (version !== movementVersion) {
+        restart();
+        continue;
+      }
       out.rowsPruned += await pruneRefsExcept(store, seen);
       return;
     }
@@ -118,9 +153,27 @@ export function refreshSnapshot(): Promise<RefreshResult | null> {
   return inFlight;
 }
 
-/** Triggers: login, online event, every 15 min. Returns a stop function. */
+/** Triggers: login, online event, after each save, page shown again, every 5 min. Returns a stop function. */
 export function startSnapshotRefresh(): () => void {
-  const run = () => void refreshSnapshot().catch(() => undefined);
+  let lastRun = 0;
+  const run = () => {
+    lastRun = Date.now();
+    void refreshSnapshot().catch(() => undefined);
+  };
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  const afterSave = () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      // A refresh already under way may have read the rows before this save.
+      if (inFlight) void inFlight.catch(() => undefined).then(run);
+      else run();
+    }, REFRESH_AFTER_SAVE_MS);
+  };
+  const stopSaves = onOperationalSave(afterSave);
+  const onVisible = () => {
+    if (document.visibilityState === "visible" && Date.now() - lastRun > VISIBLE_REFRESH_MIN_MS) run();
+  };
+  document.addEventListener("visibilitychange", onVisible);
   const onOnline = () => run();
   window.addEventListener("online", onOnline);
   const timer = setInterval(run, REFRESH_INTERVAL_MS);
@@ -131,7 +184,10 @@ export function startSnapshotRefresh(): () => void {
   run();
   return () => {
     window.removeEventListener("online", onOnline);
+    document.removeEventListener("visibilitychange", onVisible);
     clearInterval(timer);
+    clearTimeout(saveTimer);
+    stopSaves();
     unsub();
   };
 }

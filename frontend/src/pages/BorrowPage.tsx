@@ -20,6 +20,7 @@ import { useItemPanel } from "@/hooks/useItemPanel";
 import { useOfflineMode } from "@/hooks/useOfflineMode";
 import { cachedChecklistKind, effectiveCachedEquipment, enqueueOfflineDispatch, LocalOpError } from "@/offline/localOps";
 import { OfflineStoreError } from "@/offline/offlineStore";
+import { settleUnsent, touchesDevice, UNSENT_DEVICE_MESSAGE } from "@/offline/syncWorker";
 import { apiErrorMessage, saveErrorMessage } from "@/services/api";
 import { dispatchBatch, type DispatchBatchItem } from "@/services/borrow";
 import { batchErrorText, defaultChecks } from "@/services/checks";
@@ -128,7 +129,13 @@ export function BorrowPage() {
       }
       let check: DispatchCheck | null = null;
       if (!offline) {
+        const unsent = await settleUnsent();
         check = await getDispatchCheck(eq.id);
+        if (touchesDevice(unsent, eq.id, check.open_transaction_id)) {
+          const m = `⛔ ${label} ${UNSENT_DEVICE_MESSAGE}`;
+          setNotice(m);
+          return problem(label, "ยังส่งไม่เสร็จ", m);
+        }
         if (check.warning === "returned_to_owner") {
           const m = `⛔ ${label} คืนผู้ให้ยืมแล้ว ไม่ถูกเพิ่ม`;
           setNotice(m);
@@ -318,6 +325,7 @@ export function BorrowPage() {
         return;
       }
 
+      await settleUnsent(); // a receipt still in the queue would make the device look out
       const payloadItems: DispatchBatchItem[] = sent.map((it) => {
         const base: DispatchBatchItem = { equipment_id: it.equipmentId, checks: it.checks };
         if (it.clientId) base.client_id = it.clientId;
@@ -358,7 +366,7 @@ export function BorrowPage() {
           const refused = !!r?.error && r.error.code !== "INTERNAL_ERROR";
           keep.push({ ...sent[i], ...(refused ? { clientId: newClientId() } : {}), error: batchErrorText(r?.error?.code, r?.error?.message) });
           const code = r?.error?.code;
-          if (code === "DISPATCH_STATUS_WARNING" || code === "DISPATCH_WARNING_STALE" || code === "EQUIPMENT_STATUS_CHANGED") {
+          if (code === "DISPATCH_STATUS_WARNING" || code === "DISPATCH_WARNING_STALE" || code === "EQUIPMENT_STATUS_CHANGED" || code === "EQUIPMENT_NOT_AVAILABLE") {
             refresh.push(sent[i].equipmentId);
           }
         }
