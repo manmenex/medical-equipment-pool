@@ -56,9 +56,11 @@ export function tokenUserId(token: string): string | null {
 function storedSession(): { userId: string | null; expiredAt: number | null } {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_NAME) ?? "null") as {
-      state?: { user?: { id?: string } | null; sessionExpiredAt?: number | null };
+      state?: { accessToken?: string | null; user?: { id?: string } | null; sessionExpiredAt?: number | null };
     } | null;
-    return { userId: raw?.state?.user?.id ?? null, expiredAt: raw?.state?.sessionExpiredAt ?? null };
+    // Just after a sign-in the token is stored before the profile: read the user from it.
+    const token = raw?.state?.accessToken;
+    return { userId: raw?.state?.user?.id ?? (token ? tokenUserId(token) : null), expiredAt: raw?.state?.sessionExpiredAt ?? null };
   } catch {
     return { userId: null, expiredAt: null };
   }
@@ -107,10 +109,13 @@ export const useAuthStore = create<AuthState>()(
       user: null,
       setAccessToken: (token) => {
         const { user, sessionExpiredAt } = get();
-        // Signing in over an expired session: unless it is provably the same user, the
-        // previous user's cached data goes first, exactly like a logout. Their queued
-        // entries stay locked to them and are never sent under the new user.
-        if (token && sessionExpiredAt !== null && (!user || tokenUserId(token) !== String(user.id))) get().logout();
+        // Signing in over another user's session, live or expired: the previous user's
+        // profile and cached data go first, exactly like a logout. Their queued entries
+        // stay locked to them and are never sent under the new user. Over an expired
+        // session, a token whose user cannot be read counts as another user.
+        const tokenUser = token ? tokenUserId(token) : null;
+        const sameUser = !!user && tokenUser === String(user.id);
+        if (token && !sameUser && (sessionExpiredAt !== null || (user && tokenUser !== null))) get().logout();
         set({ accessToken: token, sessionExpiredAt: null });
       },
       expireSession: () => {
