@@ -1,0 +1,57 @@
+# NsmartReserve (external N Smart keying tool) -- container image template.
+# Governance D38 (docs/DECISION_LOG.md): the tool is NOT part of this
+# repository and NOT part of the backend. The Owner copies this file next to
+# the tool's own files as `Dockerfile` (and dockerignore.template as
+# `.dockerignore`), so the folder given to compose as NSMART_DIR looks like:
+#
+#     <NSMART_DIR>/
+#         Dockerfile          <- this file
+#         .dockerignore       <- dockerignore.template (keeps secrets out of the build context)
+#         requirements.txt    <- requests, beautifulsoup4, openpyxl (NsmartReserve 3.0.0+)
+#         src/                <- nsmart_realtime.py and the other modules
+#
+# Nothing is baked in: no key, no password, no config, no data. Everything
+# the tool needs arrives at run time from compose (environment + the
+# read-only config mount + the data volume). Requires NsmartReserve 3.0.0 or
+# later (headless mode, environment settings, Google Sheet removed).
+FROM python:3.12-slim
+
+# TZ matters: the tool plans with local (Thai) time and parses start_from /
+# assume_keyed_before as Thai local time.
+ENV TZ=Asia/Bangkok \
+    PYTHONUNBUFFERED=1 \
+    PYTHONUTF8=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    NSR_HEADLESS=1 \
+    NSMART_RT_HOME=/app \
+    NSR_CONFIG_DIR=/app/config \
+    NSR_DATA_DIR=/app/data \
+    NSR_OUTPUT_DIR=/app/data/output \
+    NSR_LOG_DIR=/app/data/logs \
+    NSR_REFERENCE_CACHE=/app/data/equipment_pool.json
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tzdata \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY src ./src
+
+# Non-root. /app/config is a read-only bind mount from compose; /app/data is
+# the named volume holding the queue database (restart-safe: it is what stops
+# a restarted container from keying anything twice).
+RUN useradd --system --uid 10001 --no-create-home --home-dir /app nsmart \
+    && mkdir -p /app/config /app/data \
+    && chown -R nsmart /app/data
+USER nsmart
+
+# exit 0 = ok, 1 = needs attention (still running), 2 = not working.
+HEALTHCHECK --interval=60s --timeout=20s --start-period=90s --retries=3 \
+    CMD sh -c 'python src/nsmart_realtime.py health >/dev/null; [ $? -le 1 ]'
+
+# SIGTERM (docker stop) = finish the current job, then exit 0.
+CMD ["python", "src/nsmart_realtime.py", "run", "--headless"]
