@@ -36,6 +36,12 @@ import type { Checks, ChecklistKind, Equipment, EquipmentSource } from "@/types"
 // operations (offline). Roadmap PR31 (D8): status warnings are confirmed by the
 // operator pressing the big confirm button (acknowledge + expected_* sent).
 export interface DispatchItem {
+  /**
+   * Made once per scanned item and sent with every attempt, online or queued, so pressing
+   * confirm again after a lost answer never records the dispatch twice. Absent where the
+   * browser cannot make one (plain http).
+   */
+  clientId?: string;
   equipmentId: string;
   bcm: string;
   name: string;
@@ -150,6 +156,7 @@ export function BorrowPage() {
           : [
               ...prev,
               {
+                clientId: globalThis.crypto?.randomUUID?.(),
                 equipmentId: eq.id,
                 bcm: label,
                 name: eq.equipment_name,
@@ -284,6 +291,7 @@ export function BorrowPage() {
         for (const it of sent) {
           try {
             await enqueueOfflineDispatch({
+              op_id: it.clientId,
               equipment_id: it.equipmentId,
               ward_id: wardId,
               notes: note || undefined,
@@ -309,6 +317,7 @@ export function BorrowPage() {
 
       const payloadItems: DispatchBatchItem[] = sent.map((it) => {
         const base: DispatchBatchItem = { equipment_id: it.equipmentId, checks: it.checks };
+        if (it.clientId) base.client_id = it.clientId;
         if (it.hn.trim()) base.hn = it.hn.trim();
         if (isWarning(it.check)) {
           return {
@@ -374,7 +383,7 @@ export function BorrowPage() {
         }),
       );
     } catch (err) {
-      setNotice(saveErrorMessage(err, "เบิกเครื่องมือไม่สำเร็จ"));
+      setNotice(saveErrorMessage(err, "เบิกเครื่องมือไม่สำเร็จ", { repeatIsSafe: true }));
     } finally {
       submittingRef.current = false;
       setSubmitting(false);

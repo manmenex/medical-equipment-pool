@@ -50,7 +50,8 @@ from app.schemas.sync import (
     SyncOperation,
     SyncOpResult,
 )
-from app.services import borrow_service
+from app.models.transaction import ReceiptOutcome
+from app.services import borrow_service, replay_service
 from app.utils.parsing import parse_uuid
 
 @dataclass(frozen=True)
@@ -306,6 +307,36 @@ async def _execute(
     )
 
 
+async def _saved_online(db: AsyncSession, op: SyncOperation, ctx: client_op_crud.ClientOpContext):
+    if op.op_type == OP_TYPE_DISPATCH:
+        d = op.dispatch
+        return await replay_service.find_saved_dispatch(
+            db,
+            client_id=op.op_id,
+            user_id=ctx.user_id,
+            equipment_id=d.equipment_id,
+            ward_id=d.ward_id,
+            ward_contact_name=d.ward_contact_name,
+            notes=d.notes,
+            checks=d.dispatch_checks,
+            hn=d.hn,
+        )
+    r = op.receipt
+    return await replay_service.find_saved_receipt(
+        db,
+        transaction_id=r.transaction_id,
+        user_id=ctx.user_id,
+        receipt_outcome=r.receipt_outcome,
+        receipt_ward_id=r.ward_id,
+        ward_contact_name=r.ward_contact_name,
+        notes=r.notes,
+        checks=r.receipt_checks,
+        cuffs_returned=r.cuffs_returned,
+        defect_reason=r.defect_reason if r.receipt_outcome == ReceiptOutcome.DEFECTIVE else None,
+        online_only=True,
+    )
+
+
 def _fresh_login(auth_time: datetime | None) -> bool:
     """Fail closed: a missing ``auth_time`` is never fresh."""
     if auth_time is None:
@@ -377,6 +408,19 @@ async def process_operation(
         row = await client_op_crud.get(db, op.op_id)
         res = _from_ledger_row(op, row, user, digest) if row is not None else None
         return res or _result(op, RESULT_CONFLICT, CODE_OP_TOO_OLD, message=_MESSAGES[CODE_OP_TOO_OLD])
+    saved = await _saved_online(db, op, ctx)
+    if saved is not None:
+        # The operator pressed confirm online, the answer was lost, and the same entry
+        # was then queued offline. Record the operation as applied; change nothing else.
+        tx_id = saved.id
+        occurred_at = saved.borrowed_at if op.op_type == OP_TYPE_DISPATCH else saved.returned_at
+        try:
+            await client_op_crud.write_applied(db, ctx, transaction_id=tx_id, occurred_at=occurred_at)
+            await db.commit()
+        except (client_op_crud.ClientOpAlreadyProcessedError, client_op_crud.ClientOpLedgerConflictError):
+            res = await _settle(db, op, user, digest)
+            return res or _result(op, RESULT_RETRY_LATER, CODE_DEPENDENCY_MISSING)
+        return _result(op, RESULT_APPLIED, CODE_APPLIED, transaction_id=tx_id, message="Recorded.")
     try:
         tx = await _execute(db, op, user, ctx, ip_address, user_agent, business_time)
     except (client_op_crud.ClientOpAlreadyProcessedError, client_op_crud.ClientOpLedgerConflictError):

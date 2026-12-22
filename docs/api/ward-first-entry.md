@@ -111,7 +111,7 @@ One submission = one ward + N equipment. Every item is its own transaction proce
 }
 ```
 
-`phone` (max 20) → `phone_number`, `note` → `notes`, `ward_contact_name` → `dispatch_contact_name` on every transaction. No dispatch type / round. Item `checks` is the dispatch checklist; item `hn` (optional, Roadmap PR29) is that equipment's own HN.
+`phone` (max 20) → `phone_number`, `note` → `notes`, `ward_contact_name` → `dispatch_contact_name` on every transaction. No dispatch type / round. Item `client_id` (optional UUID, one per scanned item, kept across retries) becomes the transaction id: sending the same item again from the same user with the same content returns the first save and writes nothing; changed content gets the ordinary conflict error. An offline operation queued under that id is recorded as `applied`. Item `checks` is the dispatch checklist; item `hn` (optional, Roadmap PR29) is that equipment's own HN.
 
 ### `POST /api/v1/transactions/receipt-batch`
 
@@ -125,7 +125,7 @@ One submission = one ward + N equipment. Every item is its own transaction proce
 }
 ```
 
-Each item gives exactly one of `transaction_id` or `equipment_id` (the equipment's open transaction; none → per-item `TRANSACTION_NOT_FOUND`). `ward_id` is informational: receiving equipment dispatched to another ward is accepted with **no warning**, and only the first (dispatch) ward is recorded — no transfer tracking. `receipt_outcome` is `usable` | `defective` (atomic per item).
+Each item gives exactly one of `transaction_id` or `equipment_id` (the equipment's open transaction; none → per-item `TRANSACTION_NOT_FOUND`). `ward_id` is informational: receiving equipment dispatched to another ward is accepted with **no warning**, and only the first (dispatch) ward is recorded — no transfer tracking. `receipt_outcome` is `usable` | `defective` (atomic per item). A repeat of a receipt the same user already saved with the same content likewise returns the first save (by `transaction_id`).
 
 ### Response (both)
 

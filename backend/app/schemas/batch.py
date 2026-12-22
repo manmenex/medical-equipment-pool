@@ -20,6 +20,9 @@ MAX_BATCH_ITEMS = 50
 
 class DispatchBatchItem(BaseModel):
     equipment_id: UUID
+    # Made by the client once per scanned item and kept across retries; becomes the
+    # transaction id, so sending the same item again never records it twice.
+    client_id: UUID | None = None
     checks: Checks | None = None
     acknowledge_status_warning: bool = False
     expected_open_transaction_id: str | None = None
@@ -43,6 +46,9 @@ class DispatchBatchRequest(BaseModel):
         ids = [i.equipment_id for i in self.items]
         if len(set(ids)) != len(ids):
             raise ValueError("the same equipment_id appears more than once in items")
+        client_ids = [i.client_id for i in self.items if i.client_id is not None]
+        if len(set(client_ids)) != len(client_ids):
+            raise ValueError("the same client_id appears more than once in items")
         return self
 
 

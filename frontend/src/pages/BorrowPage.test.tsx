@@ -306,11 +306,11 @@ describe("status warnings (PR31) and acknowledgement payload", () => {
     const std = { kind: "standard", screen_ok: true, charger_ok: true, clamp_ok: true };
     expect(dispatchBatch.mock.calls[0][0].items).toEqual([
       {
-        equipment_id: "e1", checks: std, acknowledge_status_warning: true,
+        equipment_id: "e1", client_id: expect.any(String), checks: std, acknowledge_status_warning: true,
         expected_open_transaction_id: "tx-open", expected_status: "issued_to_ward",
       },
       {
-        equipment_id: "e2", checks: std, acknowledge_status_warning: true,
+        equipment_id: "e2", client_id: expect.any(String), checks: std, acknowledge_status_warning: true,
         expected_open_transaction_id: null, expected_status: "unavailable_defective",
       },
     ]);
@@ -352,8 +352,30 @@ describe("edit panel and checks", () => {
       ward_id: "ward-1",
       ward_contact_name: "คุณสมศรี",
       note: "ด่วน",
-      items: [{ equipment_id: "e1", checks: { kind: "standard", screen_ok: true, charger_ok: false, clamp_ok: true } }],
+      items: [
+        {
+          equipment_id: "e1",
+          client_id: expect.any(String),
+          checks: { kind: "standard", screen_ok: true, charger_ok: false, clamp_ok: true },
+        },
+      ],
     });
+  });
+
+  it("sends the same client_id when confirm is pressed again after a lost answer", async () => {
+    const user = userEvent.setup();
+    dispatchBatch.mockRejectedValueOnce({ isAxiosError: true });
+    renderPage();
+    await pickWard(user, "Ward A");
+    await addBcm(user, "BCM001");
+    const confirm = () => user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" }));
+    await confirm();
+    expect(await screen.findByText(/ระบบจะไม่บันทึกซ้ำ/)).toBeInTheDocument();
+    await confirm();
+    await waitFor(() => expect(dispatchBatch).toHaveBeenCalledTimes(2));
+    const ids = dispatchBatch.mock.calls.map((c) => c[0].items[0].client_id);
+    expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(ids[1]).toBe(ids[0]);
   });
 
   it("tapping the same row again folds the panel; an entered HN comes back masked", async () => {
@@ -415,7 +437,7 @@ describe("edit panel and checks", () => {
     await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" }));
     await waitFor(() => expect(dispatchBatch).toHaveBeenCalled());
     expect(dispatchBatch.mock.calls[0][0].items[0]).toEqual({
-      equipment_id: "c1",
+      equipment_id: "c1", client_id: expect.any(String),
       checks: {
         kind: "cryo_cuff", body_ok: true, charger_ok: false, lid_with_charger_ok: true,
         lid_without_charger_ok: true, hose_oring_ok: true, cuff_ok: true,
