@@ -1,9 +1,13 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { LoginPage } from "@/pages/LoginPage";
+import { hasDirtyForm } from "@/offline/appUpdate";
+import { LoginPage, UNREACHABLE_MESSAGE, WRONG_CREDENTIALS_MESSAGE } from "@/pages/LoginPage";
+
+const useAutoUpdate = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/useAutoUpdate", () => ({ useAutoUpdate }));
 
 const login = vi.fn();
 vi.mock("@/services/auth", () => ({
@@ -95,7 +99,7 @@ describe("LoginPage lockout message", () => {
     expect(alert).toHaveTextContent("07:45");
   });
 
-  it("still shows the backend message for an ordinary wrong password", async () => {
+  it("shows a Thai wrong-password message, not the lockout one", async () => {
     // The lockout branch must not swallow every other failure.
     login.mockRejectedValue(
       axiosLikeError("INVALID_CREDENTIALS", "Invalid employee code/email or password"),
@@ -105,7 +109,7 @@ describe("LoginPage lockout message", () => {
     await submit(user);
 
     await waitFor(() =>
-      expect(screen.getByText(/Invalid employee code/)).toBeInTheDocument(),
+      expect(screen.getByText(WRONG_CREDENTIALS_MESSAGE)).toBeInTheDocument(),
     );
     expect(screen.queryByText(/ถูกล็อกชั่วคราว/)).not.toBeInTheDocument();
   });
@@ -271,5 +275,42 @@ describe("LoginPage passkey button (D48)", () => {
     await user.click(await screen.findByRole("button", { name: label }));
     await waitFor(() => expect(passkeys.signIn).toHaveBeenCalledTimes(1));
     expect(screen.queryByText(/เครื่องนี้ยังไม่ได้ลงทะเบียน/)).toBeNull();
+  });
+});
+
+describe("LoginPage connectivity and app version (Owner 2026-12-22)", () => {
+  beforeEach(() => {
+    login.mockReset();
+  });
+
+  it.each([
+    ["no response", { isAxiosError: true }],
+    ["gateway failure", { isAxiosError: true, response: { status: 502, data: "" } }],
+  ])("says the server is unreachable: %s", async (_name, error) => {
+    login.mockRejectedValue(error);
+    const user = userEvent.setup();
+    renderPage();
+    await submit(user);
+    expect(await screen.findByText(UNREACHABLE_MESSAGE)).toBeInTheDocument();
+    expect(screen.queryByText(WRONG_CREDENTIALS_MESSAGE)).not.toBeInTheDocument();
+  });
+
+  it("runs the auto-update and shows the app version", () => {
+    useAutoUpdate.mockClear();
+    renderPage();
+    expect(useAutoUpdate).toHaveBeenCalled();
+    expect(screen.getByText(/เวอร์ชัน/)).toBeInTheDocument();
+  });
+
+  it("typing blocks the update reload; autofill does not; leaving releases it", async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderPage();
+    const password = screen.getByLabelText("รหัสผ่าน");
+    fireEvent.change(password, { target: { value: "autofilled" } });
+    expect(hasDirtyForm()).toBe(false);
+    await user.type(password, "x");
+    expect(hasDirtyForm()).toBe(true);
+    unmount();
+    expect(hasDirtyForm()).toBe(false);
   });
 });
