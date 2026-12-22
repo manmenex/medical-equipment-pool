@@ -1,4 +1,5 @@
 import { invalidateOperationalData } from "@/lib/invalidateOperationalData";
+import type { SavedMovement } from "@/offline/offlineStore";
 import { noteSavedMovements } from "@/offline/snapshot";
 import { api } from "@/services/api";
 import type {
@@ -271,14 +272,29 @@ export async function moveJobWard(transactionIds: string[], wardId: string, reas
 // Owner Governance 2026-11-27 (D28): audited undo / void / change-device /
 // switch-action (docs/api/transactions.md). The server is the authority for
 // permission, window and state guards; callers surface its message.
+/** Bring this device's offline copy in step with a correction at once. */
+function noteCorrection(data: CorrectionOut): void {
+  void noteSavedMovements(
+    [data.transaction, data.new_transaction].flatMap((t): SavedMovement[] => {
+      if (!t?.equipment) return [];
+      if (t.status === "open") {
+        return [{ type: "dispatch", transaction_id: t.id, equipment_id: t.equipment.id, ward_id: t.ward_id, borrowed_at: t.borrowed_at, checks: t.dispatch_checks }];
+      }
+      return [{ type: "state", equipment_id: t.equipment.id, status: t.equipment.status }];
+    }),
+  );
+}
+
 export async function undoTransaction(transactionId: string): Promise<CorrectionOut> {
   const data = (await api.post<CorrectionOut>(`/transactions/${transactionId}/undo`)).data;
+  noteCorrection(data);
   void invalidateOperationalData();
   return data;
 }
 
 export async function voidTransaction(transactionId: string, reason: string): Promise<CorrectionOut> {
   const data = (await api.post<CorrectionOut>(`/transactions/${transactionId}/void`, { reason })).data;
+  noteCorrection(data);
   void invalidateOperationalData();
   return data;
 }
@@ -290,6 +306,7 @@ export async function editTransactionChecks(
   event: "dispatch" | "receipt",
 ): Promise<CorrectionOut> {
   const data = (await api.post<CorrectionOut>(`/transactions/${transactionId}/edit-checks`, { reason, event, checks })).data;
+  noteCorrection(data);
   void invalidateOperationalData();
   return data;
 }
@@ -299,6 +316,7 @@ export async function changeTransactionDevice(
   payload: { reason: string; equipment_id: string; acknowledge_status_warning?: boolean }
 ): Promise<CorrectionOut> {
   const data = (await api.post<CorrectionOut>(`/transactions/${transactionId}/change-device`, payload)).data;
+  noteCorrection(data);
   void invalidateOperationalData();
   return data;
 }
@@ -308,6 +326,7 @@ export async function switchTransactionAction(
   payload: { reason: string; outcome?: ReceiptOutcome; defect_reason?: string; ward_id?: string }
 ): Promise<CorrectionOut> {
   const data = (await api.post<CorrectionOut>(`/transactions/${transactionId}/switch-action`, payload)).data;
+  noteCorrection(data);
   void invalidateOperationalData();
   return data;
 }

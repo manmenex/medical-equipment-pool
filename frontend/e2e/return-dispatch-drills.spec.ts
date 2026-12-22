@@ -82,6 +82,7 @@ test("j: received and dispatched again on another phone -> this phone receives t
   await ackStaleIfShown(b);
   await scan(b, code);
   await expect(b.getByRole("button", { name: `แก้ไข ${code}` })).toBeVisible();
+  await b.getByLabel("ชื่อผู้ส่งคืน").fill("Drill Sender");
   await b.getByRole("button", { name: /^ยืนยันการรับคืน \(1 เครื่อง\)$/ }).click();
   await expect(b.getByText(DISPATCHED)).toBeVisible();
   expect(await equipmentStatus(api, token, code)).toBe("available_at_pool");

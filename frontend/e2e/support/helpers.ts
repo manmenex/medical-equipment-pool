@@ -138,6 +138,10 @@ export async function expectSavedLocally(page: Page): Promise<void> {
 export async function receiveByBcm(page: Page, code: string, outcome: "usable" | "defective" = "usable"): Promise<void> {
   await goTo(page, "รับคืน");
   await ackStaleIfShown(page);
+  // D65: the returning ward and the sender's name are required.
+  await page.getByLabel("ค้นหาหอผู้ป่วย").fill(WARD_1);
+  await page.getByRole("listbox").getByRole("button", { name: WARD_1, exact: true }).click();
+  await page.getByLabel("ชื่อผู้ส่งคืน").fill("Drill Sender");
   await page.getByLabel("รหัส BCM").fill(code);
   await page.getByLabel("รหัส BCM").press("Enter");
   await page.getByRole("button", { name: `แก้ไข ${code}` }).click();

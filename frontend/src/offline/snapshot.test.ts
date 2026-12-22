@@ -199,6 +199,14 @@ describe("saves made on this device (Owner 2026-12-22)", () => {
     expect(await listRefs("ref_open_tx")).toMatchObject([{ id: "t9" }]);
   });
 
+  it("an undone dispatch puts the device back at once", async () => {
+    await refreshSnapshot();
+    await noteSavedMovements([dispatchMove]);
+    await noteSavedMovements([{ type: "state", equipment_id: "e1", status: "available_at_pool" }]);
+    expect(await listRefs("ref_equipment")).toMatchObject([{ status: "available_at_pool" }]);
+    expect(await listRefs("ref_open_tx")).toEqual([]);
+  });
+
   it("writes nothing for a device that is not in the copy (wiped at logout)", async () => {
     await noteSavedMovements([dispatchMove]);
     expect(await listRefs("ref_open_tx")).toEqual([]);

@@ -121,6 +121,14 @@ async function pickWard(user: ReturnType<typeof userEvent.setup>, query: string)
   await user.click(within(await screen.findByRole("listbox")).getByRole("button"));
 }
 
+/** D65: fill the returning ward and the sender's name when the test has not done so. */
+async function completeReceiptForm(user: ReturnType<typeof userEvent.setup>) {
+  const ward = (await screen.findByLabelText("ค้นหาหอผู้ป่วย")) as HTMLInputElement;
+  if (!ward.value) await pickWard(user, "Ward A");
+  const sender = screen.getByLabelText("ชื่อผู้ส่งคืน") as HTMLInputElement;
+  if (!sender.value) await user.type(sender, "คุณมาลี");
+}
+
 describe("receipt screen", () => {
   it("has the green page colour identity on title, card and confirm button", async () => {
     renderPage();
@@ -187,6 +195,7 @@ describe("receipt screen", () => {
     await screen.findByRole("button", { name: "แก้ไข BCM002" });
     expect(screen.queryByText(/ค้าง Ward|ต่างหอ|ไม่ใช่หอ/)).not.toBeInTheDocument();
 
+    await completeReceiptForm(user);
     await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
     await waitFor(() => expect(receiptBatch).toHaveBeenCalled());
     expect(receiptBatch.mock.calls[0][0]).toEqual({
@@ -233,15 +242,17 @@ describe("receipt screen", () => {
     expect(within(panel).getByText("ห้ามใส่ HN/ชื่อผู้ป่วย")).toBeInTheDocument();
     await user.click(within(panel).getByRole("button", { name: "เสร็จ" }));
 
+    await completeReceiptForm(user);
     await user.click(screen.getByRole("button", { name: /ยืนยันการรับคืน/ }));
     expect(receiptBatch).not.toHaveBeenCalled();
-    expect(await screen.findByText(/กรุณาระบุเหตุผลที่เสีย/)).toBeInTheDocument();
+    expect(await screen.findByText("ยังไม่ได้บันทึกทั้ง 1 เครื่อง: กรุณาระบุเหตุผลที่เสียของ BCM001")).toBeInTheDocument();
 
     // The panel of the offending item reopens so the reason can be entered.
     const again = screen.getByRole("group", { name: "แก้ไข BCM001" });
     await user.click(within(again).getByRole("button", { name: "Pole Clamp หัก" }));
     await user.type(within(again).getByRole("textbox", { name: /เหตุผลที่เสีย/ }), "; ตกพื้น");
     await user.click(within(again).getByRole("button", { name: "เสร็จ" }));
+    await completeReceiptForm(user);
     await user.click(screen.getByRole("button", { name: /ยืนยันการรับคืน/ }));
     await waitFor(() => expect(receiptBatch).toHaveBeenCalledTimes(1));
     expect(receiptBatch.mock.calls[0][0].items[0]).toMatchObject({
@@ -255,6 +266,7 @@ describe("receipt screen", () => {
     const user = userEvent.setup();
     renderPage();
     await addBcm(user, "BCM001");
+    await completeReceiptForm(user);
     await user.click(await screen.findByRole("button", { name: /ยืนยันการรับคืน/ }));
     await waitFor(() => expect(receiptBatch).toHaveBeenCalledTimes(1));
     expect(receiptBatch.mock.calls[0][0].items[0]).not.toHaveProperty("defect_reason");
@@ -276,6 +288,7 @@ describe("receipt screen", () => {
     await user.click(within(panel).getByRole("button", { name: "เสร็จ" }));
     expect(screen.getByRole("button", { name: "แก้ไข CRYO1" })).toHaveTextContent("Cuff 2/3");
 
+    await completeReceiptForm(user);
     await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
     await waitFor(() => expect(receiptBatch).toHaveBeenCalled());
     const item = receiptBatch.mock.calls[0][0].items[0];
@@ -296,6 +309,7 @@ describe("receipt screen", () => {
     await user.click(within(panel).getByLabelText("Knee"));
     await user.click(within(panel).getByLabelText("Ankle"));
     await user.click(within(panel).getByRole("button", { name: "เสร็จ" }));
+    await completeReceiptForm(user);
     await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
     await waitFor(() => expect(receiptBatch).toHaveBeenCalled());
     expect(receiptBatch.mock.calls[0][0].items[0].cuffs_returned).toEqual({ back_hip_rib: 0, knee: 0, shoulder: 0, ankle: 0 });
@@ -315,6 +329,7 @@ describe("receipt screen", () => {
     await addBcm(user, "BCM001");
     await addBcm(user, "CRYO1");
     await screen.findByRole("button", { name: "แก้ไข CRYO1" });
+    await completeReceiptForm(user);
     await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (2 เครื่อง)" }));
     expect(await screen.findByText("✓ BCM001 (RX-9)")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "แก้ไข BCM001" })).not.toBeInTheDocument();
@@ -373,6 +388,7 @@ describe("review fixes", () => {
     renderPage();
     await addBcm(user, "BCM001");
     await screen.findByRole("button", { name: "แก้ไข BCM001" });
+    await completeReceiptForm(user);
     await user.dblClick(screen.getByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
     expect(receiptBatch).toHaveBeenCalledTimes(1);
     release({ total: 1, succeeded: 1, failed: 0, results: [{ index: 0, ok: true, equipment_id: "e1", transaction_id: "t1", transaction_no: "RX-1", cuffs_outstanding: null, error: null }] });
@@ -418,6 +434,7 @@ describe("D28 prevention and undo (receipt)", () => {
     await screen.findByRole("button", { name: "แก้ไข BCM001" });
     await addBcm(user, "FREE1");
     await screen.findByText("⚠ อยู่ในคลัง");
+    await completeReceiptForm(user);
     await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
     await waitFor(() => expect(receiptBatch).toHaveBeenCalledTimes(1));
     expect(JSON.stringify(receiptBatch.mock.calls[0][0])).not.toContain("f1");
@@ -443,6 +460,7 @@ describe("D28 prevention and undo (receipt)", () => {
     renderPage();
     await addBcm(user, "BCM001");
     await screen.findByRole("button", { name: "แก้ไข BCM001" });
+    await completeReceiptForm(user);
     await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
     await screen.findByRole("button", { name: "บันทึกแล้ว · เลิกทำ (0:30)" });
     expect(screen.getByRole("button", { name: "เปลี่ยนเครื่อง" })).toBeInTheDocument();
@@ -456,6 +474,7 @@ describe("D28 prevention and undo (receipt)", () => {
     renderPage();
     await addBcm(user, "BCM001");
     await screen.findByRole("button", { name: "แก้ไข BCM001" });
+    await completeReceiptForm(user);
     await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
     await user.click(await screen.findByRole("button", { name: "บันทึกแล้ว · เลิกทำ (0:30)" }));
     await waitFor(() => expect(undoTransaction).toHaveBeenCalledWith("x"));
@@ -481,6 +500,7 @@ describe("D28 partial undo (receipt)", () => {
     await screen.findByRole("button", { name: "แก้ไข BCM001" });
     await addBcm(user, "BCM002");
     await screen.findByRole("button", { name: "แก้ไข BCM002" });
+    await completeReceiptForm(user);
     await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (2 เครื่อง)" }));
     await user.click(await screen.findByRole("button", { name: /บันทึกแล้ว · เลิกทำ/ }));
     expect(await screen.findByText("✗ BCM002: หมดเวลาเลิกทำ")).toBeInTheDocument();
@@ -557,6 +577,7 @@ describe("outdated data on this phone (Owner 2026-12-22)", () => {
     active = [tx("t1-new", EQ.BCM001, "ward-2")]; // received and dispatched again elsewhere
     getDispatchCheck.mockResolvedValue({ checklist_kind: "standard", open_transaction_id: "t1-new" });
     await addBcm(user, "BCM001");
+    await completeReceiptForm(user);
     await user.click(await screen.findByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
     await waitFor(() => expect(receiptBatch).toHaveBeenCalledTimes(1));
     expect(receiptBatch.mock.calls[0][0].items[0].transaction_id).toBe("t1-new");
@@ -569,6 +590,7 @@ describe("outdated data on this phone (Owner 2026-12-22)", () => {
     await screen.findByRole("button", { name: "แก้ไข BCM001" });
     active = [];
     receiptBatch.mockResolvedValueOnce(refused("TRANSACTION_ALREADY_RETURNED"));
+    await completeReceiptForm(user);
     await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
     expect(await screen.findByText(/BCM001 มีการรับคืนไปแล้ว ไม่ต้องรับซ้ำ/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "แก้ไข BCM001" })).not.toBeInTheDocument();
@@ -581,9 +603,11 @@ describe("outdated data on this phone (Owner 2026-12-22)", () => {
     await screen.findByRole("button", { name: "แก้ไข BCM001" });
     active = [tx("t1-new", EQ.BCM001, "ward-2")];
     receiptBatch.mockResolvedValueOnce(refused("TRANSACTION_ALREADY_RETURNED"));
+    await completeReceiptForm(user);
     await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
     expect(await screen.findByText(/จ่ายใหม่ไป Ward B/)).toBeInTheDocument();
     expect(receiptBatch).toHaveBeenCalledTimes(1);
+    await completeReceiptForm(user);
     await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
     await waitFor(() => expect(receiptBatch).toHaveBeenCalledTimes(2));
     expect(receiptBatch.mock.calls[1][0].items[0].transaction_id).toBe("t1-new");
@@ -599,6 +623,7 @@ describe("outdated data on this phone (Owner 2026-12-22)", () => {
     getDispatchCheck.mockResolvedValue({ checklist_kind: "standard", open_transaction_id: "t1-new" });
     await addBcm(user, "BCM001");
     expect(await screen.findByText(/จ่ายใหม่ไป Ward B/)).toBeInTheDocument();
+    await completeReceiptForm(user);
     await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
     await waitFor(() => expect(receiptBatch).toHaveBeenCalledTimes(1));
     expect(receiptBatch.mock.calls[0][0].items[0].transaction_id).toBe("t1-new");
@@ -614,5 +639,35 @@ describe("outdated data on this phone (Owner 2026-12-22)", () => {
     await addBcm(user, "FREE1");
     expect(await screen.findByRole("button", { name: "แก้ไข FREE1" })).toBeInTheDocument();
     expect(screen.queryByText("⚠ อยู่ในคลัง")).not.toBeInTheDocument();
+  });
+});
+
+describe("D65: a receipt needs the returning ward and the sender's name", () => {
+  it("saves nothing and says what is missing, then saves when both are filled in", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await addBcm(user, "BCM001");
+    const confirm = await screen.findByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" });
+    await user.click(confirm);
+    expect(screen.getByText("ยังไม่ได้บันทึก: กรุณาเลือกหอผู้ป่วยที่ส่งคืน และใส่ชื่อผู้ส่งคืน")).toBeInTheDocument();
+    await pickWard(user, "Ward A");
+    await user.type(screen.getByLabelText("ชื่อผู้ส่งคืน"), "   ");
+    await user.click(confirm);
+    expect(screen.getByText("ยังไม่ได้บันทึก: กรุณาใส่ชื่อผู้ส่งคืน")).toBeInTheDocument();
+    expect(receiptBatch).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText("ชื่อผู้ส่งคืน"), "คุณมาลี");
+    expect(screen.queryByText(/ยังไม่ได้บันทึก/)).not.toBeInTheDocument();
+    await user.click(confirm);
+    await waitFor(() => expect(receiptBatch).toHaveBeenCalledTimes(1));
+  });
+
+  it("changing the ward keeps the sender's name (Owner 2026-12-22)", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await pickWard(user, "Ward A");
+    await user.type(screen.getByLabelText("ชื่อผู้ส่งคืน"), "คุณมาลี");
+    await user.clear(screen.getByLabelText("ค้นหาหอผู้ป่วย"));
+    await pickWard(user, "Ward B");
+    expect(screen.getByLabelText("ชื่อผู้ส่งคืน")).toHaveValue("คุณมาลี");
   });
 });

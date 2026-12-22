@@ -597,7 +597,9 @@ export type SavedMovement =
       borrowed_at: string;
       checks?: { kind: string; cuffs?: unknown } | null;
     }
-  | { type: "receipt"; transaction_id: string; outcome: "usable" | "defective" };
+  | { type: "receipt"; transaction_id: string; outcome: "usable" | "defective" }
+  /** A correction (undo, void, ...): the device's state as the server now reports it. */
+  | { type: "state"; equipment_id: string; status: string };
 
 /**
  * Put accepted dispatches/receipts into the offline copy at once, so losing the network
@@ -626,6 +628,13 @@ export async function applySavedMovements(moves: SavedMovement[]): Promise<void>
           cuffs_issued: m.checks?.kind === "cryo_cuff" ? (m.checks.cuffs ?? null) : null,
         });
         await equipment.put({ ...eq, status: "issued_to_ward" });
+      } else if (m.type === "state") {
+        const eq = await equipment.get(m.equipment_id);
+        if (!eq) continue;
+        if (m.status !== "issued_to_ward") {
+          for (const t of await open.getAll()) if (t.equipment_id === m.equipment_id) await open.delete(t.id);
+        }
+        await equipment.put({ ...eq, status: m.status });
       } else {
         const t = await open.get(m.transaction_id);
         if (!t) continue; // unknown or already closed here: the refresh decides

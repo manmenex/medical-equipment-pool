@@ -149,6 +149,12 @@ async function addBcm(user: ReturnType<typeof userEvent.setup>, bcm: string) {
   await user.type(screen.getByLabelText("รหัส BCM"), `${bcm}{Enter}`);
 }
 
+/** D65: the inline receipt needs the sender's name. */
+async function fillSender(user: ReturnType<typeof userEvent.setup>) {
+  const sender = within(screen.getByRole("dialog")).getByLabelText("ชื่อผู้ส่งคืน") as HTMLInputElement;
+  if (!sender.value) await user.type(sender, "คุณมาลี");
+}
+
 describe("dispatch screen layout", () => {
   it("has the blue page colour identity on title, card and confirm button", async () => {
     renderPage();
@@ -317,7 +323,7 @@ describe("status warnings (PR31) and acknowledgement payload", () => {
   });
 
   it("shows the warning text inside the edit panel", async () => {
-    checkFor.e1 = { status: "issued_to_ward", warning: "already_dispatched", current_ward_name: "Ward Z", open_transaction_id: "tx-open" };
+    checkFor.e1 = { status: "issued_to_ward", warning: "already_dispatched", current_ward_id: "ward-2", current_ward_name: "Ward Z", open_transaction_id: "tx-open" };
     const user = userEvent.setup();
     renderPage();
     await addBcm(user, "BCM001");
@@ -673,7 +679,7 @@ describe("demo/loan devices (PR33)", () => {
 
 describe("D28 prevention and undo (dispatch)", () => {
   it("offers a one-tap switch to receipt when the device is still out at a ward", async () => {
-    checkFor.e1 = { status: "issued_to_ward", warning: "already_dispatched", current_ward_name: "Ward Z", open_transaction_id: "tx-open" };
+    checkFor.e1 = { status: "issued_to_ward", warning: "already_dispatched", current_ward_id: "ward-2", current_ward_name: "Ward Z", open_transaction_id: "tx-open" };
     const user = userEvent.setup();
     renderPage();
     await addBcm(user, "BCM001");
@@ -700,10 +706,12 @@ describe("D28 prevention and undo (dispatch)", () => {
     await user.click(within(dlg).getByRole("button", { name: "เสีย" }));
     // D41: the reason is required before the receipt is sent.
     await user.click(within(dlg).getByRole("button", { name: "ยืนยันการรับคืน" }));
+    expect(within(dlg).getByRole("alert")).toHaveTextContent("กรุณาใส่ชื่อผู้ส่งคืน");
+    await user.type(within(dlg).getByLabelText("ชื่อผู้ส่งคืน"), "Nurse N");
+    await user.click(within(dlg).getByRole("button", { name: "ยืนยันการรับคืน" }));
     expect(receiptBatch).not.toHaveBeenCalled();
     expect(within(dlg).getByRole("alert")).toHaveTextContent("กรุณาระบุเหตุผลที่เสีย");
     await user.click(within(dlg).getByRole("button", { name: "จอแตก/หน้าจอเสีย" }));
-    await user.type(within(dlg).getByLabelText("ชื่อผู้ส่งคืน"), "Nurse N");
     await user.click(within(dlg).getByRole("button", { name: "ยืนยันการรับคืน" }));
     await waitFor(() => expect(receiptBatch).toHaveBeenCalledTimes(1));
     const payload = receiptBatch.mock.calls[0][0];
@@ -725,13 +733,36 @@ describe("D28 prevention and undo (dispatch)", () => {
     expect(sent.items.find((i: { equipment_id: string }) => i.equipment_id === "e1").acknowledge_status_warning).toBeUndefined();
   });
 
+  it("asks before a menu link throws away devices that were not confirmed", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const link = Object.assign(document.createElement("a"), { href: "/return" });
+    const followed = vi.fn((e: Event) => e.preventDefault());
+    link.addEventListener("click", followed);
+    document.body.append(link);
+    const user = userEvent.setup();
+    renderPage();
+    link.click(); // nothing scanned: no question
+    expect(followed).toHaveBeenCalledTimes(1);
+    await addBcm(user, "BCM001");
+    await screen.findByRole("button", { name: "แก้ไข BCM001" });
+    link.click();
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("ยังไม่ได้กดยืนยัน 1 เครื่อง"));
+    expect(followed).toHaveBeenCalledTimes(1);
+    confirm.mockReturnValue(true);
+    link.click();
+    expect(followed).toHaveBeenCalledTimes(2);
+    link.remove();
+    confirm.mockRestore();
+  });
+
   it("keeps the modal open with the error when the receipt fails", async () => {
-    checkFor.e1 = { status: "issued_to_ward", warning: "already_dispatched", current_ward_name: "Ward Z", open_transaction_id: "tx-open" };
+    checkFor.e1 = { status: "issued_to_ward", warning: "already_dispatched", current_ward_id: "ward-2", current_ward_name: "Ward Z", open_transaction_id: "tx-open" };
     receiptBatch.mockResolvedValue({ total: 1, succeeded: 0, failed: 1, results: [{ index: 0, ok: false, equipment_id: "e1", transaction_id: null, transaction_no: null, cuffs_outstanding: null, error: { code: "X", message: "รับคืนไม่ได้", status: 409 } }] });
     const user = userEvent.setup();
     renderPage();
     await addBcm(user, "BCM001");
     await user.click(await screen.findByRole("button", { name: "รับคืนแทน" }));
+    await fillSender(user);
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "ยืนยันการรับคืน" }));
     expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent("รับคืนไม่ได้");
     expect(screen.getByText(/รับคืนแทน\?/)).toBeInTheDocument();
@@ -747,7 +778,7 @@ describe("D28 prevention and undo (dispatch)", () => {
   });
 
   it("scanning a listed device again shows its present status (received on another phone meanwhile)", async () => {
-    checkFor.e1 = { status: "issued_to_ward", warning: "already_dispatched", dispatchable: true, requires_acknowledgement: true, current_ward_name: "Ward B", open_transaction_id: "t1" };
+    checkFor.e1 = { status: "issued_to_ward", warning: "already_dispatched", current_ward_id: "ward-2", dispatchable: true, requires_acknowledgement: true, current_ward_name: "Ward B", open_transaction_id: "t1" };
     const user = userEvent.setup();
     renderPage();
     await addBcm(user, "BCM001");
@@ -787,7 +818,7 @@ describe("D28 prevention and undo (dispatch)", () => {
 
 describe("inline receipt of a Cryo-Cuff", () => {
   it("lets the operator enter a partial cuff return, defaulting to the issued cuffs", async () => {
-    checkFor.c1 = { status: "issued_to_ward", warning: "already_dispatched", checklist_kind: "cryo_cuff", current_ward_name: "Ward Z", open_transaction_id: "tx-c" };
+    checkFor.c1 = { status: "issued_to_ward", warning: "already_dispatched", current_ward_id: "ward-2", checklist_kind: "cryo_cuff", current_ward_name: "Ward Z", open_transaction_id: "tx-c" };
     listActiveBorrows.mockResolvedValue([
       {
         id: "tx-c",
@@ -805,6 +836,7 @@ describe("inline receipt of a Cryo-Cuff", () => {
     expect(knee).toHaveValue(2);
     await user.clear(knee);
     await user.type(knee, "1");
+    await fillSender(user);
     await user.click(within(dlg).getByRole("button", { name: "ยืนยันการรับคืน" }));
     await waitFor(() => expect(receiptBatch).toHaveBeenCalledTimes(1));
     expect(receiptBatch.mock.calls[0][0].items[0]).toMatchObject({

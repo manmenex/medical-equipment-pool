@@ -16,11 +16,12 @@ import { OfflineStaleGate } from "@/components/OfflineStaleGate";
 import { UNDO_WINDOW_SECONDS, UndoToast, type UndoTarget } from "@/components/entry/UndoToast";
 import { DeviceRow } from "@/components/entry/DeviceRow";
 import { useDirtyForm } from "@/hooks/useDirtyForm";
+import { useLeaveWarning } from "@/hooks/useLeaveWarning";
 import { useItemPanel } from "@/hooks/useItemPanel";
 import { useOfflineMode } from "@/hooks/useOfflineMode";
 import { cachedChecklistKind, effectiveCachedEquipment, enqueueOfflineDispatch, LocalOpError } from "@/offline/localOps";
 import { OfflineStoreError } from "@/offline/offlineStore";
-import { settleUnsent, touchesDevice, UNSENT_DEVICE_MESSAGE } from "@/offline/syncWorker";
+import { hasQueuedReceipt, QUEUED_RECEIPT_MESSAGE, settleUnsent, touchesDevice, UNSENT_DEVICE_MESSAGE } from "@/offline/syncWorker";
 import { apiErrorMessage, saveErrorMessage } from "@/services/api";
 import { dispatchBatch, type DispatchBatchItem } from "@/services/borrow";
 import { batchErrorText, defaultChecks } from "@/services/checks";
@@ -117,6 +118,7 @@ export function BorrowPage() {
   const itemsRef = useRef<DispatchItem[]>([]);
   itemsRef.current = items;
   useDirtyForm(items.length > 0);
+  useLeaveWarning(items.length);
 
   const addEquipment = useCallback(
     async (eq: Pick<Equipment, "id" | "bcm_code" | "equipment_name" | "status" | "asset_number" | "equipment_source" | "returned_to_owner_at">) => {
@@ -167,7 +169,7 @@ export function BorrowPage() {
         return problem(label, "ปลดระวางแล้ว", m);
       }
       const kind: ChecklistKind = check?.checklist_kind ?? (offline ? await cachedChecklistKind(eq.id) : "standard");
-      setNotice(null);
+      setNotice((await hasQueuedReceipt(check?.open_transaction_id)) ? `⚠ ${label} ${QUEUED_RECEIPT_MESSAGE}` : null);
       setInlineMsg(null);
       setDone([]);
       setItems((prev) =>
