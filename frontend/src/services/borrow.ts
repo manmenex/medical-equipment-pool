@@ -100,6 +100,8 @@ export interface BatchResponse {
 
 export interface DispatchBatchItem {
   equipment_id: string;
+  /** Kept across retries: the server recognises a repeat instead of recording it twice. */
+  client_id?: string;
   checks: Checks | null;
   acknowledge_status_warning?: boolean;
   expected_open_transaction_id?: string | null;

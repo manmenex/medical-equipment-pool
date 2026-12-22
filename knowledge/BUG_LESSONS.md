@@ -203,4 +203,6 @@ Format per entry: **Symptom** → **Cause** → **Fix** (PR) → **Prevent**.
 
 - **A stalled connection never became "offline" (2026-12-22).** The API client had no time limit, so a hung request spun forever and the offline mode, which starts only on a failed request, never started. Signing out without a connection also locked the user out. Lesson: every network call needs a time limit, and an action that needs the server to undo must warn when the server is unreachable.
 
+- **A save with a lost answer could not be repeated safely (2026-12-22).** Online batch saves had no identity, so confirming again after a timeout gave a conflict, or with an acknowledged warning re-dispatched the device over its own first save. Lesson: every write a person may repeat needs a client-made id that stays the same across retries, online and queued.
+
 - **A leak test failed by chance (2026-12-22).** The "no HN in clear" test searched for four digits, which a random UUID can contain. Lesson: when searching stored data for a secret, search for text that random ids and timestamps cannot contain; and read the match before re-running a failed leak test.

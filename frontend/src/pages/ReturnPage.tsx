@@ -364,7 +364,7 @@ export function ReturnPage() {
       setDone(ok);
       setItems(keep);
     } catch (err) {
-      setNotice(saveErrorMessage(err, "รับคืนเครื่องมือไม่สำเร็จ"));
+      setNotice(saveErrorMessage(err, "รับคืนเครื่องมือไม่สำเร็จ", { repeatIsSafe: true }));
     } finally {
       submittingRef.current = false;
       setSubmitting(false);

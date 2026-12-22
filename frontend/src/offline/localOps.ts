@@ -216,6 +216,8 @@ async function staleLocal(now: number): Promise<{ stale_context: boolean; snapsh
 }
 
 export interface OfflineDispatchInput {
+  /** The scanned item's own id, when an online attempt may already have used it. */
+  op_id?: string;
   equipment_id: string;
   ward_id: string;
   // Roadmap PR26: optional legacy values; the dispatch form no longer sends them.
@@ -265,6 +267,7 @@ export async function enqueueOfflineDispatch(input: OfflineDispatchInput): Promi
     }
   }
   const rec = await enqueueOperation(userId, {
+    ...(input.op_id ? { op_id: input.op_id } : {}),
     body: { ...(await baseEnvelope(userId, "dispatch", now)), dispatch },
     local,
     ...(hn_enc ? { hn_enc } : {}),

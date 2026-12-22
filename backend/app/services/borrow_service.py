@@ -169,8 +169,12 @@ async def borrow(
     dispatch_checks: StandardChecks | CryoCuffChecks | None = None,
     expected_status: EquipmentStatus | None = None,
     hn: str | None = None,
+    transaction_id: uuid.UUID | None = None,
     _commit: bool = True,
 ) -> BorrowTransaction:
+    # ``transaction_id``: an id made by the client for an online dispatch, so a repeat
+    # after a lost answer can be recognised (app.services.replay_service). The sync
+    # layer's ``client_op`` id takes precedence.
     # D28: ``_commit=False`` is for the correction services only (change
     # device / switch action), which must make the void and the corrected
     # event one atomic unit and commit once themselves.
@@ -287,7 +291,7 @@ async def borrow(
             id=(
                 (client_op.transaction_id_override or client_op.op_id)
                 if client_op is not None
-                else None
+                else transaction_id
             ),
             borrowed_at=borrowed_at,
             data={

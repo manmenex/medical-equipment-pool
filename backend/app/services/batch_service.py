@@ -16,6 +16,7 @@ from app.core.references import ensure_referenced_row_exists
 from app.crud import cuff as cuff_crud
 from app.crud import transaction as transaction_crud
 from app.models.master_data import Ward
+from app.models.transaction import ReceiptOutcome
 from app.schemas.batch import (
     BatchItemError,
     BatchItemResult,
@@ -24,7 +25,7 @@ from app.schemas.batch import (
     ReceiptBatchRequest,
 )
 from app.schemas.checklist import CuffCounts
-from app.services import borrow_service
+from app.services import borrow_service, replay_service
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +53,18 @@ def _unexpected(index: int, equipment_id: str | None) -> BatchItemResult:
     )
 
 
+async def _saved(db: AsyncSession, index: int, tx) -> BatchItemResult:
+    tx_id, tx_no, eq_id = tx.id, tx.transaction_no, str(tx.equipment_id)
+    return BatchItemResult(
+        index=index,
+        ok=True,
+        equipment_id=eq_id,
+        transaction_id=str(tx_id),
+        transaction_no=tx_no,
+        cuffs_outstanding=await _outstanding(db, tx_id),
+    )
+
+
 def _response(results: list[BatchItemResult]) -> BatchResponse:
     ok = sum(1 for r in results if r.ok)
     return BatchResponse(total=len(results), succeeded=ok, failed=len(results) - ok, results=results)
@@ -71,7 +84,27 @@ async def dispatch_batch(
     results: list[BatchItemResult] = []
     for index, item in enumerate(payload.items):
         equipment_id = str(item.equipment_id)
+
+        async def saved_before(item=item, equipment_id=equipment_id):
+            return await replay_service.find_saved_dispatch(
+                db,
+                client_id=item.client_id,
+                user_id=user_id,
+                equipment_id=equipment_id,
+                ward_id=str(payload.ward_id),
+                ward_contact_name=payload.ward_contact_name,
+                notes=payload.note,
+                checks=item.checks,
+                hn=item.hn,
+            )
+
         try:
+            # Before the write: with ``acknowledge_status_warning`` a repeat would
+            # otherwise re-dispatch the device and close its own first save.
+            previous = await saved_before()
+            if previous is not None:
+                results.append(await _saved(db, index, previous))
+                continue
             tx = await borrow_service.borrow(
                 db,
                 equipment_id=equipment_id,
@@ -92,6 +125,7 @@ async def dispatch_batch(
                 dispatch_checks=item.checks,
                 expected_status=item.expected_status,
                 hn=item.hn,
+                transaction_id=item.client_id,
             )
             tx_id, tx_no = tx.id, tx.transaction_no
             results.append(
@@ -106,7 +140,11 @@ async def dispatch_batch(
             )
         except DomainError as exc:
             await db.rollback()
-            results.append(_failure(index, equipment_id, exc))
+            # The first request may have committed while this one was running.
+            previous = await saved_before()
+            results.append(
+                await _saved(db, index, previous) if previous is not None else _failure(index, equipment_id, exc)
+            )
         except Exception:
             await db.rollback()
             logger.exception("dispatch-batch item %s failed unexpectedly", index)
@@ -127,6 +165,21 @@ async def receipt_batch(
     results: list[BatchItemResult] = []
     for index, item in enumerate(payload.items):
         equipment_id = str(item.equipment_id) if item.equipment_id else None
+
+        async def saved_before(item=item):
+            return await replay_service.find_saved_receipt(
+                db,
+                transaction_id=item.transaction_id,
+                user_id=user_id,
+                receipt_outcome=item.receipt_outcome,
+                receipt_ward_id=payload.ward_id,
+                ward_contact_name=payload.ward_contact_name,
+                notes=payload.note,
+                checks=item.checks,
+                cuffs_returned=item.cuffs_returned,
+                defect_reason=item.defect_reason if item.receipt_outcome == ReceiptOutcome.DEFECTIVE else None,
+            )
+
         try:
             if item.transaction_id is not None:
                 transaction_id = item.transaction_id
@@ -162,7 +215,11 @@ async def receipt_batch(
             )
         except DomainError as exc:
             await db.rollback()
-            results.append(_failure(index, equipment_id, exc))
+            # The first request may have committed while this one was running.
+            previous = await saved_before()
+            results.append(
+                await _saved(db, index, previous) if previous is not None else _failure(index, equipment_id, exc)
+            )
         except Exception:
             await db.rollback()
             logger.exception("receipt-batch item %s failed unexpectedly", index)

@@ -36,6 +36,12 @@ import type { Checks, ChecklistKind, Equipment, EquipmentSource } from "@/types"
 // operations (offline). Roadmap PR31 (D8): status warnings are confirmed by the
 // operator pressing the big confirm button (acknowledge + expected_* sent).
 export interface DispatchItem {
+  /**
+   * Made once per scanned item and sent with every attempt, online or queued, so pressing
+   * confirm again after a lost answer never records the dispatch twice. Absent where the
+   * browser cannot make one (plain http).
+   */
+  clientId?: string;
   equipmentId: string;
   bcm: string;
   name: string;
@@ -49,6 +55,8 @@ export interface DispatchItem {
   source?: EquipmentSource;
   error?: string;
 }
+
+const newClientId = () => globalThis.crypto?.randomUUID?.();
 
 const problem = (code: string, reason: string, message: string): ScanOutcome => ({ code, problem: reason, message });
 
@@ -150,6 +158,7 @@ export function BorrowPage() {
           : [
               ...prev,
               {
+                clientId: newClientId(),
                 equipmentId: eq.id,
                 bcm: label,
                 name: eq.equipment_name,
@@ -249,6 +258,7 @@ export function BorrowPage() {
         i.equipmentId === id && i.check
           ? {
               ...i,
+              clientId: newClientId(), // dispatched again after that receipt: a new entry
               error: undefined,
               check: {
                 ...i.check,
@@ -284,6 +294,7 @@ export function BorrowPage() {
         for (const it of sent) {
           try {
             await enqueueOfflineDispatch({
+              op_id: it.clientId,
               equipment_id: it.equipmentId,
               ward_id: wardId,
               notes: note || undefined,
@@ -309,6 +320,7 @@ export function BorrowPage() {
 
       const payloadItems: DispatchBatchItem[] = sent.map((it) => {
         const base: DispatchBatchItem = { equipment_id: it.equipmentId, checks: it.checks };
+        if (it.clientId) base.client_id = it.clientId;
         if (it.hn.trim()) base.hn = it.hn.trim();
         if (isWarning(it.check)) {
           return {
@@ -340,7 +352,11 @@ export function BorrowPage() {
             okLabels.push(sent[i].bcm);
           }
         } else {
-          keep.push({ ...sent[i], error: batchErrorText(r?.error?.code, r?.error?.message) });
+          // Refused: this id is unused or belongs to a save with other content, so the next
+          // attempt is a new entry. An unexpected error may have followed a commit: keep the
+          // id, so the server can recognise the repeat.
+          const refused = !!r?.error && r.error.code !== "INTERNAL_ERROR";
+          keep.push({ ...sent[i], ...(refused ? { clientId: newClientId() } : {}), error: batchErrorText(r?.error?.code, r?.error?.message) });
           const code = r?.error?.code;
           if (code === "DISPATCH_STATUS_WARNING" || code === "DISPATCH_WARNING_STALE" || code === "EQUIPMENT_STATUS_CHANGED") {
             refresh.push(sent[i].equipmentId);
@@ -374,7 +390,7 @@ export function BorrowPage() {
         }),
       );
     } catch (err) {
-      setNotice(saveErrorMessage(err, "เบิกเครื่องมือไม่สำเร็จ"));
+      setNotice(saveErrorMessage(err, "เบิกเครื่องมือไม่สำเร็จ", { repeatIsSafe: true }));
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
