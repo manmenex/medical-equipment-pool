@@ -259,11 +259,11 @@ Test-Case 'host watch: a silent tool is not reported as down' {
     Assert-True ($null -eq (Get-MepHungContainer -Facts $silent -UnhealthyRuns @{ backend = 9; frontend = 0 } -RestartTimes @())) 'nothing restarted while Docker is silent'
 }
 
-Test-Case 'docker restart: five minutes of silence and no site, at most twice a day' {
+Test-Case 'docker restart: ten minutes of silence and no site, at most twice a day' {
     $now = [datetime]::Parse('2026-12-22T08:00:00Z').ToUniversalTime()
     $due = { param($Since, $Runs, $Times) Test-MepDockerRestartDue -StuckSince $Since -StuckRuns $Runs -RestartTimes $Times -Now $now }
-    Assert-True (& $due '2026-12-22T07:55:00Z' 5 @()) 'five minutes'
-    Assert-True (-not (& $due '2026-12-22T07:56:00Z' 5 @())) 'four minutes'
+    Assert-True (& $due '2026-12-22T07:50:00Z' 5 @()) 'ten minutes'
+    Assert-True (-not (& $due '2026-12-22T07:51:00Z' 9 @())) 'nine minutes'
     Assert-True (-not (& $due '2026-12-22T07:00:00Z' 4 @())) 'an old start but too few looks (host asleep)'
     Assert-True (-not (& $due '2026-12-22T07:50:00Z' 9 @('2026-12-22T07:45:00Z'))) 'the first restart may still be running'
     Assert-True (& $due '2026-12-22T07:50:00Z' 9 @('2026-12-22T07:39:00Z')) 'the first restart did not help'
