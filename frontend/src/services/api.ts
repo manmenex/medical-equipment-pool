@@ -2,7 +2,7 @@ import axios, { AxiosError } from "axios";
 
 import { captureFromResponseHeaders } from "@/offline/serverTime";
 import { isUnreachableError, setMarkedOffline } from "@/services/connectivity";
-import { useAuthStore } from "@/store/authStore";
+import { tokenUserId, useAuthStore } from "@/store/authStore";
 import type { ApiError } from "@/types";
 
 export const api = axios.create({
@@ -60,19 +60,36 @@ export function resetRefreshState(): void {
 type RefreshOutcome = { kind: "token"; token: string } | { kind: "unreachable" } | { kind: "denied" };
 
 async function refreshAccessToken(): Promise<RefreshOutcome> {
+  const before = useAuthStore.getState();
+  // Signed out, or someone else signed in, while this was on its way: the answer belongs
+  // to a session that is over here and must not touch the current one.
+  const superseded = () => useAuthStore.getState().accessToken !== before.accessToken;
   try {
     const resp = await axios.post<{ access_token: string }>(
       "/api/v1/auth/refresh",
       {},
-      { withCredentials: true, timeout: READ_TIMEOUT_MS }
+      {
+        withCredentials: true,
+        timeout: READ_TIMEOUT_MS,
+        // Grants nothing: lets the server tell "ran out" from "revoked" when the cookie is gone (D63).
+        headers: before.accessToken ? { Authorization: `Bearer ${before.accessToken}` } : {},
+      }
     );
+    if (superseded()) return { kind: "denied" };
     const token = resp.data.access_token;
+    const sub = tokenUserId(token);
+    if (before.user && sub !== null && sub !== String(before.user.id)) {
+      // The browser's cookie now belongs to another user (signed in from another tab).
+      useAuthStore.getState().logout();
+      return { kind: "denied" };
+    }
     useAuthStore.getState().setAccessToken(token);
     transientFailures = 0;
     nextRefreshAllowedAt = 0;
     setMarkedOffline(false);
     return { kind: "token", token };
   } catch (err) {
+    if (superseded()) return { kind: "denied" };
     if (isUnreachableError(err)) {
       transientFailures += 1;
       const delay = Math.min(BACKOFF_BASE_MS * 2 ** (transientFailures - 1), BACKOFF_MAX_MS);

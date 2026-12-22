@@ -51,12 +51,15 @@ def create_access_token(user_id: str, role: str, auth_time: int | None = None, s
     )
 
 
-def create_refresh_token(user_id: str, auth_time: int | None = None, session_version: int = 0) -> str:
+def create_refresh_token(
+    user_id: str, auth_time: int | None = None, session_version: int = 0, family: str | None = None
+) -> str:
+    # ``fam`` (D63): the sign-in this token descends from; kept by every renewal.
     return _create_token(
         user_id,
         timedelta(days=settings.JWT_REFRESH_EXPIRE_DAYS),
         "refresh",
-        extra=_auth_time_extra(auth_time, {"sv": int(session_version)}),
+        extra=_auth_time_extra(auth_time, {"sv": int(session_version), "fam": family or str(uuid.uuid4())}),
     )
 
 

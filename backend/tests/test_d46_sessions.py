@@ -207,72 +207,164 @@ async def test_migration_0053_chain_and_ddl_and_model_agree():
 # --- D63: renewal while in use; expired is told apart from revoked ---
 
 
-def _refresh_token(user, *, age_days=0, left_days=30, version=None, kind="refresh"):
+class FakeRedis:
+    """Just enough Redis: real validation, instead of the fail-open path without one."""
+
+    def __init__(self):
+        self.data, self.ttls, self.down = {}, {}, False
+
+    def _up(self):
+        if self.down:
+            raise ConnectionError("redis down")
+
+    async def get(self, k):
+        self._up()
+        return self.data.get(k)
+
+    async def set(self, k, v, ex=None):
+        self._up()
+        self.data[k], self.ttls[k] = v, ex
+
+    async def ttl(self, k):
+        self._up()
+        return self.ttls.get(k, -2)
+
+    async def expire(self, k, s):
+        self._up()
+        self.ttls[k] = s
+
+    async def delete(self, k):
+        self._up()
+        self.data.pop(k, None)
+
+
+@pytest.fixture
+def fake_redis(monkeypatch):
+    from app.core import redis as redis_module
+
+    r = FakeRedis()
+    monkeypatch.setattr(redis_module, "get_redis", lambda: r)
+    monkeypatch.setattr(settings, "JWT_REFRESH_EXPIRE_DAYS", 30)
+    return r
+
+
+DAY = 86400
+
+
+def _token(redis, user, *, left_days=30.0, version=None, kind="refresh", **extra):
     import uuid
     from datetime import datetime, timedelta, timezone
 
     import jwt
 
-    now = datetime.now(timezone.utc)
-    return jwt.encode(
-        {
-            "sub": str(user.id), "type": kind, "jti": str(uuid.uuid4()), "auth_time": 1_700_000_000,
-            "iat": now - timedelta(days=age_days), "exp": now + timedelta(days=left_days),
-            "sv": user.session_version if version is None else version,
-        },
-        settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM,
-    )
+    jti = str(uuid.uuid4())
+    claims = {
+        "sub": str(user.id), "type": kind, "jti": jti, "auth_time": 1_700_000_000,
+        "exp": datetime.now(timezone.utc) + timedelta(days=left_days),
+        "sv": user.session_version if version is None else version, **extra,
+    }
+    if redis is not None and kind == "refresh":
+        redis.data[f"refresh:{jti}"], redis.ttls[f"refresh:{jti}"] = str(user.id), int(left_days * DAY)
+    return jwt.encode(claims, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
 
 
-async def test_session_is_renewed_at_most_once_a_day(client, seeded_users, monkeypatch):
+def _claims(token):
     from app.core.security import decode_token
 
-    monkeypatch.setattr(settings, "JWT_REFRESH_EXPIRE_DAYS", 30)
+    return decode_token(token)
+
+
+async def test_session_is_renewed_at_most_once_a_day(client, seeded_users, fake_redis):
     user = seeded_users[ROLE_EQUIPMENT_POOL_STAFF]
-    fresh = await _refresh(client, _refresh_token(user, left_days=29.5))
+    fresh = await _refresh(client, _token(fake_redis, user, left_days=29.5))
     assert fresh.status_code == 200 and "set-cookie" not in fresh.headers
 
-    old = _refresh_token(user, left_days=5)
+    old = _token(fake_redis, user, left_days=20)  # issued before D63: no family
     resp = await _refresh(client, old)
     assert resp.status_code == 200
-    assert "httponly" in resp.headers["set-cookie"].lower() and "max-age=2592000" in resp.headers["set-cookie"].lower()
+    header = resp.headers["set-cookie"].lower()
+    assert "httponly" in header and "max-age=2592000" in header
     renewed = resp.cookies["refresh_token"]
-    claims, before = decode_token(renewed), decode_token(old)
-    assert claims["jti"] != before["jti"] and claims["exp"] - before["exp"] > 24 * 86400
+    claims, before = _claims(renewed), _claims(old)
+    assert claims["jti"] != before["jti"] and claims["exp"] - before["exp"] > 9 * DAY
     assert claims["auth_time"] == 1_700_000_000  # a renewal is not a password login
-    assert renewed not in resp.text
+    assert claims["fam"] == before["jti"] and renewed not in resp.text
     assert (await _refresh(client, renewed)).status_code == 200
-    # The device never received the answer: the replaced token still works.
-    assert (await _refresh(client, old)).status_code == 200
+    # The device never received the answer: the replaced token still works, but not for long.
+    assert fake_redis.ttls[f"refresh:{before['jti']}"] == 3 * DAY
+    again = await _refresh(client, old)
+    assert again.status_code == 200 and _claims(again.cookies["refresh_token"])["fam"] == before["jti"]
 
 
-async def test_renewed_session_is_still_revoked_everywhere(client, seeded_users):
+async def test_short_lifetime_is_renewed_too(client, seeded_users, fake_redis, monkeypatch):
+    monkeypatch.setattr(settings, "JWT_REFRESH_EXPIRE_DAYS", 1)
+    user = seeded_users[ROLE_READ_ONLY]
+    assert "set-cookie" not in (await _refresh(client, _token(fake_redis, user, left_days=0.8))).headers
+    assert "set-cookie" in (await _refresh(client, _token(fake_redis, user, left_days=0.3))).headers
+
+
+async def test_redis_failure_during_renewal_keeps_the_working_token(client, seeded_users, fake_redis):
+    old = _token(fake_redis, seeded_users[ROLE_READ_ONLY], left_days=5)
+    fake_redis.down = True
+    resp = await _refresh(client, old)
+    assert resp.status_code == 200 and "set-cookie" not in resp.headers
+    fake_redis.down = False
+    assert "set-cookie" in (await _refresh(client, old)).headers
+
+
+async def test_logout_ends_every_token_of_the_sign_in(client, seeded_users, fake_redis):
+    user = seeded_users[ROLE_READ_ONLY]
+    _, other_device = await _login(client, ROLE_READ_ONLY)
+    old = _token(fake_redis, user, left_days=5)
+    renewed = (await _refresh(client, old)).cookies["refresh_token"]
+    # The sign-out was sent with the old cookie while the renewal was on its way.
+    client.cookies.clear()
+    await client.post("/api/v1/auth/logout", headers={"Cookie": f"refresh_token={old}"})
+    for t in (old, renewed):
+        r = await _refresh(client, t)
+        assert (r.status_code, r.json()["code"]) == (401, "INVALID_REFRESH_TOKEN")
+    assert (await _refresh(client, other_device)).status_code == 200
+
+
+async def test_renewed_session_is_still_revoked_everywhere(client, seeded_users, fake_redis):
     admin_access, _ = await _login(client, ROLE_ADMINISTRATOR)
     user = seeded_users[ROLE_READ_ONLY]
-    renewed = (await _refresh(client, _refresh_token(user, left_days=1))).cookies["refresh_token"]
+    renewed = (await _refresh(client, _token(fake_redis, user, left_days=1))).cookies["refresh_token"]
     r = await client.post(f"/api/v1/users/{user.id}/revoke-sessions", headers=_bearer(admin_access))
     assert r.status_code == 200
     resp = await _refresh(client, renewed)
     assert (resp.status_code, resp.json()["code"]) == (401, "INVALID_REFRESH_TOKEN")
 
 
-async def test_only_a_plain_expiry_is_reported_as_expired(client, seeded_users, db_session):
+async def test_only_a_plain_expiry_is_reported_as_expired(client, seeded_users, db_session, fake_redis):
     user = seeded_users[ROLE_READ_ONLY]
+    expired, ended = "SESSION_EXPIRED", "INVALID_REFRESH_TOKEN"
 
-    async def code(token):
-        r = await _refresh(client, token)
+    async def code(token=None, access=None):
+        client.cookies.clear()
+        headers = {"Cookie": f"refresh_token={token}"} if token else {}
+        if access:
+            headers["Authorization"] = f"Bearer {access}"
+        r = await client.post("/api/v1/auth/refresh", headers=headers)
         assert r.status_code == 401
         return r.json()["code"]
 
-    client.cookies.clear()
-    r = await client.post("/api/v1/auth/refresh")
-    assert (r.status_code, r.json()["code"]) == (401, "SESSION_EXPIRED")
-    assert await code(_refresh_token(user, left_days=-1)) == "SESSION_EXPIRED"
-    assert await code(_refresh_token(user, left_days=-1, version=user.session_version + 1)) == "INVALID_REFRESH_TOKEN"
-    assert await code(_refresh_token(user, left_days=-1, kind="access")) == "INVALID_REFRESH_TOKEN"
-    assert await code(_refresh_token(user, left_days=-1)[:-3] + "abc") == "INVALID_REFRESH_TOKEN"
-    assert await code("junk") == "INVALID_REFRESH_TOKEN"
+    old = user.session_version + 1
+    assert await code(_token(None, user, left_days=-1)) == expired
+    assert await code(_token(None, user, left_days=-1, version=old)) == ended
+    assert await code(_token(None, user, left_days=-1, kind="access")) == ended
+    assert await code(_token(None, user, left_days=-1)[:-3] + "abc") == ended
+    assert await code("junk") == ended
+    # Cookie gone: the device's old access token shows whose session it was, nothing more.
+    assert await code() == ended
+    assert await code(access="junk") == ended
+    assert await code(access=_token(None, user, left_days=-1, kind="access")) == expired
+    assert await code(access=_token(None, user, left_days=-1, kind="access", version=old)) == ended
+    # A signed-out sign-in is ended even after its token also ran out.
+    fake_redis.data["refresh-family-ended:f1"] = "1"
+    assert await code(_token(None, user, left_days=-1, fam="f1")) == ended
     row = await db_session.get(type(user), user.id)
     row.is_active = False
     await db_session.commit()
-    assert await code(_refresh_token(user, left_days=-1)) == "INVALID_REFRESH_TOKEN"
+    assert await code(_token(None, user, left_days=-1)) == ended
+    assert await code(access=_token(None, user, left_days=-1, kind="access")) == ended

@@ -7,7 +7,7 @@ import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { syncNow } from "@/offline/syncWorker";
 import { api, resetRefreshState, saveErrorMessage } from "@/services/api";
 import { isUnreachableError, setMarkedOffline } from "@/services/connectivity";
-import { canWorkExpired, EXPIRED_WORK_MS, useAuthStore } from "@/store/authStore";
+import { canWorkExpired, EXPIRED_WORK_MS, followOtherTabs, useAuthStore } from "@/store/authStore";
 
 // D63: an expired (never a revoked) session keeps the same user keying offline.
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: useAuthStore.getState().user }) }));
@@ -78,6 +78,59 @@ describe("expired session (D63)", () => {
     useAuthStore.setState({ accessToken: "old", user: USER, sessionExpiredAt: Date.now() });
     state().setAccessToken("unreadable");
     expect(state().user).toBeNull();
+  });
+
+  it("discards a refresh answer that arrives after a sign-out or another sign-in", async () => {
+    for (const later of [() => state().logout(), () => (state().logout(), state().setAccessToken(token("u2")))]) {
+      resetRefreshState();
+      useAuthStore.setState({ accessToken: "old", user: USER, sessionExpiredAt: null });
+      let answer!: (v: unknown) => void;
+      vi.spyOn(axios, "post").mockReturnValue(new Promise((r) => (answer = r)) as never);
+      const call = api.get("/equipment", { adapter: expired401 }).catch(() => undefined);
+      await vi.waitFor(() => expect(axios.post).toHaveBeenCalled());
+      later();
+      const current = state().accessToken;
+      answer({ data: { access_token: token("u1") } });
+      await call;
+      expect(state().accessToken).toBe(current);
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("a refresh answer for another user ends the session instead of mixing users", async () => {
+    vi.spyOn(axios, "post").mockResolvedValue({ data: { access_token: token("u2") } });
+    await api.get("/equipment", { adapter: expired401 }).catch(() => undefined);
+    expect(state()).toMatchObject({ user: null, accessToken: null });
+  });
+
+  it("follows other tabs without overwriting their session", async () => {
+    const stop = followOtherTabs();
+    const change = (s: object) => {
+      const value = JSON.stringify({ state: s, version: 0 });
+      localStorage.setItem("mep-auth", value);
+      window.dispatchEvent(new StorageEvent("storage", { key: "mep-auth", newValue: value }));
+    };
+    state().expireSession();
+    change({ accessToken: "t2", user: { id: "u2" }, sessionExpiredAt: null });
+    await vi.waitFor(() => expect(state().user).toEqual({ id: "u2" }));
+    expect(state().sessionExpiredAt).toBeNull();
+    expect(localStorage.getItem("mep-auth")).toContain("u2");
+    change({ accessToken: null, user: null, sessionExpiredAt: null });
+    await vi.waitFor(() => expect(state().user).toBeNull());
+    stop();
+  });
+
+  it("an expiry already seen in another tab does not restart the 24 hours", () => {
+    const earlier = Date.now() - EXPIRED_WORK_MS + 60_000;
+    localStorage.setItem("mep-auth", JSON.stringify({ state: { accessToken: "old", user: USER, sessionExpiredAt: earlier }, version: 0 }));
+    state().expireSession();
+    expect(state().sessionExpiredAt).toBe(earlier);
+  });
+
+  it("accepts a session stored by an app version without sessionExpiredAt", async () => {
+    localStorage.setItem("mep-auth", JSON.stringify({ state: { accessToken: "a", user: USER }, version: 0 }));
+    await useAuthStore.persist.rehydrate();
+    expect(state()).toMatchObject({ accessToken: "a", sessionExpiredAt: null });
   });
 
   it("lasts 24 hours and is not extended by setting the clock back", () => {

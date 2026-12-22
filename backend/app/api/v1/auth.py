@@ -40,7 +40,12 @@ async def login(payload: LoginRequest, request: Request, response: Response, db:
 async def refresh(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     refresh_token = request.cookies.get("refresh_token")
     try:
-        access_token, renewed = await auth_service.refresh_access_token(db, refresh_token, request=request)
+        access_token, renewed = await auth_service.refresh_access_token(
+            db,
+            refresh_token,
+            request=request,
+            last_access_token=request.headers.get("authorization", "").removeprefix("Bearer ") or None,
+        )
     except InvalidRefreshTokenError as exc:
         # This is what sends a signed-in device back to the login page, so say why.
         # The message is one of a few fixed texts: no token, user id or other input.

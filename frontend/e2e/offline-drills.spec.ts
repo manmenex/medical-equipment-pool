@@ -328,13 +328,10 @@ test("h: session ran out -> keep keying on this device, sent after signing in ag
   const token = await apiLogin(api, USERS.poolC);
   await loginAndWaitForSnapshot(page, USERS.poolC);
 
-  // The refresh cookie is gone and the short access token no longer works.
+  // The refresh cookie is gone and the short access token is no longer accepted.
   await context.clearCookies();
-  await page.evaluate(() => {
-    const s = JSON.parse(localStorage.getItem("mep-auth")!);
-    s.state.accessToken = "expired.token.value";
-    localStorage.setItem("mep-auth", JSON.stringify(s));
-  });
+  const refused = /\/api\/v1\/(?!auth\/(refresh|login|passkeys))/;
+  await page.route(refused, (r) => r.fulfill({ status: 401, json: { detail: "expired", code: "NOT_AUTHENTICATED", status: 401 } }));
   await page.reload();
   await expect(page.getByText("เซสชันหมดอายุ")).toBeVisible();
   await expect(page).not.toHaveURL(/\/login/);
@@ -343,6 +340,7 @@ test("h: session ran out -> keep keying on this device, sent after signing in ag
   await expectSavedLocally(page);
   expect(await transactionsFor(api, token, code)).toHaveLength(0);
 
+  await page.unroute(refused);
   await page.getByRole("alert").getByRole("link", { name: "เข้าสู่ระบบ" }).click();
   await page.getByLabel("รหัสพนักงาน / อีเมล").fill(USERS.poolC.code);
   await page.getByLabel("รหัสผ่าน", { exact: true }).fill(PASSWORD);

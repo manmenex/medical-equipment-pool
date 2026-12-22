@@ -42,7 +42,7 @@ export function canWorkExpired(expiredAt: number | null, now = Date.now()): bool
 }
 
 /** The user id in an access token, or null when it cannot be read (display/guard only). */
-function tokenUserId(token: string): string | null {
+export function tokenUserId(token: string): string | null {
   try {
     const b64 = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
     const sub = (JSON.parse(atob(b64)) as { sub?: unknown }).sub;
@@ -52,13 +52,15 @@ function tokenUserId(token: string): string | null {
   }
 }
 
-/** Another tab may have signed out since: then this browser's stored session is gone. */
-function storedUserId(): string | null {
+/** This browser's stored session: another tab may have changed it since. */
+function storedSession(): { userId: string | null; expiredAt: number | null } {
   try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_NAME) ?? "null") as { state?: { user?: { id?: string } | null } } | null;
-    return raw?.state?.user?.id ?? null;
+    const raw = JSON.parse(localStorage.getItem(STORAGE_NAME) ?? "null") as {
+      state?: { user?: { id?: string } | null; sessionExpiredAt?: number | null };
+    } | null;
+    return { userId: raw?.state?.user?.id ?? null, expiredAt: raw?.state?.sessionExpiredAt ?? null };
   } catch {
-    return null;
+    return { userId: null, expiredAt: null };
   }
 }
 
@@ -114,17 +116,19 @@ export const useAuthStore = create<AuthState>()(
       expireSession: () => {
         const { user, accessToken, sessionExpiredAt } = get();
         if (sessionExpiredAt !== null) return;
+        const stored = storedSession();
         if (
           !user ||
           !accessToken ||
           user.must_change_password ||
           !OFFLINE_ENTRY_ROLES.has(user.role) ||
-          storedUserId() !== user.id
+          stored.userId !== user.id
         ) {
           get().logout();
           return;
         }
-        set({ sessionExpiredAt: Date.now() });
+        // Expired in another tab earlier: the 24 hours run from then.
+        set({ sessionExpiredAt: Math.min(stored.expiredAt ?? Infinity, Date.now()) });
       },
       setUser: (user) => set({ user }),
       logout: () => {
@@ -142,3 +146,20 @@ export const useAuthStore = create<AuthState>()(
     { name: STORAGE_NAME }
   )
 );
+
+/**
+ * Follow the browser's other tabs: a sign-out, or another user signing in, there ends the
+ * session here too (and a fresh sign-in by the same user ends the expired state). The
+ * stored session is adopted, never overwritten.
+ */
+export function followOtherTabs(): () => void {
+  const onStorage = (e: StorageEvent) => {
+    if (e.key !== STORAGE_NAME && e.key !== null) return;
+    const before = useAuthStore.getState().user?.id ?? null;
+    if (storedSession().userId !== before) queryClient.clear();
+    if (e.newValue === null) useAuthStore.setState({ accessToken: null, user: null, sessionExpiredAt: null });
+    else void useAuthStore.persist.rehydrate();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => window.removeEventListener("storage", onStorage);
+}
