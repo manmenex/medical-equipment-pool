@@ -1,4 +1,4 @@
-import axios, { type AxiosError } from "axios";
+import axios, { AxiosError } from "axios";
 
 import { captureFromResponseHeaders } from "@/offline/serverTime";
 import { isUnreachableError, setMarkedOffline } from "@/services/connectivity";
@@ -26,7 +26,12 @@ export function timeoutFor(config: { method?: string; url?: string; responseType
 
 api.interceptors.request.use((config) => {
   if (!config.timeout) config.timeout = timeoutFor(config);
-  const token = useAuthStore.getState().accessToken;
+  const { accessToken: token, sessionExpiredAt } = useAuthStore.getState();
+  if (sessionExpiredAt !== null && !(config.url ?? "").startsWith("/auth/")) {
+    // D63: nothing is sent or read for an expired session. Having no response, this
+    // counts as "server not reachable", so the forms stay in offline mode.
+    throw new AxiosError("Session expired", "ERR_SESSION_EXPIRED", config);
+  }
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -83,7 +88,9 @@ async function refreshAccessToken(): Promise<RefreshOutcome> {
     }
     // Only a real authentication verdict ends the session; any other
     // unexpected client error is not proof the session is invalid.
-    if (status !== undefined && AUTH_FAILURE_STATUSES.has(status)) {
+    if (status === 401 && code === "SESSION_EXPIRED") {
+      useAuthStore.getState().expireSession(); // D63
+    } else if (status !== undefined && AUTH_FAILURE_STATUSES.has(status)) {
       useAuthStore.getState().logout();
     }
     return { kind: "denied" };
@@ -146,6 +153,9 @@ export function apiErrorMessage(error: unknown, fallback = "เกิดข้�
  * recognises the same entry); elsewhere the operator checks the Monitor first.
  */
 export function saveErrorMessage(error: unknown, fallback: string, opts: { repeatIsSafe?: boolean } = {}): string {
+  if (axios.isAxiosError(error) && error.response?.status === 401 && useAuthStore.getState().sessionExpiredAt !== null) {
+    return "เซสชันหมดอายุ รายการยังไม่ถูกบันทึก กดยืนยันอีกครั้งเพื่อเก็บไว้ในเครื่อง แล้วเข้าสู่ระบบเพื่อส่ง";
+  }
   if (isUnreachableError(error)) {
     return opts.repeatIsSafe
       ? "ติดต่อเซิร์ฟเวอร์ไม่ได้ ยังไม่แน่ใจว่าบันทึกแล้วหรือยัง กดยืนยันอีกครั้งได้โดยไม่ต้องแก้ข้อมูล ระบบจะไม่บันทึกซ้ำ"

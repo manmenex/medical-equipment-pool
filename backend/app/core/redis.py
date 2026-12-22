@@ -90,6 +90,18 @@ async def is_refresh_token_valid(jti: str, user_id: str) -> bool:
         return True
 
 
+async def shorten_refresh_token(jti: str, max_ttl_seconds: int) -> None:
+    """D63: a renewed session's previous token stays usable only briefly (never longer
+    than it already was), in case the device did not receive the new one."""
+    try:
+        client = get_redis()
+        ttl = await client.ttl(f"refresh:{jti}")
+        if ttl > max_ttl_seconds:
+            await client.expire(f"refresh:{jti}", max_ttl_seconds)
+    except Exception as exc:
+        logger.warning("Redis shorten_refresh_token failed jti=%s: %s: %s", _redact(jti), type(exc).__name__, exc)
+
+
 async def revoke_refresh_token(jti: str) -> None:
     try:
         client = get_redis()

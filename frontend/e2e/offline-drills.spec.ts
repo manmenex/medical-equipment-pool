@@ -319,3 +319,36 @@ test("f: outdated envelope version -> CLIENT_TOO_OLD keeps the queue and asks fo
   expect(await equipmentStatus(api, adminToken, code)).toBe("available_at_pool");
   await context.close();
 });
+
+test("h: session ran out -> keep keying on this device, sent after signing in again (D63)", async ({ browser }) => {
+  const code = bcm(39);
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const api = await apiContext();
+  const token = await apiLogin(api, USERS.poolC);
+  await loginAndWaitForSnapshot(page, USERS.poolC);
+
+  // The refresh cookie is gone and the short access token no longer works.
+  await context.clearCookies();
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem("mep-auth")!);
+    s.state.accessToken = "expired.token.value";
+    localStorage.setItem("mep-auth", JSON.stringify(s));
+  });
+  await page.reload();
+  await expect(page.getByText("เซสชันหมดอายุ")).toBeVisible();
+  await expect(page).not.toHaveURL(/\/login/);
+
+  await dispatchByBcm(page, code);
+  await expectSavedLocally(page);
+  expect(await transactionsFor(api, token, code)).toHaveLength(0);
+
+  await page.getByRole("alert").getByRole("link", { name: "เข้าสู่ระบบ" }).click();
+  await page.getByLabel("รหัสพนักงาน / อีเมล").fill(USERS.poolC.code);
+  await page.getByLabel("รหัสผ่าน", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "เข้าสู่ระบบ", exact: true }).click();
+  await expect(page.getByText("เซสชันหมดอายุ")).toHaveCount(0);
+  await expect.poll(async () => (await outboxRecords(page)).length, { timeout: 45_000 }).toBe(0);
+  expect(await transactionsFor(api, token, code)).toHaveLength(1);
+  await context.close();
+});

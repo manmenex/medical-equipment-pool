@@ -10,6 +10,7 @@ import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { useEdgeSwipeBack } from "@/hooks/useEdgeSwipeBack";
 import { PageTransition } from "@/components/PageTransition";
 import { useAutoUpdate } from "@/hooks/useAutoUpdate";
+import { SessionExpiredNotice } from "@/components/SessionExpiredNotice";
 import { UpdateNotice } from "@/components/UpdateNotice";
 import { DbStatusLight } from "@/components/DbStatusLight";
 import { RefreshButton } from "@/components/RefreshButton";
@@ -143,6 +144,7 @@ export function AppShell() {
       </aside>
 
       <div className="flex min-h-screen min-w-0 flex-1 flex-col">
+        <SessionExpiredNotice />
         <UpdateNotice />
         <header className="surface flex items-center justify-between border-b px-4 py-3">
           <div className="text-sm font-medium md:hidden">Medical Equipment Pool</div>

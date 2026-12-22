@@ -12,6 +12,13 @@ import type { UserProfile } from "@/types";
 interface AuthState {
   accessToken: string | null;
   user: UserProfile | null;
+  /**
+   * D63: when this session ran out (ms). The same user may keep keying dispatches and
+   * receipts on this device, in offline mode, for EXPIRED_WORK_MS. Null in a live session.
+   */
+  sessionExpiredAt: number | null;
+  /** Ends the session but keeps the user working offline (D63); else a normal logout. */
+  expireSession: () => void;
   setAccessToken: (token: string | null) => void;
   setUser: (user: UserProfile | null) => void;
   logout: () => void;
@@ -23,6 +30,37 @@ interface AuthState {
  * ("api") would also delete unrelated caches such as the precache.
  */
 export const LEGACY_API_CACHE_NAME = "mep-api-cache";
+
+const STORAGE_NAME = "mep-auth";
+export const EXPIRED_WORK_MS = 24 * 60 * 60 * 1000;
+const OFFLINE_ENTRY_ROLES = new Set(["administrator", "equipment_pool_staff"]);
+
+/** True while an expired session may still be used for offline entry. */
+export function canWorkExpired(expiredAt: number | null, now = Date.now()): boolean {
+  // A clock set back before the expiry must not extend it.
+  return expiredAt !== null && now >= expiredAt && now - expiredAt < EXPIRED_WORK_MS;
+}
+
+/** The user id in an access token, or null when it cannot be read (display/guard only). */
+function tokenUserId(token: string): string | null {
+  try {
+    const b64 = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const sub = (JSON.parse(atob(b64)) as { sub?: unknown }).sub;
+    return typeof sub === "string" ? sub : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Another tab may have signed out since: then this browser's stored session is gone. */
+function storedUserId(): string | null {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_NAME) ?? "null") as { state?: { user?: { id?: string } | null } } | null;
+    return raw?.state?.user?.id ?? null;
+  } catch {
+    return null;
+  }
+}
 
 /** Delete the retired API runtime cache by exact name. Never rejects. */
 export async function deleteLegacyApiCache(): Promise<void> {
@@ -61,13 +99,36 @@ export function whenLogoutWipeDone(): Promise<void> {
 
 export const useAuthStore = create<AuthState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       accessToken: null,
+      sessionExpiredAt: null,
       user: null,
-      setAccessToken: (token) => set({ accessToken: token }),
+      setAccessToken: (token) => {
+        const { user, sessionExpiredAt } = get();
+        // Signing in over an expired session: unless it is provably the same user, the
+        // previous user's cached data goes first, exactly like a logout. Their queued
+        // entries stay locked to them and are never sent under the new user.
+        if (token && sessionExpiredAt !== null && (!user || tokenUserId(token) !== String(user.id))) get().logout();
+        set({ accessToken: token, sessionExpiredAt: null });
+      },
+      expireSession: () => {
+        const { user, accessToken, sessionExpiredAt } = get();
+        if (sessionExpiredAt !== null) return;
+        if (
+          !user ||
+          !accessToken ||
+          user.must_change_password ||
+          !OFFLINE_ENTRY_ROLES.has(user.role) ||
+          storedUserId() !== user.id
+        ) {
+          get().logout();
+          return;
+        }
+        set({ sessionExpiredAt: Date.now() });
+      },
       setUser: (user) => set({ user }),
       logout: () => {
-        set({ accessToken: null, user: null });
+        set({ accessToken: null, user: null, sessionExpiredAt: null });
         // The theme belongs to the account: don't leave it for the next login.
         cachePreferences(null);
         applyPreferences(null);
@@ -78,6 +139,6 @@ export const useAuthStore = create<AuthState>()(
         pendingWipe = wipeCachedData();
       },
     }),
-    { name: "mep-auth" }
+    { name: STORAGE_NAME }
   )
 );

@@ -202,3 +202,77 @@ async def test_migration_0053_chain_and_ddl_and_model_agree():
         if re.search(r'^down_revision[^=\n]*=\s*"0052_standby_overrides_per_user"', p.read_text(), re.M)
     ]
     assert revisers == ["0053_user_session_version.py"], revisers
+
+
+# --- D63: renewal while in use; expired is told apart from revoked ---
+
+
+def _refresh_token(user, *, age_days=0, left_days=30, version=None, kind="refresh"):
+    import uuid
+    from datetime import datetime, timedelta, timezone
+
+    import jwt
+
+    now = datetime.now(timezone.utc)
+    return jwt.encode(
+        {
+            "sub": str(user.id), "type": kind, "jti": str(uuid.uuid4()), "auth_time": 1_700_000_000,
+            "iat": now - timedelta(days=age_days), "exp": now + timedelta(days=left_days),
+            "sv": user.session_version if version is None else version,
+        },
+        settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM,
+    )
+
+
+async def test_session_is_renewed_at_most_once_a_day(client, seeded_users, monkeypatch):
+    from app.core.security import decode_token
+
+    monkeypatch.setattr(settings, "JWT_REFRESH_EXPIRE_DAYS", 30)
+    user = seeded_users[ROLE_EQUIPMENT_POOL_STAFF]
+    fresh = await _refresh(client, _refresh_token(user, left_days=29.5))
+    assert fresh.status_code == 200 and "set-cookie" not in fresh.headers
+
+    old = _refresh_token(user, left_days=5)
+    resp = await _refresh(client, old)
+    assert resp.status_code == 200
+    assert "httponly" in resp.headers["set-cookie"].lower() and "max-age=2592000" in resp.headers["set-cookie"].lower()
+    renewed = resp.cookies["refresh_token"]
+    claims, before = decode_token(renewed), decode_token(old)
+    assert claims["jti"] != before["jti"] and claims["exp"] - before["exp"] > 24 * 86400
+    assert claims["auth_time"] == 1_700_000_000  # a renewal is not a password login
+    assert renewed not in resp.text
+    assert (await _refresh(client, renewed)).status_code == 200
+    # The device never received the answer: the replaced token still works.
+    assert (await _refresh(client, old)).status_code == 200
+
+
+async def test_renewed_session_is_still_revoked_everywhere(client, seeded_users):
+    admin_access, _ = await _login(client, ROLE_ADMINISTRATOR)
+    user = seeded_users[ROLE_READ_ONLY]
+    renewed = (await _refresh(client, _refresh_token(user, left_days=1))).cookies["refresh_token"]
+    r = await client.post(f"/api/v1/users/{user.id}/revoke-sessions", headers=_bearer(admin_access))
+    assert r.status_code == 200
+    resp = await _refresh(client, renewed)
+    assert (resp.status_code, resp.json()["code"]) == (401, "INVALID_REFRESH_TOKEN")
+
+
+async def test_only_a_plain_expiry_is_reported_as_expired(client, seeded_users, db_session):
+    user = seeded_users[ROLE_READ_ONLY]
+
+    async def code(token):
+        r = await _refresh(client, token)
+        assert r.status_code == 401
+        return r.json()["code"]
+
+    client.cookies.clear()
+    r = await client.post("/api/v1/auth/refresh")
+    assert (r.status_code, r.json()["code"]) == (401, "SESSION_EXPIRED")
+    assert await code(_refresh_token(user, left_days=-1)) == "SESSION_EXPIRED"
+    assert await code(_refresh_token(user, left_days=-1, version=user.session_version + 1)) == "INVALID_REFRESH_TOKEN"
+    assert await code(_refresh_token(user, left_days=-1, kind="access")) == "INVALID_REFRESH_TOKEN"
+    assert await code(_refresh_token(user, left_days=-1)[:-3] + "abc") == "INVALID_REFRESH_TOKEN"
+    assert await code("junk") == "INVALID_REFRESH_TOKEN"
+    row = await db_session.get(type(user), user.id)
+    row.is_active = False
+    await db_session.commit()
+    assert await code(_refresh_token(user, left_days=-1)) == "INVALID_REFRESH_TOKEN"

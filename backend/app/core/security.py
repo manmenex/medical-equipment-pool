@@ -69,5 +69,15 @@ def token_session_version_ok(payload: dict[str, Any], user_session_version: int 
         return False
 
 
+def decode_expired_token(token: str) -> dict[str, Any] | None:
+    """The claims of a genuine token that has only expired, else None (D63)."""
+    try:
+        return jwt.decode(
+            token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM], options={"verify_exp": False}
+        )
+    except Exception:
+        return None
+
+
 def decode_token(token: str) -> dict[str, Any]:
     return jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])

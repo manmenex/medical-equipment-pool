@@ -1,6 +1,6 @@
 import axios from "axios";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import { useAutoUpdate } from "@/hooks/useAutoUpdate";
 import { useDirtyForm } from "@/hooks/useDirtyForm";
@@ -57,6 +57,7 @@ function readRemembered(): string {
 export function LoginPage() {
   const navigate = useNavigate();
   const setAccessToken = useAuthStore((s) => s.setAccessToken);
+  const expired = useAuthStore((s) => s.sessionExpiredAt != null);
   const [initialRemembered] = useState(readRemembered);
   const [identifier, setIdentifier] = useState(initialRemembered);
   const [remember, setRemember] = useState(initialRemembered !== "");
@@ -221,6 +222,14 @@ export function LoginPage() {
           จดจำชื่อผู้ใช้
         </label>
 
+        {expired && (
+          <p className="mb-4 rounded-lg bg-amber-500/10 p-2 text-sm">
+            เซสชันหมดอายุ เข้าสู่ระบบด้วยบัญชีเดิมเพื่อส่งรายการที่ค้างในเครื่อง หรือ{" "}
+            <Link to="/borrow" className="font-medium underline">
+              กลับไปคีย์ต่อ
+            </Link>
+          </p>
+        )}
         {error && <p className="mb-4 text-sm text-status-repair">{error}</p>}
 
         <button

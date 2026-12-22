@@ -206,3 +206,5 @@ Format per entry: **Symptom** → **Cause** → **Fix** (PR) → **Prevent**.
 - **A save with a lost answer could not be repeated safely (2026-12-22).** Online batch saves had no identity, so confirming again after a timeout gave a conflict, or with an acknowledged warning re-dispatched the device over its own first save. Lesson: every write a person may repeat needs a client-made id that stays the same across retries, online and queued.
 
 - **A leak test failed by chance (2026-12-22).** The "no HN in clear" test searched for four digits, which a random UUID can contain. Lesson: when searching stored data for a secret, search for text that random ids and timestamps cannot contain; and read the match before re-running a failed leak test.
+
+- **An expired session locked staff out while the server was unreachable (2026-12-22).** Every refused refresh was treated alike and led to the login page, which needs the server. Lesson: tell "ran out" from "revoked" in the answer, keep the first able to work offline, and renew a session while it is in use instead of letting it end mid-shift.
