@@ -16,6 +16,7 @@ import { OfflineStaleGate } from "@/components/OfflineStaleGate";
 import { UNDO_WINDOW_SECONDS, UndoToast, type UndoTarget } from "@/components/entry/UndoToast";
 import { DeviceRow } from "@/components/entry/DeviceRow";
 import { useDirtyForm } from "@/hooks/useDirtyForm";
+import { useLeaveWarning } from "@/hooks/useLeaveWarning";
 import { useItemPanel } from "@/hooks/useItemPanel";
 import { useOfflineMode } from "@/hooks/useOfflineMode";
 import { effectiveCachedEquipment, enqueueOfflineReceipt, listReceiptCandidates, LocalOpError } from "@/offline/localOps";
@@ -110,6 +111,8 @@ export function ReturnPage() {
   const [items, setItems] = useState<ReceiptItem[]>([]);
   const { editing, setEditing, toggle } = useItemPanel();
   const [notice, setNotice] = useState<string | null>(null);
+  // Why the confirm button saved nothing; shown right above it.
+  const [blocked, setBlocked] = useState<string | null>(null);
   const [done, setDone] = useState<{ id?: string; bcm: string; ref: string }[]>([]);
   const [queuedCount, setQueuedCount] = useState(0);
   const [submitting, setSubmitting] = useState(false);
@@ -126,6 +129,8 @@ export function ReturnPage() {
   const poolRef = useRef<PoolItem[]>([]);
   poolRef.current = poolItems;
   useDirtyForm(items.length > 0);
+  useEffect(() => setBlocked(null), [wardId, contact]);
+  useLeaveWarning(items.length);
 
   const ward = wards.find((w) => w.id === wardId);
   const { data: active } = useQuery({
@@ -153,8 +158,8 @@ export function ReturnPage() {
 
   // Someone else received (and maybe dispatched again) these devices after they were
   // scanned here: show what is true now instead of an entry that can never be saved.
-  const refreshOutdated = async (outdated: ReceiptItem[]) => {
-    if (outdated.length === 0) return;
+  const refreshOutdated = async (outdated: ReceiptItem[]): Promise<boolean> => {
+    if (outdated.length === 0) return true;
     try {
       const open = await queryClient.fetchQuery({ queryKey: ["active-borrows"], queryFn: listActiveBorrows, staleTime: 0 });
       const gone = new Set<string>();
@@ -181,8 +186,9 @@ export function ReturnPage() {
         const names = outdated.filter((i) => gone.has(i.transactionId)).map((i) => i.bcm);
         setNotice(`${names.join(", ")} มีการรับคืนไปแล้ว ไม่ต้องรับซ้ำ (นำออกจากรายการแล้ว)`);
       }
+      return true;
     } catch {
-      /* keep the refused entries with their message; the operator can remove and rescan */
+      return false; // the entries stay as they were; the operator can remove and rescan
     }
   };
 
@@ -197,7 +203,11 @@ export function ReturnPage() {
           // Scanned again because something looked wrong: check it is still the same dispatch.
           const openId = (await getDispatchCheck(eq.id)).open_transaction_id;
           if (openId !== undefined && openId !== listed.transactionId) {
-            await refreshOutdated([listed]);
+            if (!(await refreshOutdated([listed]))) {
+              const m = `⛔ ${label} ตรวจสถานะล่าสุดไม่สำเร็จ กรุณาสแกนใหม่`;
+              setNotice(m);
+              return problem(label, "ตรวจสถานะไม่สำเร็จ", m);
+            }
             return problem(label, "สถานะเปลี่ยน", `⚠ ${label} สถานะเปลี่ยนไปหลังสแกนครั้งก่อน อัพเดทแล้ว`);
           }
         }
@@ -337,15 +347,25 @@ export function ReturnPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presetEquipmentId]);
 
-  const patch = (id: string, p: Partial<ReceiptItem>) =>
+  const patch = (id: string, p: Partial<ReceiptItem>) => {
+    setBlocked(null);
     setItems((prev) => prev.map((i) => (i.transactionId === id ? { ...i, ...p } : i)));
+  };
   const remove = (id: string) => {
+    setBlocked(null);
     setItems((prev) => prev.filter((i) => i.transactionId !== id));
     setEditing(null);
   };
 
   const submit = async () => {
     if (items.length === 0 || submittingRef.current) return;
+    // D65: the returning ward and the sender's name are both required.
+    const lacking = [!wardId && "เลือกหอผู้ป่วยที่ส่งคืน", !contact.trim() && "ใส่ชื่อผู้ส่งคืน"].filter(Boolean);
+    if (lacking.length > 0) {
+      setBlocked(`ยังไม่ได้บันทึก: กรุณา${lacking.join(" และ")}`);
+      setWardCollapsed(false);
+      return;
+    }
     // D41: every defective item needs a reason before anything is sent.
     const missing = items.filter((i) => i.outcome === "defective" && defectReasonError(i.defectReason));
     if (missing.length > 0) {
@@ -355,8 +375,10 @@ export function ReturnPage() {
         ),
       );
       setEditing(missing[0].transactionId);
+      setBlocked(`ยังไม่ได้บันทึกทั้ง ${items.length} เครื่อง: กรุณาระบุเหตุผลที่เสียของ ${missing.map((i) => i.bcm).join(", ")}`);
       return;
     }
+    setBlocked(null);
     submittingRef.current = true;
     setSubmitting(true);
     setNotice(null);
@@ -392,7 +414,7 @@ export function ReturnPage() {
         return;
       }
       // Scanned while offline, confirmed online: its dispatch may still be in the queue.
-      await settleUnsent();
+      await settleUnsent(undefined, true);
       const payload: ReceiptBatchItem[] = sent.map((it) => ({
         transaction_id: it.transactionId,
         receipt_outcome: it.outcome,
@@ -659,6 +681,11 @@ export function ReturnPage() {
           )}
 
           <div className="flex flex-col items-center gap-1">
+            {blocked && (
+              <p role="alert" className="w-full rounded-lg bg-status-repair/10 px-3 py-2 text-sm text-status-repair">
+                {blocked}
+              </p>
+            )}
             <button
               type="button"
               onClick={() => void submit()}

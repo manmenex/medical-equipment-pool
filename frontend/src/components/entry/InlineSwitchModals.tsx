@@ -58,7 +58,7 @@ export function QuickReceiptModal({
   onClose: () => void;
   onDone: () => void;
 }) {
-  // Same defaults as the Return page: usable, standard checks all OK, ward optional.
+  // Same defaults as the Return page: usable, standard checks all OK. The ward is where the device is out (D65: ward and sender name are required).
   const [outcome, setOutcome] = useState<ReceiptOutcome>("usable");
   const [contact, setContact] = useState("");
   // D41: required when the outcome is defective.
@@ -90,6 +90,14 @@ export function QuickReceiptModal({
 
   const submit = async () => {
     if (busy || !cuffsReady) return;
+    if (!wardId) {
+      setError("ไม่ทราบหอผู้ป่วยที่ส่งคืน กรุณารับคืนที่หน้า รับคืน");
+      return;
+    }
+    if (!contact.trim()) {
+      setError("กรุณาใส่ชื่อผู้ส่งคืน");
+      return;
+    }
     if (outcome === "defective") {
       const bad = defectReasonError(defectReason);
       if (bad) {

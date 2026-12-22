@@ -12,6 +12,7 @@ import {
   BACKOFF_MAX_MS,
   computeBackoff,
   getSyncState,
+  hasQueuedReceipt,
   LEASE_KEY,
   resetSyncState,
   settleUnsent,
@@ -359,5 +360,34 @@ describe("settleUnsent (Owner 2026-12-22)", () => {
     post.mockImplementation(() => new Promise(() => undefined));
     vi.useRealTimers();
     expect(await settleUnsent(300)).toHaveLength(1);
+  });
+
+  it("after a line too slow to finish in time, the next scan does not wait again", async () => {
+    await enqueueOperation("u1", { body: recv("t1") });
+    post.mockImplementation(() => new Promise(() => undefined));
+    vi.useRealTimers();
+    await settleUnsent(300);
+    const t0 = Date.now();
+    expect(await settleUnsent(5_000)).toHaveLength(1);
+    expect(Date.now() - t0).toBeLessThan(1_000);
+    // Confirming insists: it tries again in spite of the pause (the run is still under way here).
+    const t1 = Date.now();
+    await settleUnsent(500, true);
+    expect(Date.now() - t1).toBeGreaterThanOrEqual(400);
+  });
+
+  it("a duplicate answer never rewrites the offline copy: it may be outdated", async () => {
+    await upsertRefs("ref_equipment", [{ id: "e1", status: "available_at_pool" }]);
+    await enqueueOperation("u1", { body: disp("e1") });
+    post.mockImplementation(async (ops) => ok(ops, "duplicate"));
+    await syncNow();
+    expect(await listRefs("ref_equipment")).toMatchObject([{ status: "available_at_pool" }]);
+  });
+
+  it("finds a receipt another user left on this device", async () => {
+    await enqueueOperation("someone-else", { body: recv("t7") });
+    expect(await hasQueuedReceipt("t7")).toBe(true);
+    expect(await hasQueuedReceipt("t8")).toBe(false);
+    expect(await hasQueuedReceipt(null)).toBe(false);
   });
 });

@@ -97,6 +97,14 @@ async function pickWard(user: ReturnType<typeof userEvent.setup>, query: string)
   await user.type(await screen.findByLabelText("ค้นหาหอผู้ป่วย"), query);
   await user.click(within(await screen.findByRole("listbox")).getByRole("button"));
 }
+
+/** D65: fill the returning ward and the sender's name when the test has not done so. */
+async function completeReceiptForm(user: ReturnType<typeof userEvent.setup>) {
+  const ward = (await screen.findByLabelText("ค้นหาหอผู้ป่วย")) as HTMLInputElement;
+  if (!ward.value) await pickWard(user, "Ward B");
+  const sender = screen.getByLabelText("ชื่อผู้ส่งคืน") as HTMLInputElement;
+  if (!sender.value) await user.type(sender, "คุณมาลี");
+}
 const addBcm = (user: ReturnType<typeof userEvent.setup>, bcm: string) =>
   user.type(screen.getByLabelText("รหัส BCM"), `${bcm}{Enter}`);
 
@@ -211,6 +219,7 @@ describe("offline receipt (Roadmap PR27/PR28)", () => {
     await user.click(screen.getByRole("button", { name: "เสีย" }));
     await user.click(screen.getByRole("button", { name: "Alarm/Error" }));
     await user.click(screen.getByRole("button", { name: "เสร็จ" }));
+    await completeReceiptForm(user);
     await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
 
     expect(await screen.findByText(/บันทึกในเครื่องแล้ว 1 เครื่อง/)).toBeInTheDocument();
@@ -296,6 +305,7 @@ describe("online path", () => {
     renderPage(<ReturnPage />, "/return");
     await pickWard(user, "Ward B");
     await addBcm(user, "BCM777");
+    await completeReceiptForm(user);
     await user.click(await screen.findByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
     await screen.findByText(/บันทึกในเครื่องแล้ว 1 เครื่อง/);
     const [rec] = await listOutbox("u1");
@@ -326,6 +336,7 @@ describe("offline Cryo-Cuff (Roadmap PR28)", () => {
     expect(within(screen.getByRole("group", { name: "แก้ไข CRYO1" })).getAllByRole("listitem")).toHaveLength(6);
     expect(screen.getByLabelText("จำนวน Knee")).toHaveValue(2);
     await user.click(screen.getByRole("button", { name: "เสร็จ" }));
+    await completeReceiptForm(user);
     await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
     await screen.findByText(/บันทึกในเครื่องแล้ว 1 เครื่อง/);
     const [rec] = await listOutbox("u1");

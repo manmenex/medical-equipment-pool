@@ -276,6 +276,10 @@ describe("Dispatch -> receipt workflow (Roadmap PR11 required end-to-end test, s
     await waitFor(() => expect(screen.getByRole("button", { name: "แก้ไข AST-1" })).toBeInTheDocument());
     expect(screen.queryByText(/ยืม/)).not.toBeInTheDocument();
 
+    // D65: the returning ward and the sender's name are required.
+    await user.type(screen.getByLabelText("ค้นหาหอผู้ป่วย"), "Ward A");
+    await user.click(within(await screen.findByRole("listbox")).getByRole("button"));
+    await user.type(screen.getByLabelText("ชื่อผู้ส่งคืน"), "คุณมาลี");
     await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
 
     await waitFor(() => expect(receiptBatch).toHaveBeenCalledTimes(1));

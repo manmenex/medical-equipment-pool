@@ -10,6 +10,7 @@ import { envelopeForSend } from "./hnVault";
 import { noteSavedMovements } from "./snapshot";
 import {
   ackOperation,
+  listActiveEnvelopes,
   listOutbox,
   updateOutbox,
   type OutboxRecord,
@@ -73,6 +74,7 @@ export function subscribeSync(l: (s: SyncState) => void): () => void {
 export function resetSyncState(): void {
   state = { status: "idle", failures: 0, nextAttemptAt: 0, lastError: null };
   running = false;
+  settlePausedUntil = 0;
 }
 
 /** The ONLY source of the acting user: the auth store (never caller input). */
@@ -267,7 +269,8 @@ async function runLocked(userId: string): Promise<RunOutcome> {
         case "duplicate":
           delivered = true;
           // Before the entry leaves the queue, so the device is never shown in its old state.
-          await noteSavedMovements(savedMovement(rec));
+          // A duplicate was saved earlier and may be outdated: only the refresh decides.
+          if (res.result === "applied") await noteSavedMovements(savedMovement(rec));
           await ackOperation(userId, rec.op_id, res as unknown as Record<string, unknown>);
           break;
         case "conflict":
@@ -336,13 +339,27 @@ export async function syncNow(opts: { force?: boolean } = {}): Promise<RunOutcom
 }
 
 const SETTLE_MAX_MS = 8_000;
+const SETTLE_PAUSE_MS = 30_000;
 
 /**
  * Back online with entries still queued: send them before the server is asked about a
  * device, or it would answer with the state from before them. Waits for a run already
  * under way, for a limited time. Returns the user's entries that are still unsent.
  */
-export async function settleUnsent(maxMs = SETTLE_MAX_MS): Promise<OutboxRecord[]> {
+/** `insist`: try even within the pause after a slow line (used when confirming). */
+export async function settleUnsent(maxMs = SETTLE_MAX_MS, insist = false): Promise<OutboxRecord[]> {
+  if (insist) settlePausedUntil = 0;
+  // Local storage itself can hang: never keep the operator waiting on it.
+  return Promise.race([
+    settle(maxMs),
+    new Promise<OutboxRecord[]>((r) => setTimeout(() => r([]), maxMs + 1_000)),
+  ]);
+}
+
+/** After a line too slow to finish in time, the next scans do not wait again until then. */
+let settlePausedUntil = 0;
+
+async function settle(maxMs: number): Promise<OutboxRecord[]> {
   const unsent = async (): Promise<OutboxRecord[]> => {
     const userId = currentUserId();
     if (!userId) return [];
@@ -354,12 +371,13 @@ export async function settleUnsent(maxMs = SETTLE_MAX_MS): Promise<OutboxRecord[
   };
   const until = Date.now() + maxMs;
   let left = await unsent();
-  while (left.length > 0 && Date.now() < until) {
+  while (left.length > 0 && Date.now() < until && Date.now() >= settlePausedUntil) {
     const outcome = await Promise.race([
       syncNow({ force: true }),
       new Promise<"waiting">((r) => setTimeout(() => r("waiting"), Math.max(0, until - Date.now()))),
     ]);
     left = await unsent();
+    if (outcome === "waiting" && left.length > 0) settlePausedUntil = Date.now() + SETTLE_PAUSE_MS;
     if (outcome !== "skipped_locked") break;
     await new Promise((r) => setTimeout(r, 200));
   }
@@ -373,6 +391,17 @@ export function touchesDevice(unsent: OutboxRecord[], equipmentId: string, openT
     return keys.includes(`eq:${equipmentId}`) || (!!openTransactionId && keys.includes(`tx:${openTransactionId}`));
   });
 }
+
+/** A receipt of this transaction waits on this device, whoever keyed it (never says who). */
+export async function hasQueuedReceipt(openTransactionId: string | null | undefined): Promise<boolean> {
+  if (!openTransactionId) return false;
+  const find = async () =>
+    (await listActiveEnvelopes()).some(
+      (e) => (e as { receipt?: { transaction_id?: string } }).receipt?.transaction_id === openTransactionId,
+    );
+  return Promise.race([find().catch(() => false), new Promise<boolean>((r) => setTimeout(() => r(false), 1_000))]);
+}
+export const QUEUED_RECEIPT_MESSAGE = "มีรายการรับคืนของเครื่องนี้ค้างส่งอยู่ในเครื่องนี้ ให้ส่งรายการนั้นก่อนจ่ายซ้ำ";
 
 export const UNSENT_DEVICE_MESSAGE = "มีรายการที่บันทึกไว้ในเครื่องนี้และยังส่งไม่ถึงระบบ รอให้ส่งเสร็จแล้วสแกนใหม่";
 

@@ -17,8 +17,6 @@ interface WardSectionProps {
   onWardChange: (id: string) => void;
   contact: string;
   onContact: (v: string) => void;
-  /** Receipt may accept equipment from any ward, so the ward is optional there. */
-  required?: boolean;
   /** Owner request (2026-12-06): while the camera is open the filled card shrinks to one line. */
   collapsed?: boolean;
   /** Tapping the compact line asks the parent to expand the card again. */

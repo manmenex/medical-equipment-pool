@@ -16,11 +16,12 @@ import { OfflineStaleGate } from "@/components/OfflineStaleGate";
 import { UNDO_WINDOW_SECONDS, UndoToast, type UndoTarget } from "@/components/entry/UndoToast";
 import { DeviceRow } from "@/components/entry/DeviceRow";
 import { useDirtyForm } from "@/hooks/useDirtyForm";
+import { useLeaveWarning } from "@/hooks/useLeaveWarning";
 import { useItemPanel } from "@/hooks/useItemPanel";
 import { useOfflineMode } from "@/hooks/useOfflineMode";
 import { cachedChecklistKind, effectiveCachedEquipment, enqueueOfflineDispatch, LocalOpError } from "@/offline/localOps";
 import { OfflineStoreError } from "@/offline/offlineStore";
-import { settleUnsent, touchesDevice, UNSENT_DEVICE_MESSAGE } from "@/offline/syncWorker";
+import { hasQueuedReceipt, QUEUED_RECEIPT_MESSAGE, settleUnsent, touchesDevice, UNSENT_DEVICE_MESSAGE } from "@/offline/syncWorker";
 import { apiErrorMessage, saveErrorMessage } from "@/services/api";
 import { dispatchBatch, type DispatchBatchItem } from "@/services/borrow";
 import { batchErrorText, defaultChecks } from "@/services/checks";
@@ -117,6 +118,7 @@ export function BorrowPage() {
   const itemsRef = useRef<DispatchItem[]>([]);
   itemsRef.current = items;
   useDirtyForm(items.length > 0);
+  useLeaveWarning(items.length);
 
   const addEquipment = useCallback(
     async (eq: Pick<Equipment, "id" | "bcm_code" | "equipment_name" | "status" | "asset_number" | "equipment_source" | "returned_to_owner_at">) => {
@@ -125,7 +127,14 @@ export function BorrowPage() {
       if (listed) {
         if (!offline) {
           // Scanned again because something looked wrong: show the device's present state.
+          const unsent = await settleUnsent();
           const fresh = await getDispatchCheck(eq.id);
+          if (touchesDevice(unsent, eq.id, fresh.open_transaction_id)) {
+            const m = `⛔ ${label} ${UNSENT_DEVICE_MESSAGE}`;
+            patch(eq.id, { error: UNSENT_DEVICE_MESSAGE });
+            setNotice(m);
+            return problem(label, "ยังส่งไม่เสร็จ", m);
+          }
           const same = fresh.status === listed.check?.status && fresh.open_transaction_id === listed.check?.open_transaction_id;
           if (!same && fresh.dispatchable) {
             patch(eq.id, { check: fresh, error: undefined });
@@ -167,7 +176,7 @@ export function BorrowPage() {
         return problem(label, "ปลดระวางแล้ว", m);
       }
       const kind: ChecklistKind = check?.checklist_kind ?? (offline ? await cachedChecklistKind(eq.id) : "standard");
-      setNotice(null);
+      setNotice((await hasQueuedReceipt(check?.open_transaction_id)) ? `⚠ ${label} ${QUEUED_RECEIPT_MESSAGE}` : null);
       setInlineMsg(null);
       setDone([]);
       setItems((prev) =>
@@ -303,7 +312,7 @@ export function BorrowPage() {
     submittingRef.current = true;
     setSubmitting(true);
     setNotice(null);
-    const sent = items;
+    let sent = items;
     try {
       if (offline) {
         // Offline: N single sync operations, sharing the contact name (docs/api/ward-first-entry.md s6).
@@ -336,7 +345,17 @@ export function BorrowPage() {
         return;
       }
 
-      await settleUnsent(); // a receipt still in the queue would make the device look out
+      // A receipt still in the queue would make the device look out.
+      const unsent = await settleUnsent(undefined, true);
+      // Not sent: "dispatch again" would close the very transaction that receipt belongs to.
+      const waiting = sent
+        .filter((it) => isWarning(it.check) && touchesDevice(unsent, it.equipmentId, it.check?.open_transaction_id))
+        .map((it) => ({ ...it, error: UNSENT_DEVICE_MESSAGE }));
+      sent = sent.filter((it) => !waiting.some((w) => w.equipmentId === it.equipmentId));
+      if (sent.length === 0) {
+        setItems(waiting);
+        return;
+      }
       const payloadItems: DispatchBatchItem[] = sent.map((it) => {
         const base: DispatchBatchItem = { equipment_id: it.equipmentId, checks: it.checks };
         if (it.clientId) base.client_id = it.clientId;
@@ -360,7 +379,7 @@ export function BorrowPage() {
       const ok: { id?: string; bcm: string; ref: string }[] = [];
       const okIds: string[] = [];
       const okLabels: string[] = [];
-      const keep: DispatchItem[] = [];
+      const keep: DispatchItem[] = [...waiting];
       const refresh: string[] = [];
       for (let i = 0; i < sent.length; i++) {
         const r = resp.results.find((x) => x.index === i);
@@ -396,6 +415,11 @@ export function BorrowPage() {
         refresh.map(async (id) => {
           try {
             const fresh = await getDispatchCheck(id);
+            if (touchesDevice(unsent, id, fresh.open_transaction_id)) {
+              // Never offer "dispatch again" over a receipt that is only waiting to be sent.
+              patch(id, { error: UNSENT_DEVICE_MESSAGE });
+              return;
+            }
             if (fresh.warning === "decommissioned" || !fresh.dispatchable) {
               const gone = keep.find((k) => k.equipmentId === id);
               setItems((prev) => prev.filter((i) => i.equipmentId !== id));

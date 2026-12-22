@@ -165,10 +165,19 @@ api.interceptors.response.use(
   }
 );
 
+// D28 corrections: the server's text is English; these are shown to staff.
+const CORRECTION_TEXT: Record<string, string> = {
+  CORRECTION_NOT_PERMITTED: "แก้ได้เฉพาะรายการของตัวเองในกะเดียวกัน กรุณาแจ้งผู้ดูแลระบบ",
+  CORRECTION_NOT_LATEST: "แก้ได้เฉพาะรายการล่าสุดของเครื่อง เครื่องนี้มีรายการใหม่กว่าแล้ว",
+  CORRECTION_STATE_CHANGED: "สถานะเครื่องเปลี่ยนไปหลังรายการนี้ ยังไม่มีการแก้ไข กรุณาตรวจสถานะล่าสุด",
+  CORRECTION_CONFLICT: "มีคนอื่นแก้รายการนี้ก่อนแล้ว กรุณารีเฟรชแล้วลองใหม่",
+  UNDO_WINDOW_EXPIRED: "หมดเวลาเลิกทำแล้ว ใช้ “ยกเลิกรายการ” พร้อมเหตุผลแทน",
+};
+
 export function apiErrorMessage(error: unknown, fallback = "เกิดข้อผิดพลาด กรุณาลองใหม่"): string {
   if (axios.isAxiosError(error)) {
     const data = error.response?.data as ApiError | undefined;
-    return data?.detail ?? fallback;
+    return (data?.code && CORRECTION_TEXT[data.code]) || (data?.detail ?? fallback);
   }
   return fallback;
 }
