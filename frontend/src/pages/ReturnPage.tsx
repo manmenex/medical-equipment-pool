@@ -357,6 +357,11 @@ export function ReturnPage() {
     setEditing(null);
   };
 
+  // The answer of a save replaces only what was in the list when confirm was pressed; a
+  // device scanned while it was running stays.
+  const settleItems = (atConfirm: ReceiptItem[], left: ReceiptItem[]) =>
+    setItems((prev) => [...left, ...prev.filter((i) => !atConfirm.some((s) => s.equipmentId === i.equipmentId))]);
+
   const submit = async () => {
     if (items.length === 0 || submittingRef.current) return;
     // D65: the returning ward and the sender's name are both required.
@@ -408,7 +413,7 @@ export function ReturnPage() {
             });
           }
         }
-        setItems(failed);
+        settleItems(sent, failed);
         setQueuedCount((n) => n + queued);
         if (queued > 0 && wardId) rememberJob();
         return;
@@ -456,7 +461,7 @@ export function ReturnPage() {
         void queryClient.invalidateQueries({ queryKey: ["active-borrows"] });
       }
       setDone(ok);
-      setItems(keep);
+      settleItems(sent, keep);
       await refreshOutdated(outdated);
     } catch (err) {
       setNotice(saveErrorMessage(err, "รับคืนเครื่องมือไม่สำเร็จ", { repeatIsSafe: true }));

@@ -899,3 +899,22 @@ describe("inline receipt of a Cryo-Cuff", () => {
     });
   });
 });
+
+describe("scanning while a save is running (2026-12-22)", () => {
+  it("keeps the device that was scanned after confirm was pressed", async () => {
+    let answer!: (v: unknown) => void;
+    dispatchBatch.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    const user = userEvent.setup();
+    renderPage();
+    await pickWard(user, "Ward A");
+    await addBcm(user, "BCM001");
+    await screen.findByRole("button", { name: "แก้ไข BCM001" });
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" }));
+    await waitFor(() => expect(dispatchBatch).toHaveBeenCalledTimes(1));
+    await addBcm(user, "BCM002");
+    await screen.findByRole("button", { name: "แก้ไข BCM002" });
+    answer({ total: 1, succeeded: 1, failed: 0, results: [{ index: 0, ok: true, equipment_id: "e1", transaction_id: "t9", transaction_no: "TX-9", cuffs_outstanding: null, error: null }] });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "แก้ไข BCM001" })).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "แก้ไข BCM002" })).toBeInTheDocument();
+  });
+});
