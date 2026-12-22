@@ -10532,3 +10532,15 @@ opening-balance transactions are created.
     clears the name when it is wrong.
   - The contact name at dispatch stays optional.
 - **Source:** Owner answers in chat, 2026-12-22. **Status:** Approved by the Owner.
+
+## 2026-12-22 — Ward short names on the printed forms (D66)
+
+- **Decision (Owner, 2026-12-22):** **D66.** An administrator may set an optional
+  short name per ward (จัดการระบบ → ชื่อย่อหอผู้ป่วยในฟอร์ม).
+  - It is printed only on the dispatch/receipt forms (PDF and print), and only
+    when the full ward name does not fit the Ward column at full size.
+  - Without a short name the full name prints a little smaller (8 pt at least),
+    and is cut at the end with "…" only when that is still too long.
+  - Excel, screens, LINE text and the export API keep the full name. It is a print
+    label, not a ward identifier. Changes are audited.
+- **Source:** Owner answers in chat, 2026-12-22. **Status:** Approved by the Owner.

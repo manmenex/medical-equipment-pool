@@ -240,6 +240,8 @@ class DailyEvent:
     shift: Shift = Shift.DAY
     row_label: str = ""
     form_position: str = ""
+    # D66: the ward's short name, for the printed forms only.
+    ward_short_name: str | None = None
 
 
 def attribute_shifts(events: list[DailyEvent], grace_minutes: int) -> None:
@@ -578,7 +580,7 @@ async def _load_events(db: AsyncSession, start: datetime, end: datetime) -> list
         at_col = tx.borrowed_at if kind == "dispatch" else tx.returned_at
         op_col = tx.borrower_user_id if kind == "dispatch" else tx.received_by_user_id
         stmt = (
-            select(tx, Equipment.bcm_code, EquipmentCategory.name, Ward.name, op.full_name, Equipment.equipment_source)
+            select(tx, Equipment.bcm_code, EquipmentCategory.name, Ward.name, Ward.report_short_name, op.full_name, Equipment.equipment_source)
             .join(Equipment, Equipment.id == tx.equipment_id)
             .outerjoin(EquipmentCategory, EquipmentCategory.id == Equipment.category_id)
             .outerjoin(Ward, Ward.id == tx.ward_id)
@@ -588,7 +590,7 @@ async def _load_events(db: AsyncSession, start: datetime, end: datetime) -> list
             .limit(MAX_EXPORT_ROWS + 1)
         )
         rows = (await db.execute(stmt)).all()
-        for t, bcm, cat_name, ward_name, op_name, source in rows:
+        for t, bcm, cat_name, ward_name, ward_short, op_name, source in rows:
             at = t.borrowed_at if kind == "dispatch" else t.returned_at
             try:
                 checks = report_columns(t.dispatch_checks if kind == "dispatch" else t.receipt_checks)
@@ -611,6 +613,7 @@ async def _load_events(db: AsyncSession, start: datetime, end: datetime) -> list
                     category_name=cat_name or UNSPECIFIED_LABEL,
                     ward_id=t.ward_id,
                     ward_name=ward_name or "",
+                    ward_short_name=ward_short,
                     contact_name=clean_label(t.dispatch_contact_name if kind == "dispatch" else t.receipt_contact_name),
                     checks=checks,
                     defective=kind == "receipt" and t.receipt_outcome == ReceiptOutcome.DEFECTIVE,

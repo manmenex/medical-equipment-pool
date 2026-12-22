@@ -39,6 +39,8 @@ class Ward(UUIDPKMixin, Base):
     # Roadmap PR25E slice B0: optional ward contact phone (primary source for
     # the dispatch form's phone_number prefill). Nullable, no default.
     phone: Mapped[str | None] = mapped_column(String(20))
+    # D66: printed on the dispatch/receipt forms when the full name does not fit.
+    report_short_name: Mapped[str | None] = mapped_column(String(20))
 
     department: Mapped["Department | None"] = relationship(back_populates="wards")
 

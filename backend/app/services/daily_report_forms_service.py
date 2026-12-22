@@ -32,6 +32,7 @@ from it. Only the date, the BCM Code and the equipment type are printed.
 import base64
 import html
 import re
+import unicodedata
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -170,6 +171,43 @@ def _fit(text: str, width_pt: float, base: float = FS_DATA, bold: bool = False) 
     return f" style='font-size:{max(base * room / need, FS_MIN):.1f}pt'"
 
 
+# D66: a ward name without a short name may shrink this far before its end is cut.
+FS_WARD_MIN = 8.0
+_THAI_LEADING_VOWELS = "\u0e40\u0e41\u0e42\u0e43\u0e44"
+_ELLIPSIS = "\u2026"
+
+
+def ward_name_fits(name: str) -> bool:
+    """True when the name prints in full, at full size, on both forms."""
+    room = min(COLUMN_WIDTHS[k][5] for k in COLUMN_WIDTHS) - 5
+    return _text_width_em(name) * FS_DATA <= room
+
+
+def _cut(text: str, max_em: float) -> str:
+    """The longest start of ``text`` that fits with an ellipsis; never leaves a
+    Thai mark without its letter or a leading vowel without what follows it."""
+    ell = _text_width_em(_ELLIPSIS)
+    end = len(text)
+    while end > 1 and _text_width_em(text[:end]) + ell > max_em:
+        end -= 1
+        while end > 1 and (unicodedata.combining(text[end]) or unicodedata.category(text[end]) == "Mn"):
+            end -= 1
+    return text[:end].rstrip().rstrip(_THAI_LEADING_VOWELS) + _ELLIPSIS
+
+
+def _ward_cell(e: DailyEvent, width_pt: float) -> str:
+    """D66: the full name when it fits, else the short name, else the full name
+    a little smaller, and only then cut at the end."""
+    name, room = e.ward_name, width_pt - 5
+    if not _fit(name, width_pt):
+        return f"<span>{_e(name)}</span>"
+    if e.ward_short_name:
+        return f"<span{_fit(e.ward_short_name, width_pt)}>{_e(e.ward_short_name)}</span>"
+    if _text_width_em(name) * FS_WARD_MIN <= room:
+        return f"<span{_fit(name, width_pt)}>{_e(name)}</span>"
+    return f"<span style='font-size:{FS_WARD_MIN}pt'>{_e(_cut(name, room / FS_WARD_MIN))}</span>"
+
+
 def _note(e: DailyEvent) -> str:
     """Operator-entered remark, else the form's equipment label. System notes
     (legacy-sheet trace text) are never printed."""
@@ -184,12 +222,12 @@ def _row_html(e: DailyEvent | None, kind: str) -> str:
     if e is None:
         return "<tr>" + "<td><div class='c'></div></td>" * 9 + "</tr>"
     checks = "".join(f"<td><div class='c'>{_check_cell(e.checks.get(k))}</div></td>" for k in ("screen", "charger", "clamp"))
-    code, user, ward, bme = with_badge(e.bcm_code, e.source), clean_label(e.contact_name) or "", e.ward_name, clean_label(e.operator_name) or ""
+    code, user, bme = with_badge(e.bcm_code, e.source), clean_label(e.contact_name) or "", clean_label(e.operator_name) or ""
     note = _note(e)
     return (
         f"<tr><td><div class='c code'>{_e(code)}</div></td>{checks}"
         f"<td><div class='c'><span{_fit(user, W[4])}>{_e(user)}</span></div></td>"
-        f"<td><div class='c'><span{_fit(ward, W[5])}>{_e(ward)}</span></div></td>"
+        f"<td><div class='c'>{_ward_cell(e, W[5])}</div></td>"
         f"<td><div class='c'><span{_fit(bme, W[6])}>{_e(bme)}</span></div></td>"
         f"<td><div class='c'><span{_fit(e.local.strftime('%H:%M:%S'), W[7])}>{e.local.strftime('%H:%M:%S')}</span></div></td>"
         f"<td><div class='c note'><span{_fit(note, W[8], FS_NOTE)}>{_e(note)}</span></div></td></tr>"
