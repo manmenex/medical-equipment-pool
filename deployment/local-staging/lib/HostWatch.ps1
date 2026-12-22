@@ -41,6 +41,18 @@ function Get-MepTailscaleState {
     return 'online'
 }
 
+function Get-MepToolAnswer {
+    <#
+    'ok', 'noanswer' (still silent at the time limit) or 'down' (it refused). A host busy
+    with an update can leave Docker silent for minutes while every container keeps
+    running, so silence is never recorded as "down" (2026-12-22).
+    #>
+    param([Parameter(Mandatory)] [hashtable]$Result)
+    if ($Result.Ok) { return 'ok' }
+    if ($Result['TimedOut']) { return 'noanswer' }
+    return 'down'
+}
+
 function Get-MepWatchSummary {
     <# The one-line state whose changes are logged. #>
     param([Parameter(Mandatory)] $Facts)
