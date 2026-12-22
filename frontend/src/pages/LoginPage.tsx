@@ -2,8 +2,12 @@ import axios from "axios";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
+import { useAutoUpdate } from "@/hooks/useAutoUpdate";
+import { useDirtyForm } from "@/hooks/useDirtyForm";
+import { shortSha } from "@/lib/version";
 import { apiErrorCode, apiErrorMessage } from "@/services/api";
 import { login } from "@/services/auth";
+import { isUnreachableError } from "@/services/connectivity";
 import { fetchPasskeyStatus, hasLocalPasskey, passkeysSupported, signInWithPasskey } from "@/services/passkeys";
 import type { ApiError } from "@/types";
 import { useAuthStore, whenLogoutWipeDone } from "@/store/authStore";
@@ -33,6 +37,12 @@ export function lockedMessage(details: Record<string, unknown> | undefined): str
   );
 }
 
+// Owner 2026-12-22: "could not reach the server" must not read like a wrong
+// password. The login shell is served from the PWA cache, so it can appear
+// normally while the server is unreachable.
+export const UNREACHABLE_MESSAGE = "ติดต่อเซิร์ฟเวอร์ไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่";
+export const WRONG_CREDENTIALS_MESSAGE = "รหัสพนักงานหรือรหัสผ่านไม่ถูกต้อง";
+
 /** Only the username is ever stored; never the password. Logout does not clear it. */
 export const REMEMBERED_USERNAME_KEY = "mep.rememberedUsername";
 
@@ -54,6 +64,13 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // Apply a waiting app version here too, not only after sign-in. Real typing
+  // or a sign-in in progress blocks the reload; browser autofill (no key
+  // press) does not, or remembered devices would never update.
+  const [typed, setTyped] = useState(false);
+  useDirtyForm(loading || (typed && (password !== "" || identifier !== initialRemembered)));
+  useAutoUpdate();
 
   // D48: offer the passkey button only on a passkey-capable https page AND when
   // the server reports passkeys enabled (never calls the server otherwise).
@@ -93,7 +110,7 @@ export function LoginPage() {
           : (err as { response?: { data?: ApiError } })?.response?.data;
         setError(lockedMessage(data?.details));
       } else {
-        setError("เข้าด้วยสแกนหน้า/ลายนิ้วมือไม่สำเร็จ ลองใหม่หรือใช้รหัสผ่าน");
+        setError(isUnreachableError(err) ? UNREACHABLE_MESSAGE : "เข้าด้วยสแกนหน้า/ลายนิ้วมือไม่สำเร็จ ลองใหม่หรือใช้รหัสผ่าน");
       }
     } finally {
       setLoading(false);
@@ -122,6 +139,10 @@ export function LoginPage() {
           ? (err.response?.data as ApiError | undefined)
           : (err as { response?: { data?: ApiError } })?.response?.data;
         setError(lockedMessage(data?.details));
+      } else if (isUnreachableError(err)) {
+        setError(UNREACHABLE_MESSAGE);
+      } else if (apiErrorCode(err) === "INVALID_CREDENTIALS") {
+        setError(WRONG_CREDENTIALS_MESSAGE);
       } else {
         setError(apiErrorMessage(err, "เข้าสู่ระบบไม่สำเร็จ"));
       }
@@ -132,7 +153,13 @@ export function LoginPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center p-4">
-      <form method="post" onSubmit={handleSubmit} className="surface w-full max-w-sm rounded-2xl border p-6 shadow-sm">
+      <form
+        method="post"
+        onSubmit={handleSubmit}
+        onKeyDown={() => setTyped(true)}
+        onPaste={() => setTyped(true)}
+        className="surface w-full max-w-sm rounded-2xl border p-6 shadow-sm"
+      >
         <div className="mb-6 text-center">
           <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-status-borrowed text-2xl text-white">
             🏥
@@ -226,6 +253,9 @@ export function LoginPage() {
             </button>
           </p>
         )}
+        <p className="mt-4 text-center text-xs text-[var(--text-muted)]">
+          เวอร์ชัน <span className="font-mono">{shortSha(__APP_VERSION__ || "dev")}</span>
+        </p>
       </form>
     </div>
   );

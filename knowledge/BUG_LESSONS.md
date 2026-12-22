@@ -198,3 +198,5 @@ Format per entry: **Symptom** → **Cause** → **Fix** (PR) → **Prevent**.
     - Prevent: compare against the page source the browser receives, not a guessed URL. Log page size and row counts, never row data.
 
 - **Ward chips vanished after a non-numbered ward (2026-12-21).** `suggest_wards` used "frequent" only when no ward was used yet this shift, so a latest ward like "Wellness Center" with no transitions and no number returned nothing. Lesson: every ranked list that has fallbacks must fill leftover slots from the next tier, and needs a test for the case where the top tier is empty.
+
+- **Login page hid a connection failure and could stay on an old version (2026-12-22).** The login shell comes from the PWA cache, so it appeared while the server was unreachable and showed a message that read like a wrong password. Auto-update ran only inside `AppShell`, after sign-in. Lesson: say "cannot reach the server" separately from an authentication verdict, and mount app-wide behaviour (updates) on pages outside the shell too.

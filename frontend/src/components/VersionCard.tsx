@@ -3,12 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { BLOCK_TEXT } from "@/components/UpdateNotice";
+import { shortSha } from "@/lib/version";
 import { forceUpdateApp, getUpdateState, unsentOpsCount, type UpdateBlock } from "@/offline/appUpdate";
 import { getSyncState } from "@/offline/syncWorker";
 import { fetchServerVersion } from "@/services/system";
 import { ModalBackdrop } from "@/components/ModalBackdrop";
-
-const shortSha = (v: string) => (/^[0-9a-f]{7,40}$/i.test(v) ? v.slice(0, 7) : v);
 
 /** Thai Buddhist-era date/time in Asia/Bangkok, e.g. "2 ธ.ค. 2569 10:04". */
 export function formatBuildTime(iso: string): string {
