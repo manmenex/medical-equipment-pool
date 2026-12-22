@@ -100,12 +100,15 @@ function Invoke-AgentHostWatch {
     <# See lib/HostWatch.ps1. Never throws: watching must not stop updates from working. #>
     param([AllowNull()] [string]$Hint)
     try {
+        # Tolerates a missing, partial or older file: every value has a default.
         $prev = Read-MepJsonFile $watchPath
-        $old = @{ runs = @{ backend = 0; frontend = 0 }; summary = ''; restart = $null; restarted = $null }
-        if ($prev) {
-            $old.runs.backend = [int]$prev.unhealthy_backend; $old.runs.frontend = [int]$prev.unhealthy_frontend
-            $old.summary = "$($prev.summary)"; $old.restart = $prev.last_restart_at; $old.restarted = $prev.last_restarted
-        }
+        $get = { param($Name, $Default) if ($prev -is [pscustomobject] -and $prev.PSObject.Properties[$Name] -and $null -ne $prev.$Name) { $prev.$Name } else { $Default } }
+        $runs = @{ backend = [int](& $get 'unhealthy_backend' 0); frontend = [int](& $get 'unhealthy_frontend' 0) }
+        $tsOffline = [int](& $get 'tailscale_offline_runs' 0)
+        $lastSummary = "$(& $get 'summary' '')"
+        $restarts = @(& $get 'restarts' @())      # start times, newest last
+        $restartedAt = & $get 'last_restart_at' $null
+        $restarted = & $get 'last_restarted' $null
 
         $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($PSScriptRoot))
         $files = @(Get-ChildItem -LiteralPath $Script:BackupRoot -Filter 'mep-postgres-*' -File -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
@@ -120,9 +123,10 @@ function Invoke-AgentHostWatch {
             $r = Invoke-AgentTool -FilePath $tsPath -Arguments @('status', '--json', '--peers=false') -TimeoutSeconds 10
             $tailscale = if ($r.Ok) { Get-MepTailscaleState -Json ($r.Output -join "`n") } else { 'offline' }
         }
+        $tsOffline = if ($tailscale -ceq 'offline') { $tsOffline + 1 } else { 0 }
 
         $facts = [pscustomobject]@{
-            internet = $(if ($Hint) { 'ok' } else { 'down' }); tailscale = $tailscale; docker = 'down'
+            internet = $(if ($Hint) { 'ok' } else { 'unreachable' }); tailscale = $tailscale; docker = 'down'
             backend = 'missing'; frontend = 'missing'; postgres = 'missing'
         }
         if ((Invoke-AgentTool -Arguments @('info', '--format', '{{.ServerVersion}}') -TimeoutSeconds 20).Ok) {
@@ -135,39 +139,57 @@ function Invoke-AgentHostWatch {
                 $state = $parts[0]
                 $health = if ($parts.Count -gt 1) { $parts[1] } else { '' }
                 $facts.$name = if ($state -ceq 'running' -and $health) { $health } elseif ($state) { $state } else { 'unknown' }
-                if ($name -ne 'postgres') { $old.runs[$name] = if ($facts.$name -ceq 'unhealthy') { $old.runs[$name] + 1 } else { 0 } }
                 $containerIds[$name] = "$id"
             }
         }
+        # Runs count only while the database is healthy: right after a database outage the
+        # app has not been probed again yet and will recover by itself.
+        foreach ($name in 'backend', 'frontend') {
+            $runs[$name] = if ($facts.postgres -ceq 'healthy' -and $facts.$name -ceq 'unhealthy') { $runs[$name] + 1 } else { 0 }
+        }
 
         $summary = Get-MepWatchSummary -Facts $facts
-        if ($summary -cne $old.summary) { Add-WatchLog $summary }
+        if ($summary -cne $lastSummary) { Add-WatchLog $summary }
 
-        $hung = Get-MepHungContainer -Facts $facts -UnhealthyRuns $old.runs -LastRestartAt $old.restart
+        $save = {
+            Write-MepJsonAtomic -Path $watchPath -Object ([ordered]@{
+                    summary = $summary; unhealthy_backend = $runs.backend; unhealthy_frontend = $runs.frontend
+                    tailscale_offline_runs = $tsOffline
+                    restarts = @($restarts); last_restart_at = $restartedAt; last_restarted = $restarted
+                })
+        }
+        # An administrator's update request goes first; the next run looks again.
+        $waiting = Test-Path -LiteralPath $requestPath -PathType Leaf
+        $hung = if ($waiting) { $null } else { Get-MepHungContainer -Facts $facts -UnhealthyRuns $runs -RestartTimes $restarts }
         if ($hung) {
             # The shared lock: never during an install, update, backup or stop.
             $m = $null
-            try {
-                $m = Enter-MepMutationLock
-                $ok = (Invoke-AgentTool -Arguments @('restart', $containerIds[$hung]) -TimeoutSeconds 90).Ok
-                Add-WatchLog "restarted the hung $hung container (ok=$ok)"
-                $old.restart = (& $nowIso); $old.restarted = $hung; $old.runs[$hung] = 0
+            try { $m = Enter-MepMutationLock } catch { Add-WatchLog "the hung $hung container was not restarted: the deployment lock is held" }
+            if ($m) {
+                try {
+                    # Recorded first: if this cannot be written (full disk) nothing is
+                    # restarted, so the limits always hold.
+                    $restarts = @(@($restarts) + (& $nowIso) | Select-Object -Last $Script:MepMaxRestarts)
+                    $runs[$hung] = 0
+                    & $save
+                    if ((Invoke-AgentTool -Arguments @('restart', $containerIds[$hung]) -TimeoutSeconds 90).Ok) {
+                        $restartedAt = & $nowIso; $restarted = $hung
+                        Add-WatchLog "restarted the hung $hung container"
+                    }
+                    else { Add-WatchLog "restarting the hung $hung container FAILED" }
+                }
+                finally { Exit-MepMutationLock $m }
             }
-            catch { Add-WatchLog "a hung $hung container was not restarted: another operation is running" }
-            finally { if ($m) { Exit-MepMutationLock $m } }
         }
-
-        Write-MepJsonAtomic -Path $watchPath -Object ([ordered]@{
-                summary = $summary; unhealthy_backend = $old.runs.backend; unhealthy_frontend = $old.runs.frontend
-                last_restart_at = $old.restart; last_restarted = $old.restarted
-            })
+        & $save
         Write-MepJsonAtomic -Path $hostPath -Object ([ordered]@{
                 checked_at = (& $nowIso)
                 disk_free_bytes = $drive.AvailableFreeSpace; disk_total_bytes = $drive.TotalSize
                 last_backup_at = $(if ($backupAt) { $backupAt.ToString('o') } else { $null })
                 last_upload_at = $uploadAt
-                tailscale = $tailscale; internet = $facts.internet
-                last_restart_at = $old.restart; last_restarted = $old.restarted
+                # One slow answer is not an outage: reported from the second run on.
+                tailscale = $(if ($tailscale -ceq 'offline' -and $tsOffline -lt 2) { 'unknown' } else { $tailscale }); internet = $facts.internet
+                last_restart_at = $restartedAt; last_restarted = $restarted
             })
     }
     catch {
@@ -177,7 +199,8 @@ function Invoke-AgentHostWatch {
 
 function Add-WatchLog {
     param([string]$Line)
-    $stamp = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss zzz')
+    # Invariant: a Thai Windows would write Buddhist-era years.
+    $stamp = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss zzz', [Globalization.CultureInfo]::InvariantCulture)
     Add-Content -LiteralPath $watchLogPath -Value "[$stamp] $(Protect-MepUpdateLogLine $Line)" -Encoding utf8
     $lines = @(Get-Content -LiteralPath $watchLogPath)
     if ($lines.Count -gt $Script:MepHostWatchLogMaxLines) {

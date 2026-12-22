@@ -249,13 +249,16 @@ Test-Case 'host watch: restarts only a long-unhealthy app container with a healt
     $now = [datetime]'2026-12-22T10:00:00Z'
     function New-Facts { param($B = 'unhealthy', $F = 'healthy', $P = 'healthy', $D = 'ok') [pscustomobject]@{ internet = 'ok'; tailscale = 'online'; docker = $D; backend = $B; frontend = $F; postgres = $P } }
     $three = @{ backend = 3; frontend = 0 }
-    Assert-Equal 'backend' (Get-MepHungContainer -Facts (New-Facts) -UnhealthyRuns $three -LastRestartAt $null -Now $now) 'hung'
-    Assert-True ($null -eq (Get-MepHungContainer -Facts (New-Facts) -UnhealthyRuns @{ backend = 2; frontend = 0 } -LastRestartAt $null -Now $now)) 'too early'
-    Assert-True ($null -eq (Get-MepHungContainer -Facts (New-Facts -P 'unhealthy') -UnhealthyRuns $three -LastRestartAt $null -Now $now)) 'database problem'
-    Assert-True ($null -eq (Get-MepHungContainer -Facts (New-Facts -B 'starting') -UnhealthyRuns $three -LastRestartAt $null -Now $now)) 'starting'
-    Assert-True ($null -eq (Get-MepHungContainer -Facts (New-Facts -B 'exited') -UnhealthyRuns $three -LastRestartAt $null -Now $now)) 'stopped on purpose'
-    Assert-True ($null -eq (Get-MepHungContainer -Facts (New-Facts) -UnhealthyRuns $three -LastRestartAt '2026-12-22T09:50:00Z' -Now $now)) 'cooldown'
-    Assert-Equal 'backend' (Get-MepHungContainer -Facts (New-Facts) -UnhealthyRuns $three -LastRestartAt '2026-12-22T09:40:00Z' -Now $now) 'cooldown over'
+    Assert-Equal 'backend' (Get-MepHungContainer -Facts (New-Facts) -UnhealthyRuns $three -RestartTimes @() -Now $now) 'hung'
+    Assert-True ($null -eq (Get-MepHungContainer -Facts (New-Facts) -UnhealthyRuns @{ backend = 2; frontend = 0 } -RestartTimes @() -Now $now)) 'too early'
+    Assert-True ($null -eq (Get-MepHungContainer -Facts (New-Facts -P 'unhealthy') -UnhealthyRuns $three -RestartTimes @() -Now $now)) 'database problem'
+    Assert-True ($null -eq (Get-MepHungContainer -Facts (New-Facts -B 'starting') -UnhealthyRuns $three -RestartTimes @() -Now $now)) 'starting'
+    Assert-True ($null -eq (Get-MepHungContainer -Facts (New-Facts -B 'exited') -UnhealthyRuns $three -RestartTimes @() -Now $now)) 'stopped on purpose'
+    Assert-True ($null -eq (Get-MepHungContainer -Facts (New-Facts) -UnhealthyRuns $three -RestartTimes @('2026-12-22T09:50:00Z') -Now $now)) 'cooldown'
+    Assert-Equal 'backend' (Get-MepHungContainer -Facts (New-Facts) -UnhealthyRuns $three -RestartTimes @('2026-12-22T09:40:00Z') -Now $now) 'cooldown over'
+    $three3 = @('2026-12-22T07:00:00Z', '2026-12-22T08:00:00Z', '2026-12-22T09:00:00Z')
+    Assert-True ($null -eq (Get-MepHungContainer -Facts (New-Facts) -UnhealthyRuns $three -RestartTimes $three3 -Now $now)) 'tried three times already'
+    Assert-Equal 'backend' (Get-MepHungContainer -Facts (New-Facts) -UnhealthyRuns $three -RestartTimes $three3 -Now $now.AddHours(4)) 'window over'
 }
 
 Write-Host ''

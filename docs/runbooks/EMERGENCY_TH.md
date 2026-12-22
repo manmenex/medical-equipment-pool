@@ -13,9 +13,10 @@
 
 ## ผู้ดูแล (ที่เครื่อง server)
 
-เปิด PowerShell แล้วรัน:
+เปิด **PowerShell 7** (`pwsh`) แล้วรัน:
 
 ```powershell
+cd C:\MEP\app\deployment\local-staging
 curl.exe -m 10 -i http://localhost/api/v1/ready
 Get-Content C:\MEP\update-agent\host-watch.log -Tail 15
 ```
@@ -23,15 +24,16 @@ Get-Content C:\MEP\update-agent\host-watch.log -Tail 15
 | ผลที่เห็น | ทำอย่างไร |
 |---|---|
 | `200` แต่มือถือเข้าไม่ได้ | ทางเข้ามีปัญหา: เปิด PowerShell แบบ Run as administrator แล้วรัน `Restart-Service Tailscale` รอ 1 นาที **ยังไม่ต้องปิด Docker** |
-| log บอก `internet=down` | เน็ตของเครื่อง server หลุด: ตรวจสายหรือ Wi-Fi แจ้ง IT |
+| log บอก `github=unreachable` | เครื่อง server ออกอินเทอร์เน็ตไม่ได้ (หรือ GitHub ล่ม): ลองเปิดเว็บอื่นบนเครื่องนั้น ถ้าเปิดไม่ได้ ตรวจสายหรือ Wi-Fi แล้วแจ้ง IT |
 | log บอก `tailscale=offline` | รัน `Restart-Service Tailscale` เหมือนข้อแรก |
 | log บอก `docker=down` | เปิด Docker Desktop แล้วรอ 2-3 นาที |
 | `502`, `503`, `504` | backend หรือฐานข้อมูลมีปัญหา: รัน `docker compose -p mep-local-staging ps --all` แล้วใช้ `.\start.ps1` |
 
+- ระบบรีสตาร์ต backend หรือหน้าเว็บที่ค้างให้เอง ไม่เกิน 3 ครั้งใน 6 ชั่วโมง ถ้ายังไม่หายต้องมีคนตรวจ
 - เครื่องรีบูตแล้วต้อง sign in เข้า Windows ก่อน Docker จึงจะเริ่ม
 - ใช้ `.\start.ps1` เพื่อเปิดระบบ **ห้ามใช้ `.\update.ps1`** เพื่อรีสตาร์ต
 - **ห้ามรัน `docker compose down -v`** และห้ามลบโฟลเดอร์ `backups`, volume หรือไฟล์ `.env`
 
 ## host-watch.log คืออะไร
 
-เครื่อง server จดสถานะ internet, Tailscale, Docker และตัวระบบทุกครั้งที่มีการเปลี่ยน ดูย้อนหลังได้ว่าอะไรหลุดก่อน ไม่มีรหัสผ่านหรือข้อมูลผู้ป่วยในไฟล์นี้
+เครื่อง server จดสถานะการออกอินเทอร์เน็ต (`github=`), Tailscale, Docker และตัวระบบทุกครั้งที่มีการเปลี่ยน ดูย้อนหลังได้ว่าอะไรหลุดก่อน ไม่มีรหัสผ่านหรือข้อมูลผู้ป่วยในไฟล์นี้

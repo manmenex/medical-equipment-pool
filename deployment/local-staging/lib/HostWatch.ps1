@@ -2,7 +2,7 @@
 # host that the app cannot see from inside its container, for three purposes:
 #   * <ControlDir>\host.json   - read by the app (read-only mount) for the admin alerts:
 #                                disk space, backup age, Drive upload age, Tailscale.
-#   * <StateDir>\host-watch.log - one line per CHANGE of internet / Tailscale / Docker /
+#   * <StateDir>\host-watch.log - one line per CHANGE of GitHub reachability / Tailscale / Docker /
 #                                container state, so the next outage can be explained.
 #   * restart of a hung backend or frontend container (Docker only restarts one that
 #     exits, never one that is running but unhealthy).
@@ -14,6 +14,8 @@ Set-StrictMode -Version Latest
 $Script:MepHostWatchLogMaxLines = 2000
 $Script:MepHungAfterRuns = 3          # about 3 minutes unhealthy, after Docker's own retries
 $Script:MepRestartCooldownMinutes = 15
+$Script:MepMaxRestarts = 3             # within $MepRestartWindowHours: a lasting fault needs a person
+$Script:MepRestartWindowHours = 6
 
 function Get-MepNewestBackupTime {
     <# UTC time from the newest complete archive's own file name, or $null. #>
@@ -42,7 +44,7 @@ function Get-MepTailscaleState {
 function Get-MepWatchSummary {
     <# The one-line state whose changes are logged. #>
     param([Parameter(Mandatory)] $Facts)
-    return ('internet={0} tailscale={1} docker={2} backend={3} frontend={4} postgres={5}' -f
+    return ('github={0} tailscale={1} docker={2} backend={3} frontend={4} postgres={5}' -f
         $Facts.internet, $Facts.tailscale, $Facts.docker, $Facts.backend, $Facts.frontend, $Facts.postgres)
 }
 
@@ -51,16 +53,19 @@ function Get-MepHungContainer {
     .SYNOPSIS
     'backend', 'frontend' or $null: the container to restart now. Only when it has been
     unhealthy for several runs, PostgreSQL itself is healthy (restarting the app cannot
-    cure a database problem) and nothing was restarted recently. Never PostgreSQL.
+    cure a database problem), nothing was restarted recently, and restarting has not
+    already been tried several times. Never PostgreSQL.
     #>
     param(
         [Parameter(Mandatory)] $Facts,
         [Parameter(Mandatory)] [hashtable]$UnhealthyRuns,
-        [AllowNull()] $LastRestartAt,
+        [AllowNull()] $RestartTimes,
         [datetime]$Now = (Get-Date).ToUniversalTime()
     )
     if ($Facts.docker -cne 'ok' -or $Facts.postgres -cne 'healthy') { return $null }
-    if ($null -ne $LastRestartAt -and ($Now - ([datetime]$LastRestartAt).ToUniversalTime()).TotalMinutes -lt $Script:MepRestartCooldownMinutes) { return $null }
+    $ages = @(foreach ($t in @($RestartTimes | Where-Object { $_ })) { ($Now - ([datetime]$t).ToUniversalTime()).TotalMinutes })
+    if (@($ages | Where-Object { $_ -lt $Script:MepRestartCooldownMinutes }).Count -gt 0) { return $null }
+    if (@($ages | Where-Object { $_ -lt $Script:MepRestartWindowHours * 60 }).Count -ge $Script:MepMaxRestarts) { return $null }
     foreach ($name in 'backend', 'frontend') {
         if ($Facts.$name -ceq 'unhealthy' -and [int]$UnhealthyRuns[$name] -ge $Script:MepHungAfterRuns) { return $name }
     }
