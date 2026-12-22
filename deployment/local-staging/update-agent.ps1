@@ -21,7 +21,7 @@ Each run (single instance, lock file in StateDir):
      publishes the head only when: its prebuilt-image builds succeeded, it is the
      merge commit of a merged PR, and that PR's head has all 18 required CI checks
      completed green (>100 runs fails closed).
-  2. Downloads the published version's images ahead of time (docker pull only: the
+  2. Downloads the published version's images ahead of time, 00:00-02:59 only (docker pull only: the
      running system is not touched), and removes old prebuilt images of this app.
   3. Watches for a request until the next scheduled run (~50 s), so a press on the
      button is picked up in seconds. If requests\request.json exists: it is consumed (deleted), re-verified as
@@ -376,8 +376,10 @@ try {
     if ($state -and (Test-MepUpdateSha "$($state.sha)")) {
         Copy-Item -LiteralPath $statePath -Destination "$availablePath.tmp" -Force
         Move-Item -LiteralPath "$availablePath.tmp" -Destination $availablePath -Force
-        # 2. Download ahead, unless someone is already waiting for an update.
-        if (-not (Test-Path -LiteralPath $requestPath -PathType Leaf)) { Invoke-AgentImagePrefetch "$($state.sha)" }
+        # 2. Download ahead, at night only: by day the unpacking kept the host's hard disk so
+        # busy that Docker stopped answering. An update pressed by day downloads by itself,
+        # before anything is stopped.
+        if ((Test-MepQuietHour) -and -not (Test-Path -LiteralPath $requestPath -PathType Leaf)) { Invoke-AgentImagePrefetch "$($state.sha)" }
     }
 
     # 3. Handle a request (untrusted input), watching for one until the next scheduled run.
