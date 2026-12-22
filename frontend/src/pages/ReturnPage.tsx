@@ -20,6 +20,7 @@ import { useItemPanel } from "@/hooks/useItemPanel";
 import { useOfflineMode } from "@/hooks/useOfflineMode";
 import { effectiveCachedEquipment, enqueueOfflineReceipt, listReceiptCandidates, LocalOpError } from "@/offline/localOps";
 import { OfflineStoreError } from "@/offline/offlineStore";
+import { settleUnsent, touchesDevice, UNSENT_DEVICE_MESSAGE } from "@/offline/syncWorker";
 import { apiErrorMessage, saveErrorMessage } from "@/services/api";
 import { DefectReasonField } from "@/components/DefectReasonField";
 import { defectReasonError } from "@/lib/defectReason";
@@ -67,6 +68,14 @@ const OUTCOMES: { value: ReceiptOutcome; label: string; cls: string }[] = [
   { value: "defective", label: "เสีย", cls: "border-status-repair bg-status-repair/10" },
 ];
 
+/** The receipt was refused because its dispatch is no longer the device's open one. */
+const OUTDATED_CODES = new Set([
+  "TRANSACTION_ALREADY_RETURNED",
+  "TRANSACTION_CLOSED_BY_REDISPATCH",
+  "TRANSACTION_VOIDED",
+  "RECEIPT_RACE_LOST",
+]);
+
 function cuffsOf(c: Checks): Cuffs | null {
   return c.kind === "cryo_cuff" ? c.cuffs : null;
 }
@@ -112,6 +121,8 @@ export function ReturnPage() {
   const [undo, setUndo] = useState<UndoTarget | null>(null);
   const itemsRef = useRef<ReceiptItem[]>([]);
   itemsRef.current = items;
+  const wardsRef = useRef(wards);
+  wardsRef.current = wards;
   const poolRef = useRef<PoolItem[]>([]);
   poolRef.current = poolItems;
   useDirtyForm(items.length > 0);
@@ -140,10 +151,56 @@ export function ReturnPage() {
     source: eq.equipment_source,
   });
 
+  // Someone else received (and maybe dispatched again) these devices after they were
+  // scanned here: show what is true now instead of an entry that can never be saved.
+  const refreshOutdated = async (outdated: ReceiptItem[]) => {
+    if (outdated.length === 0) return;
+    try {
+      const open = await queryClient.fetchQuery({ queryKey: ["active-borrows"], queryFn: listActiveBorrows, staleTime: 0 });
+      const gone = new Set<string>();
+      const replaced = new Map<string, ReceiptItem>();
+      for (const it of outdated) {
+        const tx = open.find((t) => t.equipment.id === it.equipmentId);
+        if (!tx) gone.add(it.transactionId);
+        else if (tx.id !== it.transactionId) {
+          const kind = tx.checklist_kind ?? it.kind;
+          const issued = tx.dispatch_checks?.kind === "cryo_cuff" ? tx.dispatch_checks.cuffs : null;
+          const ward = wardsRef.current.find((w) => w.id === tx.ward_id)?.name;
+          replaced.set(it.transactionId, {
+            ...it,
+            transactionId: tx.id,
+            kind,
+            issuedCuffs: issued,
+            checks: kind === "standard" && it.kind === kind ? it.checks : defaultChecks(kind, issued ?? undefined),
+            error: `ถูกรับคืนแล้วและจ่ายใหม่ไป ${ward ?? "หอผู้ป่วยอื่น"} ถ้าเครื่องอยู่กับคุณจริง กดยืนยันอีกครั้ง`,
+          });
+        }
+      }
+      setItems((prev) => prev.filter((i) => !gone.has(i.transactionId)).map((i) => replaced.get(i.transactionId) ?? i));
+      if (gone.size > 0) {
+        const names = outdated.filter((i) => gone.has(i.transactionId)).map((i) => i.bcm);
+        setNotice(`${names.join(", ")} มีการรับคืนไปแล้ว ไม่ต้องรับซ้ำ (นำออกจากรายการแล้ว)`);
+      }
+    } catch {
+      /* keep the refused entries with their message; the operator can remove and rescan */
+    }
+  };
+
   const addEquipment = useCallback(
     async (eq: Pick<Equipment, "id" | "bcm_code" | "asset_number" | "equipment_name" | "equipment_source"> & { status?: EquipmentStatus }) => {
       const label = eq.bcm_code ?? eq.asset_number ?? eq.equipment_name;
-      if (itemsRef.current.some((i) => i.equipmentId === eq.id) || poolRef.current.some((p) => p.equipmentId === eq.id)) {
+      // A device shown as "อยู่ในคลัง" is looked up again: it may have been dispatched since.
+      if (poolRef.current.some((p) => p.equipmentId === eq.id)) setPoolItems((prev) => prev.filter((p) => p.equipmentId !== eq.id));
+      const listed = itemsRef.current.find((i) => i.equipmentId === eq.id);
+      if (listed) {
+        if (!offline) {
+          // Scanned again because something looked wrong: check it is still the same dispatch.
+          const openId = (await getDispatchCheck(eq.id)).open_transaction_id;
+          if (openId !== undefined && openId !== listed.transactionId) {
+            await refreshOutdated([listed]);
+            return problem(label, "สถานะเปลี่ยน", `⚠ ${label} สถานะเปลี่ยนไปหลังสแกนครั้งก่อน อัพเดทแล้ว`);
+          }
+        }
         // D28 layer 1: a device scanned twice in one batch is flagged at once, never added twice.
         const m = `⚠ ${label} สแกนซ้ำ อยู่ในรายการแล้ว`;
         setNotice(m);
@@ -154,17 +211,26 @@ export function ReturnPage() {
         const cand = (await listReceiptCandidates()).find((c) => c.equipment_id === eq.id);
         if (cand) item = toItem(eq, { id: cand.transaction_id, kind: cand.checklist_kind, issued: cand.cuffs_issued, wardName: cand.ward_name });
       } else {
+        const unsent = await settleUnsent();
+        // The device's own state is always read fresh; the list below may be up to 30 s old.
+        const now = await getDispatchCheck(eq.id);
+        if (touchesDevice(unsent, eq.id, now.open_transaction_id)) {
+          const m = `⛔ ${label} ${UNSENT_DEVICE_MESSAGE}`;
+          setNotice(m);
+          return problem(label, "ยังส่งไม่เสร็จ", m);
+        }
         // Cached open-transaction list (shared with the ward list): one fetch, not one per scan.
         const open = await queryClient.fetchQuery({ queryKey: ["active-borrows"], queryFn: listActiveBorrows, staleTime: 30_000 });
         let tx: TransactionOut | undefined = open.find((t) => t.equipment.id === eq.id);
-        if (!tx) {
-          // The cached list can predate a dispatch made moments ago (another
-          // device, or this one): refetch ONCE before declaring "not dispatched".
+        if (!tx || (now.open_transaction_id !== undefined && now.open_transaction_id !== tx.id)) {
+          // The cached list can predate a dispatch or receipt made moments ago (another
+          // device, or this one): refetch ONCE before declaring "not dispatched", and
+          // never go on with a transaction that is no longer the device's open one.
           const fresh = await queryClient.fetchQuery({ queryKey: ["active-borrows"], queryFn: listActiveBorrows, staleTime: 0 });
           tx = fresh.find((t) => t.equipment.id === eq.id);
         }
         if (tx) {
-          const kind: ChecklistKind = tx.checklist_kind ?? (await getDispatchCheck(eq.id)).checklist_kind;
+          const kind: ChecklistKind = tx.checklist_kind ?? now.checklist_kind;
           const issued = tx.dispatch_checks?.kind === "cryo_cuff" ? tx.dispatch_checks.cuffs : null;
           item = toItem(eq, { id: tx.id, kind, issued });
         }
@@ -325,6 +391,8 @@ export function ReturnPage() {
         if (queued > 0 && wardId) rememberJob();
         return;
       }
+      // Scanned while offline, confirmed online: its dispatch may still be in the queue.
+      await settleUnsent();
       const payload: ReceiptBatchItem[] = sent.map((it) => ({
         transaction_id: it.transactionId,
         receipt_outcome: it.outcome,
@@ -342,6 +410,7 @@ export function ReturnPage() {
       const okIds: string[] = [];
       const okLabels: string[] = [];
       const keep: ReceiptItem[] = [];
+      const outdated: ReceiptItem[] = [];
       sent.forEach((it, i) => {
         const r = resp.results.find((x) => x.index === i);
         if (r?.ok) {
@@ -349,7 +418,10 @@ export function ReturnPage() {
           ok.push({ id: tid, bcm: it.bcm, ref: r.transaction_no ?? "" });
           okIds.push(tid);
           okLabels.push(it.bcm);
-        } else keep.push({ ...it, error: batchErrorText(r?.error?.code, r?.error?.message) });
+        } else {
+          keep.push({ ...it, error: batchErrorText(r?.error?.code, r?.error?.message) });
+          if (r?.error && OUTDATED_CODES.has(r.error.code)) outdated.push(it);
+        }
       });
       if (ok.length > 0) {
         if (wardId) {
@@ -363,6 +435,7 @@ export function ReturnPage() {
       }
       setDone(ok);
       setItems(keep);
+      await refreshOutdated(outdated);
     } catch (err) {
       setNotice(saveErrorMessage(err, "รับคืนเครื่องมือไม่สำเร็จ", { repeatIsSafe: true }));
     } finally {

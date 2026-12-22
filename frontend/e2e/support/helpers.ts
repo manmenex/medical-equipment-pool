@@ -79,6 +79,7 @@ export async function logoutWithWarning(page: Page): Promise<void> {
 
 /** Client-side navigation (works offline: the app shell is already loaded). */
 export async function goTo(page: Page, label: string): Promise<void> {
+  await page.locator("aside").getByRole("link").first().waitFor(); // the menu is drawn after a reload
   const direct = page.locator("aside").getByRole("link", { name: label, exact: false });
   if ((await direct.count()) > 0) {
     await direct.first().click();

@@ -245,7 +245,12 @@ export async function enqueueOfflineDispatch(input: OfflineDispatchInput): Promi
   const { equipment, locallyDispatched } = await effectiveCachedEquipment(input.equipment_id);
   if (locallyDispatched) throw new LocalOpError("DUPLICATE_LOCAL", DUPLICATE_LOCAL_MESSAGE);
   if (equipment.status !== "available_at_pool") {
-    throw new LocalOpError("NOT_AVAILABLE", "เครื่องนี้ไม่พร้อมให้เบิก");
+    throw new LocalOpError(
+      "NOT_AVAILABLE",
+      equipment.status === "issued_to_ward"
+        ? "ข้อมูลที่เก็บไว้ในเครื่องนี้ยังเป็น “ถูกจ่ายออก” ถ้ารับคืนจากเครื่องอื่นแล้ว ให้รอออนไลน์แล้วลองใหม่"
+        : "เครื่องนี้ไม่พร้อมให้เบิก",
+    );
   }
   const dispatch: Record<string, unknown> = {
     equipment_id: input.equipment_id,

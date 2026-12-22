@@ -586,3 +586,61 @@ export async function wipeOnLogout(): Promise<void> {
     await tx.done;
   });
 }
+
+/** A dispatch or receipt the server has accepted from this device. */
+export type SavedMovement =
+  | {
+      type: "dispatch";
+      transaction_id: string;
+      equipment_id: string;
+      ward_id: string | null;
+      borrowed_at: string;
+      checks?: { kind: string; cuffs?: unknown } | null;
+    }
+  | { type: "receipt"; transaction_id: string; outcome: "usable" | "defective" };
+
+/**
+ * Put accepted dispatches/receipts into the offline copy at once, so losing the network
+ * right after a save does not bring back the state from before it. The remembered page
+ * ETags of both sections are dropped: the next refresh must read the rows in full.
+ * Devices that are not in the copy (never cached, or wiped at logout) are left out.
+ */
+export async function applySavedMovements(moves: SavedMovement[]): Promise<void> {
+  if (moves.length === 0) return;
+  return guarded(async (db) => {
+    const tx = db.transaction(["ref_equipment", "ref_open_tx", "meta"], "readwrite");
+    tx.done.catch(() => undefined); // failures surface via the awaited operations
+    const equipment = tx.objectStore("ref_equipment");
+    const open = tx.objectStore("ref_open_tx");
+    for (const m of moves) {
+      if (m.type === "dispatch") {
+        const eq = await equipment.get(m.equipment_id);
+        if (!eq) continue;
+        for (const t of await open.getAll()) if (t.equipment_id === m.equipment_id) await open.delete(t.id);
+        await open.put({
+          id: m.transaction_id,
+          equipment_id: m.equipment_id,
+          ward_id: m.ward_id,
+          borrowed_at: m.borrowed_at,
+          checklist_kind: m.checks?.kind ?? null,
+          cuffs_issued: m.checks?.kind === "cryo_cuff" ? (m.checks.cuffs ?? null) : null,
+        });
+        await equipment.put({ ...eq, status: "issued_to_ward" });
+      } else {
+        const t = await open.get(m.transaction_id);
+        if (!t) continue; // unknown or already closed here: the refresh decides
+        await open.delete(t.id);
+        const eq = await equipment.get(String(t.equipment_id));
+        if (eq) await equipment.put({ ...eq, status: m.outcome === "defective" ? "unavailable_defective" : "available_at_pool" });
+      }
+    }
+    const meta = tx.objectStore("meta");
+    let cursor = await meta.openCursor();
+    while (cursor) {
+      const key = String(cursor.key);
+      if (key.startsWith(`${SNAPSHOT_PAGE_PREFIX}equipment:`) || key.startsWith(`${SNAPSHOT_PAGE_PREFIX}open_transactions:`)) await cursor.delete();
+      cursor = await cursor.continue();
+    }
+    await tx.done;
+  });
+}

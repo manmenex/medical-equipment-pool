@@ -542,3 +542,77 @@ describe("scan status line names the device (Owner 2026-12-07)", () => {
     await waitFor(() => expect(screen.getByTestId("scan-status")).toHaveTextContent("✗NOPE ไม่พบ"));
   });
 });
+
+describe("outdated data on this phone (Owner 2026-12-22)", () => {
+  const refused = (code: string) => ({
+    total: 1, succeeded: 0, failed: 1,
+    results: [{ index: 0, ok: false, equipment_id: null, transaction_id: null, transaction_no: null, cuffs_outstanding: null, error: { code, message: code, status: 409 } }],
+  });
+
+  it("uses the device's present dispatch when the remembered list holds an older one", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await pickWard(user, "Ward A");
+    await waitFor(() => expect(listActiveBorrows).toHaveBeenCalledTimes(1));
+    active = [tx("t1-new", EQ.BCM001, "ward-2")]; // received and dispatched again elsewhere
+    getDispatchCheck.mockResolvedValue({ checklist_kind: "standard", open_transaction_id: "t1-new" });
+    await addBcm(user, "BCM001");
+    await user.click(await screen.findByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
+    await waitFor(() => expect(receiptBatch).toHaveBeenCalledTimes(1));
+    expect(receiptBatch.mock.calls[0][0].items[0].transaction_id).toBe("t1-new");
+  });
+
+  it("removes a device someone else received meanwhile, and says so", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await addBcm(user, "BCM001");
+    await screen.findByRole("button", { name: "แก้ไข BCM001" });
+    active = [];
+    receiptBatch.mockResolvedValueOnce(refused("TRANSACTION_ALREADY_RETURNED"));
+    await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
+    expect(await screen.findByText(/BCM001 มีการรับคืนไปแล้ว ไม่ต้องรับซ้ำ/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "แก้ไข BCM001" })).not.toBeInTheDocument();
+  });
+
+  it("asks again before receiving a dispatch made after the scan", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await addBcm(user, "BCM001");
+    await screen.findByRole("button", { name: "แก้ไข BCM001" });
+    active = [tx("t1-new", EQ.BCM001, "ward-2")];
+    receiptBatch.mockResolvedValueOnce(refused("TRANSACTION_ALREADY_RETURNED"));
+    await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
+    expect(await screen.findByText(/จ่ายใหม่ไป Ward B/)).toBeInTheDocument();
+    expect(receiptBatch).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
+    await waitFor(() => expect(receiptBatch).toHaveBeenCalledTimes(2));
+    expect(receiptBatch.mock.calls[1][0].items[0].transaction_id).toBe("t1-new");
+  });
+
+  it("scanning a listed device again replaces a dispatch that is no longer open", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await pickWard(user, "Ward A");
+    await addBcm(user, "BCM001");
+    await screen.findByRole("button", { name: "แก้ไข BCM001" });
+    active = [tx("t1-new", EQ.BCM001, "ward-2")];
+    getDispatchCheck.mockResolvedValue({ checklist_kind: "standard", open_transaction_id: "t1-new" });
+    await addBcm(user, "BCM001");
+    expect(await screen.findByText(/จ่ายใหม่ไป Ward B/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
+    await waitFor(() => expect(receiptBatch).toHaveBeenCalledTimes(1));
+    expect(receiptBatch.mock.calls[0][0].items[0].transaction_id).toBe("t1-new");
+  });
+
+  it("looks a device up again after it was shown as at the pool", async () => {
+    const user = userEvent.setup();
+    getEquipment.mockImplementation(async () => ({ ...EQ.FREE1, status: "available_at_pool" }));
+    renderPage();
+    await addBcm(user, "FREE1");
+    await screen.findByText("⚠ อยู่ในคลัง");
+    active = [tx("tf", EQ.FREE1)]; // dispatched from another phone
+    await addBcm(user, "FREE1");
+    expect(await screen.findByRole("button", { name: "แก้ไข FREE1" })).toBeInTheDocument();
+    expect(screen.queryByText("⚠ อยู่ในคลัง")).not.toBeInTheDocument();
+  });
+});

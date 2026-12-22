@@ -15,6 +15,7 @@ from app.models.client_operation import ClientOperation
 from app.models.equipment import Equipment, EquipmentStatus
 from app.models.transaction import CLOSE_REASON_REDISPATCH, BorrowTransaction, ReceiptOutcome, TransactionStatus
 from app.models.user import ROLE_ADMINISTRATOR, ROLE_EQUIPMENT_POOL_STAFF, ROLE_READ_ONLY, Role, User
+from app.services import borrow_service
 from tests.conftest import auth_headers as _auth_headers
 from tests.conftest import cached_password_hash
 from tests.conftest import create_ward as _create_ward
@@ -655,3 +656,26 @@ async def test_monitor_switch_action_links_voided_dispatch_to_the_receipt(client
     assert voided["corrected_to"]["transaction_id"] == first["id"]
     [receipt] = (await _monitor(client, ctx["staff"], "receipt", include_voided=True))["items"]
     assert receipt["id"] == first["id"] and receipt["corrected_from"]["transaction_id"] == wrong["id"]
+
+
+@pytest.mark.parametrize("action", ["undo", "void"])
+async def test_receipt_correction_racing_a_new_dispatch_is_a_conflict_not_a_server_error(
+    client, ctx, db_session, monkeypatch, action
+):
+    """Someone dispatches the device between the state guard and the reopen (2026-12-22)."""
+    tx = await _dispatch(client, ctx["staff"], ctx["eq1"], ctx["ward_a"])
+    await _receive(client, ctx["staff"], tx["id"])
+    real = borrow_service._prepare_correction
+
+    async def raced(db, **kw):
+        target = await real(db, **kw)
+        db.add(BorrowTransaction(transaction_no="TX-RACE", equipment_id=uuid.UUID(ctx["eq1"])))
+        await db.flush()
+        return target
+
+    monkeypatch.setattr(borrow_service, "_prepare_correction", raced)
+    resp = await _post(client, ctx["staff"], tx["id"], action, {"reason": "x"} if action == "void" else None)
+    assert resp.status_code == 409 and resp.json()["code"] == "CORRECTION_STATE_CHANGED", resp.text
+    row = await _tx(db_session, tx["id"])
+    assert row.status == TransactionStatus.CLOSED and row.returned_at is not None
+    assert await _eq_status(db_session, ctx["eq1"]) == EquipmentStatus.AVAILABLE_AT_POOL

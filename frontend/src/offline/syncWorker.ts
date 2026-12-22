@@ -7,11 +7,13 @@ import { MAX_BATCH_OPS, postOperations, type SyncOperationResult } from "@/servi
 import { useAuthStore } from "@/store/authStore";
 
 import { envelopeForSend } from "./hnVault";
+import { noteSavedMovements } from "./snapshot";
 import {
   ackOperation,
   listOutbox,
   updateOutbox,
   type OutboxRecord,
+  type SavedMovement,
 } from "./offlineStore";
 
 // PR25E S3 (docs/design/PR25D_OFFLINE_OPERATION_PLAN.md 7.4, 8.4, 9.1).
@@ -53,6 +55,8 @@ export type RunOutcome =
 let state: SyncState = { status: "idle", failures: 0, nextAttemptAt: 0, lastError: null };
 const listeners = new Set<(s: SyncState) => void>();
 let running = false;
+/** Set when a run delivered at least one entry. */
+let delivered = false;
 
 function setState(patch: Partial<SyncState>): void {
   state = { ...state, ...patch };
@@ -153,6 +157,31 @@ export async function applyHolds(userId: string): Promise<void> {
   }
 }
 
+/** What an accepted entry changed, for this device's offline copy. */
+function savedMovement(rec: OutboxRecord): SavedMovement[] {
+  const env = rec.envelope as {
+    occurred_at_local?: string;
+    dispatch?: { equipment_id?: string; ward_id?: string; dispatch_checks?: { kind: string; cuffs?: unknown } };
+    receipt?: { transaction_id?: string; receipt_outcome?: "usable" | "defective" };
+  };
+  if (env.dispatch?.equipment_id) {
+    return [
+      {
+        type: "dispatch",
+        transaction_id: rec.op_id,
+        equipment_id: env.dispatch.equipment_id,
+        ward_id: env.dispatch.ward_id ?? null,
+        borrowed_at: env.occurred_at_local ?? new Date().toISOString(),
+        checks: env.dispatch.dispatch_checks,
+      },
+    ];
+  }
+  if (env.receipt?.transaction_id && env.receipt.receipt_outcome) {
+    return [{ type: "receipt", transaction_id: env.receipt.transaction_id, outcome: env.receipt.receipt_outcome }];
+  }
+  return [];
+}
+
 // ---- the run ------------------------------------------------------------
 
 function errorStatus(e: unknown): number | undefined {
@@ -236,6 +265,9 @@ async function runLocked(userId: string): Promise<RunOutcome> {
       switch (res.result) {
         case "applied":
         case "duplicate":
+          delivered = true;
+          // Before the entry leaves the queue, so the device is never shown in its old state.
+          await noteSavedMovements(savedMovement(rec));
           await ackOperation(userId, rec.op_id, res as unknown as Record<string, unknown>);
           break;
         case "conflict":
@@ -269,6 +301,7 @@ export async function syncNow(opts: { force?: boolean } = {}): Promise<RunOutcom
   if (state.status === "update_required") return "skipped_backoff"; // reload first (S6)
   if (!opts.force && Date.now() < state.nextAttemptAt) return "skipped_backoff";
   running = true;
+  delivered = false;
   setState({ status: "running" });
   try {
     const out = await withLock(() => runLocked(userId));
@@ -277,7 +310,7 @@ export async function syncNow(opts: { force?: boolean } = {}): Promise<RunOutcom
       return "skipped_locked";
     }
     const outcome = out.value;
-    void invalidateOperationalData();
+    void invalidateOperationalData(undefined, { saved: delivered });
     if (outcome === "backoff") {
       const failures = state.failures + 1;
       setState({ status: "backoff", failures, nextAttemptAt: Date.now() + computeBackoff(failures) });
@@ -301,6 +334,47 @@ export async function syncNow(opts: { force?: boolean } = {}): Promise<RunOutcom
     running = false;
   }
 }
+
+const SETTLE_MAX_MS = 8_000;
+
+/**
+ * Back online with entries still queued: send them before the server is asked about a
+ * device, or it would answer with the state from before them. Waits for a run already
+ * under way, for a limited time. Returns the user's entries that are still unsent.
+ */
+export async function settleUnsent(maxMs = SETTLE_MAX_MS): Promise<OutboxRecord[]> {
+  const unsent = async (): Promise<OutboxRecord[]> => {
+    const userId = currentUserId();
+    if (!userId) return [];
+    try {
+      return (await listOutbox(userId)).filter((r) => r.state === "pending" || r.state === "sending");
+    } catch {
+      return []; // no local storage on this device: nothing can be queued
+    }
+  };
+  const until = Date.now() + maxMs;
+  let left = await unsent();
+  while (left.length > 0 && Date.now() < until) {
+    const outcome = await Promise.race([
+      syncNow({ force: true }),
+      new Promise<"waiting">((r) => setTimeout(() => r("waiting"), Math.max(0, until - Date.now()))),
+    ]);
+    left = await unsent();
+    if (outcome !== "skipped_locked") break;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return left;
+}
+
+/** True when one of `unsent` moves this device (its dispatch, or the receipt of its open transaction). */
+export function touchesDevice(unsent: OutboxRecord[], equipmentId: string, openTransactionId?: string | null): boolean {
+  return unsent.some((r) => {
+    const keys = dependencyKeys(r);
+    return keys.includes(`eq:${equipmentId}`) || (!!openTransactionId && keys.includes(`tx:${openTransactionId}`));
+  });
+}
+
+export const UNSENT_DEVICE_MESSAGE = "มีรายการที่บันทึกไว้ในเครื่องนี้และยังส่งไม่ถึงระบบ รอให้ส่งเสร็จแล้วสแกนใหม่";
 
 /** Call after enqueueOperation (S4 wiring). Respects backoff only if already failing. */
 export function requestSync(): void {

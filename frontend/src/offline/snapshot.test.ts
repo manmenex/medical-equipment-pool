@@ -6,9 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SnapshotFetch, SnapshotSection } from "@/services/syncClient";
 import { useAuthStore } from "@/store/authStore";
 
-import { closeOfflineDb, getMeta, listRefs, wipeOnLogout } from "./offlineStore";
+import { invalidateOperationalData } from "@/lib/invalidateOperationalData";
+import { closeOfflineDb, getMeta, listRefs, upsertRefs, wipeOnLogout } from "./offlineStore";
 import { resetServerTimeState } from "./serverTime";
-import { refreshSnapshot } from "./snapshot";
+import { noteSavedMovements, REFRESH_AFTER_SAVE_MS, refreshSnapshot, startSnapshotRefresh } from "./snapshot";
 
 type Call = { section: SnapshotSection; cursor: string | null; etag: string | null };
 const calls: Call[] = [];
@@ -147,5 +148,75 @@ describe("refreshSnapshot", () => {
     await refreshSnapshot();
     expect(calls.every((c) => c.etag === null)).toBe(true);
     expect((await listRefs("ref_wards")).map((r) => r.id)).toEqual(["r"]);
+  });
+});
+
+describe("saves made on this device (Owner 2026-12-22)", () => {
+  const dispatchMove = { type: "dispatch" as const, transaction_id: "t9", equipment_id: "e1", ward_id: "w1", borrowed_at: "2026-12-22T01:00:00Z", checks: { kind: "standard" } };
+  const server = { status: "available_at_pool", open: [] as string[] };
+  const answer = (c: Call): SnapshotFetch =>
+    c.section === "equipment"
+      ? page("equipment", ["e1"], null, `"${server.status}"`, { status: server.status })
+      : c.section === "open_transactions"
+        ? page("open_transactions", server.open, null, `"o${server.open.length}"`, { equipment_id: "e1" })
+        : page(c.section, [], null, '"x"');
+
+  beforeEach(() => {
+    Object.assign(server, { status: "available_at_pool", open: [] });
+    handler = answer;
+  });
+
+  it("a dispatch, then its receipt, show at once in the offline copy", async () => {
+    await refreshSnapshot();
+    await noteSavedMovements([dispatchMove]);
+    expect(await listRefs("ref_equipment")).toMatchObject([{ id: "e1", status: "issued_to_ward" }]);
+    expect(await listRefs("ref_open_tx")).toMatchObject([{ id: "t9", equipment_id: "e1", ward_id: "w1" }]);
+    await noteSavedMovements([{ type: "receipt", transaction_id: "t9", outcome: "defective" }]);
+    expect(await listRefs("ref_equipment")).toMatchObject([{ status: "unavailable_defective" }]);
+    expect(await listRefs("ref_open_tx")).toEqual([]);
+    calls.length = 0;
+    await refreshSnapshot(); // reads both sections in full: no remembered ETag for the old rows
+    expect(calls.find((c) => c.section === "equipment")?.etag).toBeNull();
+    expect(calls.find((c) => c.section === "open_transactions")?.etag).toBeNull();
+    expect(await listRefs("ref_equipment")).toMatchObject([{ status: "available_at_pool" }]);
+  });
+
+  it("an answer requested before the save never overwrites it", async () => {
+    await refreshSnapshot();
+    let raced = false;
+    handler = (c) => {
+      const old = answer(c);
+      if (c.section === "equipment" && !raced) {
+        raced = true;
+        Object.assign(server, { status: "issued_to_ward", open: ["t9"] });
+        void noteSavedMovements([dispatchMove]);
+        return page("equipment", ["e1"], null, '"stale"', { status: "available_at_pool" });
+      }
+      return old;
+    };
+    await refreshSnapshot();
+    expect(await listRefs("ref_equipment")).toMatchObject([{ status: "issued_to_ward" }]);
+    expect(await listRefs("ref_open_tx")).toMatchObject([{ id: "t9" }]);
+  });
+
+  it("writes nothing for a device that is not in the copy (wiped at logout)", async () => {
+    await noteSavedMovements([dispatchMove]);
+    expect(await listRefs("ref_open_tx")).toEqual([]);
+    await upsertRefs("ref_equipment", [{ id: "other" }]);
+    await noteSavedMovements([{ type: "receipt", transaction_id: "unknown", outcome: "usable" }]);
+    expect(await listRefs("ref_equipment")).toEqual([{ id: "other" }]);
+  });
+
+  it("refreshes shortly after a save, but not after a sync run that delivered nothing", async () => {
+    const stop = startSnapshotRefresh();
+    await vi.waitFor(async () => expect(await getMeta("last_snapshot_at")).toBeDefined());
+    calls.length = 0;
+    void invalidateOperationalData(undefined, { saved: false });
+    await new Promise((r) => setTimeout(r, REFRESH_AFTER_SAVE_MS + 200));
+    expect(calls).toHaveLength(0);
+    void invalidateOperationalData();
+    await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0), { timeout: REFRESH_AFTER_SAVE_MS + 1000 });
+    stop();
+    await refreshSnapshot();
   });
 });

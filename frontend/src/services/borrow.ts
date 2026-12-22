@@ -1,4 +1,5 @@
 import { invalidateOperationalData } from "@/lib/invalidateOperationalData";
+import { noteSavedMovements } from "@/offline/snapshot";
 import { api } from "@/services/api";
 import type {
   Checks,
@@ -137,12 +138,27 @@ export interface ReceiptBatchPayload {
 
 export async function dispatchBatch(payload: DispatchBatchPayload): Promise<BatchResponse> {
   const data = (await api.post<BatchResponse>("/transactions/dispatch-batch", payload)).data;
+  const at = new Date().toISOString();
+  void noteSavedMovements(
+    (data.results ?? []).flatMap((r) => {
+      const item = payload.items[r.index];
+      if (!r.ok || !r.transaction_id || !item) return [];
+      return [{ type: "dispatch" as const, transaction_id: r.transaction_id, equipment_id: item.equipment_id, ward_id: payload.ward_id, borrowed_at: at, checks: item.checks }];
+    }),
+  );
   void invalidateOperationalData();
   return data;
 }
 
 export async function receiptBatch(payload: ReceiptBatchPayload): Promise<BatchResponse> {
   const data = (await api.post<BatchResponse>("/transactions/receipt-batch", payload)).data;
+  void noteSavedMovements(
+    (data.results ?? []).flatMap((r) => {
+      const item = payload.items[r.index];
+      const id = item?.transaction_id ?? r.transaction_id;
+      return r.ok && item && id ? [{ type: "receipt" as const, transaction_id: id, outcome: item.receipt_outcome }] : [];
+    }),
+  );
   void invalidateOperationalData();
   return data;
 }
@@ -233,6 +249,9 @@ export async function addDeviceToJob(referenceTransactionId: string, equipmentId
     reference_transaction_id: referenceTransactionId,
     equipment_id: equipmentId,
   });
+  void noteSavedMovements([
+    { type: "dispatch", transaction_id: resp.data.id, equipment_id: equipmentId, ward_id: resp.data.ward_id, borrowed_at: resp.data.borrowed_at, checks: resp.data.dispatch_checks },
+  ]);
   void invalidateOperationalData();
   return resp.data;
 }

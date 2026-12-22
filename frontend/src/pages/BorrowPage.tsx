@@ -20,6 +20,7 @@ import { useItemPanel } from "@/hooks/useItemPanel";
 import { useOfflineMode } from "@/hooks/useOfflineMode";
 import { cachedChecklistKind, effectiveCachedEquipment, enqueueOfflineDispatch, LocalOpError } from "@/offline/localOps";
 import { OfflineStoreError } from "@/offline/offlineStore";
+import { settleUnsent, touchesDevice, UNSENT_DEVICE_MESSAGE } from "@/offline/syncWorker";
 import { apiErrorMessage, saveErrorMessage } from "@/services/api";
 import { dispatchBatch, type DispatchBatchItem } from "@/services/borrow";
 import { batchErrorText, defaultChecks } from "@/services/checks";
@@ -120,7 +121,18 @@ export function BorrowPage() {
   const addEquipment = useCallback(
     async (eq: Pick<Equipment, "id" | "bcm_code" | "equipment_name" | "status" | "asset_number" | "equipment_source" | "returned_to_owner_at">) => {
       const label = eq.bcm_code ?? eq.asset_number ?? eq.equipment_name;
-      if (itemsRef.current.some((i) => i.equipmentId === eq.id)) {
+      const listed = itemsRef.current.find((i) => i.equipmentId === eq.id);
+      if (listed) {
+        if (!offline) {
+          // Scanned again because something looked wrong: show the device's present state.
+          const fresh = await getDispatchCheck(eq.id);
+          const same = fresh.status === listed.check?.status && fresh.open_transaction_id === listed.check?.open_transaction_id;
+          if (!same && fresh.dispatchable) {
+            patch(eq.id, { check: fresh, error: undefined });
+            setNotice(null);
+            return { code: label, detail: STATUS_LABELS[fresh.status], detailBad: fresh.status !== "available_at_pool" };
+          }
+        }
         // D28 layer 1: a device scanned twice in one batch is flagged at once, never added twice.
         const m = `⚠ ${label} สแกนซ้ำ อยู่ในรายการแล้ว`;
         setNotice(m);
@@ -128,7 +140,13 @@ export function BorrowPage() {
       }
       let check: DispatchCheck | null = null;
       if (!offline) {
+        const unsent = await settleUnsent();
         check = await getDispatchCheck(eq.id);
+        if (touchesDevice(unsent, eq.id, check.open_transaction_id)) {
+          const m = `⛔ ${label} ${UNSENT_DEVICE_MESSAGE}`;
+          setNotice(m);
+          return problem(label, "ยังส่งไม่เสร็จ", m);
+        }
         if (check.warning === "returned_to_owner") {
           const m = `⛔ ${label} คืนผู้ให้ยืมแล้ว ไม่ถูกเพิ่ม`;
           setNotice(m);
@@ -318,6 +336,7 @@ export function BorrowPage() {
         return;
       }
 
+      await settleUnsent(); // a receipt still in the queue would make the device look out
       const payloadItems: DispatchBatchItem[] = sent.map((it) => {
         const base: DispatchBatchItem = { equipment_id: it.equipmentId, checks: it.checks };
         if (it.clientId) base.client_id = it.clientId;
@@ -358,7 +377,7 @@ export function BorrowPage() {
           const refused = !!r?.error && r.error.code !== "INTERNAL_ERROR";
           keep.push({ ...sent[i], ...(refused ? { clientId: newClientId() } : {}), error: batchErrorText(r?.error?.code, r?.error?.message) });
           const code = r?.error?.code;
-          if (code === "DISPATCH_STATUS_WARNING" || code === "DISPATCH_WARNING_STALE" || code === "EQUIPMENT_STATUS_CHANGED") {
+          if (code === "DISPATCH_STATUS_WARNING" || code === "DISPATCH_WARNING_STALE" || code === "EQUIPMENT_STATUS_CHANGED" || code === "EQUIPMENT_NOT_AVAILABLE") {
             refresh.push(sent[i].equipmentId);
           }
         }
