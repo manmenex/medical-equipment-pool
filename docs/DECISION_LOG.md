@@ -10408,7 +10408,7 @@ opening-balance transactions are created.
   `knowledge/adr/ADR-001-equipment-pool-scope.md`, `docs/ROADMAP.md`
   (Stage 2), `knowledge/PROJECT_MEMORY.md`.
 - **Source:** Owner planning discussion, 2026-12-14. **Status:** Approved by
-  the Owner; recorded on branch, not yet merged.
+  the Owner; merged as GitHub PR #399.
 
 ## 2026-12-15 — N Smart loan status of every Pool device, reported by the keying tool (D61)
 
@@ -10442,7 +10442,7 @@ opening-balance transactions are created.
     connector later would need its own Governance entry.
 - **Source:** Owner answers in chat, 2026-12-15 (source: keying tool; shown on
   the equipment list/search; updated every reconcile run). **Status:** Approved
-  by the Owner; recorded on branch, not yet merged.
+  by the Owner; merged as GitHub PR #401; built in #402.
 
 ## 2026-12-15 — Each user can customize the Standby LINE text (D62)
 
@@ -10476,4 +10476,4 @@ opening-balance transactions are created.
     columns and the Standby page table are unchanged. No HN or patient data can be placed in the text. Saving and
     resetting a layout is audited (user, cut-off, time).
 - **Source:** Owner answers in chat, 2026-12-15. **Status:** Approved by the
-  Owner; recorded on branch, not yet merged.
+  Owner; merged as GitHub PR #404; built in #405.

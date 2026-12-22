@@ -7,13 +7,13 @@
 
 ## Current baseline
 
-**Current baseline (as of 2026-12-14): `61f38a2`** — GitHub PR **#391**
-("Smart ward suggestions on Borrow and Return ward chips"), the head of
+**Current baseline (as of 2026-12-22): `093d7da`** — GitHub PR **#413**
+("latest-job bar shows the other side's latest job"), the head of
 `claude/medical-equipment-pool-0c7fz0` when this section was refreshed
-(previous refresh: `e1e57cd`, #257, 2026-11-28). A
+(previous refresh: `61f38a2`, #391, 2026-12-14). A
 squash SHA becomes authoritative on merge; no separate "baseline adoption" PR
-is created. Owner decisions D1-D47 are merged (D48 passkey sign-in approved 2026-12-14, in progress) (D30-D47 are GitHub PRs
-#258-#383; summary in `docs/BUSINESS_RULES.md`, history in `docs/DECISION_LOG.md`).
+is created. Owner decisions D1-D62 are merged; D49-D60 (PM/CAL, Repair, Recall) are
+only partly built, see Stage 2 below (D30-D47 are GitHub PRs #258-#383, D48-D62 are #393-#408; summary in `docs/BUSINESS_RULES.md`, history in `docs/DECISION_LOG.md`).
 
 **Chain since #150** (details in the Completed table below): #151–#153 docs
 consolidation → #155 PR25A → #156 PR25B → #154 PR25D design → #158–#179 PR25E
@@ -25,9 +25,12 @@ D29 (HN to the N Smart keying tool; app/sheet origin on export events)
 → #258–#391 D30–D47: reports, keying report-back (D34–D36, D42), receipt ward
 (D37), forms and Standby (D40, D43, D44), defective reason (D41), admin update
 button (D45), 30-day sessions (D46), edit-checks (D47), plus Monitor/entry UI
-and performance work, prebuilt GHCR images and the S/M/L token-budget workflow.
+and performance work, prebuilt GHCR images and the S/M/L token-budget workflow
+→ #393–#413 D48 passkey sign-in, PM/CAL PR1–PR4 (D49–D60), D61 N Smart loan
+status per Pool device, D62 per-user Standby LINE text, partial-code picks,
+"งานล่าสุด" bar, ward-suggestion fill, login-page connectivity messages.
 
-**Where things stand (as of 2026-12-14):** Roadmap PR1–PR23 are complete.
+**Where things stand (as of 2026-12-22):** Roadmap PR1–PR23 are complete.
 PR25A, PR25B, PR25D and the PR25E code slices (B0–S6, D1, E1 code) are
 merged, as are PR26–PR34 (Owner decisions of 2026-11-25/26). The system runs
 on the CES-BCM Windows host (`C:\MEP\app`, `deployment/local-staging`) for
@@ -484,6 +487,10 @@ application. N Smart remains the system of record; a connector worker reads
 it and sends audited open/close/attach commands (shadow/live). E-Cert
 deferred. PR plan: `docs/expansion/02-pmcal-plan.md` (PM/CAL PR1–PR8; PR0 is
 this governance change). Repair and Recall plans follow.
+Status (2026-12-22): PM/CAL PR1–PR4 are merged (#399, #400, #406, #407, #408):
+register, sync connector, read-only page with calendar/department views and
+exports, and reschedules. PR5–PR8, Repair and Recall are not started; nothing
+is sent to N Smart yet.
 
 **Stage 3 (out of scope):** this system replacing N Smart as the hospital's
 system of record. Excluded by the Owner, 2026-10-13.

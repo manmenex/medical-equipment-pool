@@ -7,6 +7,20 @@
 
 This file tracks *what changed in the shared mental model* over time, one line of context per concept. For the PR-by-PR rationale behind each change, see `docs/DECISION_LOG.md` (from Roadmap PR5 onward) and `docs/PROJECT_MEMORY.md` (Roadmap PR1 through Governance Pack v1.0).
 
+## Passkeys, PM/CAL module, N Smart loan status, custom LINE text, faster entry (Owner 2026-12-14 to 2026-12-22, D48-D62)
+
+The mental model gained (rationale in `docs/DECISION_LOG.md`; rules in `docs/BUSINESS_RULES.md`):
+
+- **Passkey sign-in (D48, #393-#396):** face/fingerprint on a self-registered device, as an addition to the password.
+- **PM/CAL module (D49-D60, #399, #400, #406-#408):** a hospital-wide N Smart register and PM/CAL mirror filled by a separate connector worker; a read-only page with list, calendar and department views and CSV/Excel export; and this system's own reschedule history. Nothing is sent to N Smart yet. Repair and Recall are not started.
+- **N Smart loan state per Pool device (D61, #401/#402):** reported by the keying tool, stored and shown only.
+- **Per-user Standby LINE text (D62, #404/#405).**
+
+Also merged without a new rule: receipts filed under the ward they were returned at on the Monitor (#398); whole-job actions folded in the job edit dialog (#397); a partial typed code lists matching devices to tap (#403); the printed daily form centred on the page (#410); ward suggestions filled with frequent wards when the latest ward has no history (#411).
+
+- **"งานล่าสุด" bar (#409, #413):** one tap fills ward and contact name from the user's own latest job this shift. Since 2026-12-22 (Owner) it shows the other side: Borrow offers the latest receipt, Return offers the latest dispatch.
+- **Login page (#412):** an unreachable server and wrong credentials show different messages, a waiting app version is applied before sign-in, and the version is shown.
+
 ## Reporting/keying integration, forms and operations (Owner 2026-11-28 to 2026-12-14, D30-D47)
 
 The mental model gained (rationale in `docs/DECISION_LOG.md`; rules in `docs/BUSINESS_RULES.md`): a read-only long-outstanding report (D30, #258/#261); HN retention 2 years and monthly backups kept 12 months with an automatic monthly restore drill (D31, #262/#263/#268); Item No QR also accepts the hospital asset-page URL (D32, #292-#296); ward corrections are sent to the export API (D33, #308/#309); keying status, N Smart per-type loan counts and per-cut-off LINE templates reported back through the `keying_report` scope and shown read-only (D34-D36, #313-#330); the returning ward is stored as `receipt_ward_id` and used on the export receipt event (D37, #335/#337); the keying tool can run as an optional co-located container (D38, #340/#343); an administrator may switch a device between pool and demo/loan (D39, #341/#342); the Standby LINE ward selection is kept separately for Day and Night (D40, #345/#346); defective reason, a mark-defective button and pool staff reactivating a defective device (D41, migration 0049, #349/#352); a display-only N Smart mismatch list (D42, migration 0050, #351/#353); demo/loan devices left off the printed forms and Standby edits per user and per shift (D43, migration 0052, #367/#368); the Night shift of a selected date starts 20:00 on that date on printed forms (D44, #369/#370); the admin "อัพเดทระบบ" button with a host-side update agent, which delegates the Production GO per version to admin accounts (D45, #371-#375); 30-day sign-in and admin sign-out on every device (D46, `users.session_version`, migration 0053, #377/#383); audited "edit checks" correction for recorded accessory ticks and a job edit window on the Monitor (D47, #380/#382).
