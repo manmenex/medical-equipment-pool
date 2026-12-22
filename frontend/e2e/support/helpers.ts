@@ -70,8 +70,10 @@ export async function hasMeta(page: Page, name: string): Promise<boolean> {
   );
 }
 
-export async function logoutViaUi(page: Page): Promise<void> {
+/** Signs out while entries are still waiting (or offline), which asks for confirmation first. */
+export async function logoutWithWarning(page: Page): Promise<void> {
   await page.getByRole("button", { name: "ออกจากระบบ" }).first().click();
+  await page.getByRole("dialog", { name: "ยืนยันการออกจากระบบ" }).getByRole("button", { name: "ออกจากระบบ" }).click();
   await expect(page).toHaveURL(/\/login/);
 }
 

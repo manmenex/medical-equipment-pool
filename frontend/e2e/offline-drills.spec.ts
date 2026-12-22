@@ -16,7 +16,7 @@ import {
   goTo,
   login,
   loginAndWaitForSnapshot,
-  logoutViaUi,
+  logoutWithWarning,
   outboxRecords,
   receiveByBcm,
   transactionsFor,
@@ -202,7 +202,7 @@ test("e: shared device -> user B adopts user A's queued op with password", async
   await goOffline(context, page);
   await dispatchByBcm(page, code);
   await expectSavedLocally(page);
-  await logoutViaUi(page);
+  await logoutWithWarning(page);
   // The queued op stays on the device after logout.
   expect(await outboxRecords(page)).toHaveLength(1);
 

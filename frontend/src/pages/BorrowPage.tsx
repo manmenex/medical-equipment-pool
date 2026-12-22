@@ -20,7 +20,7 @@ import { useItemPanel } from "@/hooks/useItemPanel";
 import { useOfflineMode } from "@/hooks/useOfflineMode";
 import { cachedChecklistKind, effectiveCachedEquipment, enqueueOfflineDispatch, LocalOpError } from "@/offline/localOps";
 import { OfflineStoreError } from "@/offline/offlineStore";
-import { apiErrorMessage } from "@/services/api";
+import { apiErrorMessage, saveErrorMessage } from "@/services/api";
 import { dispatchBatch, type DispatchBatchItem } from "@/services/borrow";
 import { batchErrorText, defaultChecks } from "@/services/checks";
 import { getDispatchCheck, getEquipment, resolveEquipmentByQr, type DispatchCheck } from "@/services/equipment";
@@ -374,7 +374,7 @@ export function BorrowPage() {
         }),
       );
     } catch (err) {
-      setNotice(apiErrorMessage(err, "เบิกเครื่องมือไม่สำเร็จ"));
+      setNotice(saveErrorMessage(err, "เบิกเครื่องมือไม่สำเร็จ"));
     } finally {
       submittingRef.current = false;
       setSubmitting(false);

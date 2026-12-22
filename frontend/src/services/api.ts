@@ -10,7 +10,22 @@ export const api = axios.create({
   withCredentials: true,
 });
 
+// Without a limit a stalled connection (as opposed to a refused one) spins forever
+// and the app never switches to offline mode. A timeout has no response, so
+// isUnreachableError treats it as "server not reachable".
+export const READ_TIMEOUT_MS = 20_000;
+export const WRITE_TIMEOUT_MS = 30_000;
+/** Imports, exports, reports, bulk sheet-sync reviews and offline snapshots: legitimately slow, or large on a weak signal. */
+export const LONG_TIMEOUT_MS = 120_000;
+const LONG_URL = /import|export|report|sync\/(snapshot|collisions)|sheet-sync|reconciliation|cutover|legacy|admin\//;
+
+export function timeoutFor(config: { method?: string; url?: string; responseType?: string }): number {
+  if (config.responseType === "blob" || LONG_URL.test(config.url ?? "")) return LONG_TIMEOUT_MS;
+  return (config.method ?? "get").toLowerCase() === "get" ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS;
+}
+
 api.interceptors.request.use((config) => {
+  if (!config.timeout) config.timeout = timeoutFor(config);
   const token = useAuthStore.getState().accessToken;
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -44,7 +59,7 @@ async function refreshAccessToken(): Promise<RefreshOutcome> {
     const resp = await axios.post<{ access_token: string }>(
       "/api/v1/auth/refresh",
       {},
-      { withCredentials: true }
+      { withCredentials: true, timeout: READ_TIMEOUT_MS }
     );
     const token = resp.data.access_token;
     useAuthStore.getState().setAccessToken(token);
@@ -123,6 +138,17 @@ export function apiErrorMessage(error: unknown, fallback = "เกิดข้�
     return data?.detail ?? fallback;
   }
   return fallback;
+}
+
+/**
+ * Message for a failed dispatch/receipt save. When no answer came back the server may
+ * already have saved it, so the operator is told to check before pressing again.
+ */
+export function saveErrorMessage(error: unknown, fallback: string): string {
+  if (isUnreachableError(error)) {
+    return "ติดต่อเซิร์ฟเวอร์ไม่ได้ ยังไม่แน่ใจว่าบันทึกแล้วหรือยัง เมื่อเชื่อมต่อได้ให้ดูใน Monitor ก่อนกดยืนยันซ้ำ";
+  }
+  return apiErrorMessage(error, fallback);
 }
 
 // Roadmap PR8C (backend/app/core/exceptions.py's DomainError subclasses):

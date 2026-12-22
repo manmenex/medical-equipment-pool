@@ -20,7 +20,7 @@ import { useItemPanel } from "@/hooks/useItemPanel";
 import { useOfflineMode } from "@/hooks/useOfflineMode";
 import { effectiveCachedEquipment, enqueueOfflineReceipt, listReceiptCandidates, LocalOpError } from "@/offline/localOps";
 import { OfflineStoreError } from "@/offline/offlineStore";
-import { apiErrorMessage } from "@/services/api";
+import { apiErrorMessage, saveErrorMessage } from "@/services/api";
 import { DefectReasonField } from "@/components/DefectReasonField";
 import { defectReasonError } from "@/lib/defectReason";
 import { listActiveBorrows, receiptBatch, type ReceiptBatchItem } from "@/services/borrow";
@@ -364,7 +364,7 @@ export function ReturnPage() {
       setDone(ok);
       setItems(keep);
     } catch (err) {
-      setNotice(apiErrorMessage(err, "รับคืนเครื่องมือไม่สำเร็จ"));
+      setNotice(saveErrorMessage(err, "รับคืนเครื่องมือไม่สำเร็จ"));
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
