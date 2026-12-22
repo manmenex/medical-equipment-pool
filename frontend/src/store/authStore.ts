@@ -148,15 +148,21 @@ export const useAuthStore = create<AuthState>()(
 );
 
 /**
- * Follow the browser's other tabs: a sign-out, or another user signing in, there ends the
- * session here too (and a fresh sign-in by the same user ends the expired state). The
- * stored session is adopted, never overwritten.
+ * Follow the browser's other tabs: a sign-out there ends the session here too, and a fresh
+ * sign-in by the same user ends the expired state. The stored session is adopted, never
+ * overwritten. When another user has signed in, the page reloads: a form left open here
+ * (and an HN typed into it) must not continue under the new user.
  */
-export function followOtherTabs(): () => void {
+export function followOtherTabs(reload: () => void = () => window.location.reload()): () => void {
   const onStorage = (e: StorageEvent) => {
     if (e.key !== STORAGE_NAME && e.key !== null) return;
     const before = useAuthStore.getState().user?.id ?? null;
-    if (storedSession().userId !== before) queryClient.clear();
+    const after = storedSession().userId;
+    if (before !== null && after !== null && after !== before) {
+      reload();
+      return;
+    }
+    if (after !== before) queryClient.clear();
     if (e.newValue === null) useAuthStore.setState({ accessToken: null, user: null, sessionExpiredAt: null });
     else void useAuthStore.persist.rehydrate();
   };

@@ -103,20 +103,49 @@ describe("expired session (D63)", () => {
     expect(state()).toMatchObject({ user: null, accessToken: null });
   });
 
+  it("goes on with the token another tab renewed meanwhile, whatever its own answer", async () => {
+    for (const own of ["ok", "fail"]) {
+      resetRefreshState();
+      useAuthStore.setState({ accessToken: "old", user: USER, sessionExpiredAt: null });
+      let ok!: (v: unknown) => void;
+      let fail!: (e: unknown) => void;
+      vi.spyOn(axios, "post").mockReturnValue(new Promise((r, j) => ((ok = r), (fail = j))) as never);
+      const adapter: AxiosAdapter = (config) =>
+        config.headers.Authorization === "Bearer from-other-tab"
+          ? Promise.resolve({ data: "saved", status: 200, statusText: "", headers: {}, config })
+          : expired401(config);
+      const call = api.post("/x", {}, { adapter });
+      await vi.waitFor(() => expect(axios.post).toHaveBeenCalled());
+      useAuthStore.setState({ accessToken: "from-other-tab" });
+      if (own === "ok") ok({ data: { access_token: token("u1") } });
+      else fail({ isAxiosError: true, response: { status: 401, data: { code: "INVALID_REFRESH_TOKEN" }, headers: {} } });
+      expect((await call).data).toBe("saved");
+      expect(state()).toMatchObject({ accessToken: "from-other-tab", user: USER });
+      vi.restoreAllMocks();
+    }
+  });
+
   it("follows other tabs without overwriting their session", async () => {
-    const stop = followOtherTabs();
+    const reload = vi.fn();
+    const stop = followOtherTabs(reload);
     const change = (s: object) => {
       const value = JSON.stringify({ state: s, version: 0 });
       localStorage.setItem("mep-auth", value);
       window.dispatchEvent(new StorageEvent("storage", { key: "mep-auth", newValue: value }));
     };
     state().expireSession();
+    change({ accessToken: "t1", user: USER, sessionExpiredAt: null });
+    await vi.waitFor(() => expect(state()).toMatchObject({ accessToken: "t1", sessionExpiredAt: null }));
+
+    // Another user: start over; nothing of this tab's form may go on under them.
     change({ accessToken: "t2", user: { id: "u2" }, sessionExpiredAt: null });
-    await vi.waitFor(() => expect(state().user).toEqual({ id: "u2" }));
-    expect(state().sessionExpiredAt).toBeNull();
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(state().user).toEqual(USER);
     expect(localStorage.getItem("mep-auth")).toContain("u2");
+
     change({ accessToken: null, user: null, sessionExpiredAt: null });
     await vi.waitFor(() => expect(state().user).toBeNull());
+    expect(reload).toHaveBeenCalledTimes(1);
     stop();
   });
 

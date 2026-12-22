@@ -61,9 +61,16 @@ type RefreshOutcome = { kind: "token"; token: string } | { kind: "unreachable" }
 
 async function refreshAccessToken(): Promise<RefreshOutcome> {
   const before = useAuthStore.getState();
-  // Signed out, or someone else signed in, while this was on its way: the answer belongs
-  // to a session that is over here and must not touch the current one.
-  const superseded = () => useAuthStore.getState().accessToken !== before.accessToken;
+  // The session here changed while this was on its way, so the answer must not touch it.
+  // Another tab renewed the same user's session: go on with that token. Signed out, or
+  // someone else signed in: this request belonged to a session that is over.
+  const superseded = (): RefreshOutcome | null => {
+    const now = useAuthStore.getState();
+    if (now.accessToken === before.accessToken) return null;
+    const sameUser = !!before.user && now.user?.id === before.user.id;
+    if (sameUser && now.accessToken && now.sessionExpiredAt === null) return { kind: "token", token: now.accessToken };
+    return { kind: "denied" };
+  };
   try {
     const resp = await axios.post<{ access_token: string }>(
       "/api/v1/auth/refresh",
@@ -75,7 +82,8 @@ async function refreshAccessToken(): Promise<RefreshOutcome> {
         headers: before.accessToken ? { Authorization: `Bearer ${before.accessToken}` } : {},
       }
     );
-    if (superseded()) return { kind: "denied" };
+    const changed = superseded();
+    if (changed) return changed;
     const token = resp.data.access_token;
     const sub = tokenUserId(token);
     if (before.user && sub !== null && sub !== String(before.user.id)) {
@@ -89,7 +97,8 @@ async function refreshAccessToken(): Promise<RefreshOutcome> {
     setMarkedOffline(false);
     return { kind: "token", token };
   } catch (err) {
-    if (superseded()) return { kind: "denied" };
+    const changed = superseded();
+    if (changed) return changed;
     if (isUnreachableError(err)) {
       transientFailures += 1;
       const delay = Math.min(BACKOFF_BASE_MS * 2 ** (transientFailures - 1), BACKOFF_MAX_MS);
