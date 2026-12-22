@@ -87,7 +87,7 @@ function Invoke-AgentTool {
             $yield = $YieldToRequest -and (Test-Path -LiteralPath $requestPath -PathType Leaf)
             if (-not $yield -and $clock.Elapsed.TotalSeconds -lt $TimeoutSeconds) { continue }
             try { $p.Kill($true) } catch { $null = $_ }
-            return @{ Ok = $false; Output = @() }
+            return @{ Ok = $false; Output = @(); TimedOut = (-not $yield) }
         }
         $p.WaitForExit()
         return @{ Ok = ($p.ExitCode -eq 0); Output = @(Get-Content -LiteralPath $out) }
@@ -105,6 +105,7 @@ function Invoke-AgentHostWatch {
         $get = { param($Name, $Default) if ($prev -is [pscustomobject] -and $prev.PSObject.Properties[$Name] -and $null -ne $prev.$Name) { $prev.$Name } else { $Default } }
         $runs = @{ backend = [int](& $get 'unhealthy_backend' 0); frontend = [int](& $get 'unhealthy_frontend' 0) }
         $tsOffline = [int](& $get 'tailscale_offline_runs' 0)
+        $tsSilent = [int](& $get 'tailscale_silent_runs' 0)
         $lastSummary = "$(& $get 'summary' '')"
         $restarts = @(& $get 'restarts' @())      # start times, newest last
         $restartedAt = & $get 'last_restart_at' $null
@@ -121,18 +122,27 @@ function Invoke-AgentHostWatch {
         $tailscale = 'none'
         if (Test-Path -LiteralPath $tsPath) {
             $r = Invoke-AgentTool -FilePath $tsPath -Arguments @('status', '--json', '--peers=false') -TimeoutSeconds 10
-            $tailscale = if ($r.Ok) { Get-MepTailscaleState -Json ($r.Output -join "`n") } else { 'offline' }
+            $tailscale = switch (Get-MepToolAnswer $r) {
+                'ok' { Get-MepTailscaleState -Json ($r.Output -join "`n") }
+                'noanswer' { 'noanswer' }
+                default { 'offline' }
+            }
         }
-        $tsOffline = if ($tailscale -ceq 'offline') { $tsOffline + 1 } else { 0 }
+        $tsSilent = if ($tailscale -ceq 'noanswer') { $tsSilent + 1 } else { 0 }
+        # Silence says nothing about an outage seen before it: that count is kept.
+        if ($tailscale -ceq 'offline') { $tsOffline++ } elseif ($tailscale -cne 'noanswer') { $tsOffline = 0 }
 
         $facts = [pscustomobject]@{
-            internet = $(if ($Hint) { 'ok' } else { 'unreachable' }); tailscale = $tailscale; docker = 'down'
-            backend = 'missing'; frontend = 'missing'; postgres = 'missing'
+            internet = $(if ($Hint) { 'ok' } else { 'unreachable' }); tailscale = $tailscale
+            docker = Get-MepToolAnswer (Invoke-AgentTool -Arguments @('info', '--format', '{{.ServerVersion}}') -TimeoutSeconds 20)
+            backend = 'unknown'; frontend = 'unknown'; postgres = 'unknown'
         }
-        if ((Invoke-AgentTool -Arguments @('info', '--format', '{{.ServerVersion}}') -TimeoutSeconds 20).Ok) {
-            $facts.docker = 'ok'
+        if ($facts.docker -ceq 'ok') {
             foreach ($name in 'backend', 'frontend', 'postgres') {
-                $id = @((Invoke-AgentTool -Arguments @('ps', '-aq', '--filter', "label=com.docker.compose.project=$Script:ComposeProjectName", '--filter', "label=com.docker.compose.service=$name", '--filter', 'label=com.docker.compose.oneoff=False')).Output) | Select-Object -First 1
+                $listed = Invoke-AgentTool -Arguments @('ps', '-aq', '--filter', "label=com.docker.compose.project=$Script:ComposeProjectName", '--filter', "label=com.docker.compose.service=$name", '--filter', 'label=com.docker.compose.oneoff=False')
+                if (-not $listed.Ok) { continue }
+                $id = @($listed.Output) | Select-Object -First 1
+                $facts.$name = 'missing'
                 if ("$id" -cnotmatch '^[0-9a-f]{12,64}\z') { continue }
                 $r = Invoke-AgentTool -Arguments @('inspect', '--format', '{{.State.Status}}/{{.State.Health.Status}}', "$id")
                 $parts = @("$(@($r.Output) | Select-Object -First 1)".Split('/'))
@@ -154,7 +164,7 @@ function Invoke-AgentHostWatch {
         $save = {
             Write-MepJsonAtomic -Path $watchPath -Object ([ordered]@{
                     summary = $summary; unhealthy_backend = $runs.backend; unhealthy_frontend = $runs.frontend
-                    tailscale_offline_runs = $tsOffline
+                    tailscale_offline_runs = $tsOffline; tailscale_silent_runs = $tsSilent
                     restarts = @($restarts); last_restart_at = $restartedAt; last_restarted = $restarted
                 })
         }
@@ -187,8 +197,7 @@ function Invoke-AgentHostWatch {
                 disk_free_bytes = $drive.AvailableFreeSpace; disk_total_bytes = $drive.TotalSize
                 last_backup_at = $(if ($backupAt) { $backupAt.ToString('o') } else { $null })
                 last_upload_at = $uploadAt
-                # One slow answer is not an outage: reported from the second run on.
-                tailscale = $(if ($tailscale -ceq 'offline' -and $tsOffline -lt 2) { 'unknown' } else { $tailscale }); internet = $facts.internet
+                tailscale = (Get-MepTailscaleReport -State $tailscale -OfflineRuns $tsOffline -SilentRuns $tsSilent); internet = $facts.internet
                 last_restart_at = $restartedAt; last_restarted = $restarted
             })
     }

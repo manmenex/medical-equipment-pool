@@ -245,6 +245,20 @@ Test-Case 'host watch: tailscale state' {
     Assert-Equal 'offline' (Get-MepTailscaleState -Json '{"BackendState":"Stopped"}') 'stopped'
     Assert-Equal 'unknown' (Get-MepTailscaleState -Json 'oops') 'unreadable'
 }
+Test-Case 'host watch: a silent tool is not reported as down' {
+    Assert-Equal 'ok' (Get-MepToolAnswer @{ Ok = $true; Output = @() }) 'answered'
+    Assert-Equal 'noanswer' (Get-MepToolAnswer @{ Ok = $false; Output = @(); TimedOut = $true }) 'silent'
+    Assert-Equal 'down' (Get-MepToolAnswer @{ Ok = $false; Output = @(); TimedOut = $false }) 'stopped early'
+    Assert-Equal 'down' (Get-MepToolAnswer @{ Ok = $false; Output = @() }) 'refused'
+    Assert-Equal 'unknown' (Get-MepTailscaleReport -State 'offline' -OfflineRuns 1) 'one offline answer'
+    Assert-Equal 'offline' (Get-MepTailscaleReport -State 'offline' -OfflineRuns 2) 'offline twice'
+    Assert-Equal 'unknown' (Get-MepTailscaleReport -State 'noanswer' -SilentRuns 9) 'silent for a while'
+    Assert-Equal 'offline' (Get-MepTailscaleReport -State 'noanswer' -SilentRuns 10) 'silent for long'
+    Assert-Equal 'online' (Get-MepTailscaleReport -State 'online') 'online'
+    $silent = [pscustomobject]@{ docker = 'noanswer'; backend = 'unhealthy'; frontend = 'unknown'; postgres = 'healthy' }
+    Assert-True ($null -eq (Get-MepHungContainer -Facts $silent -UnhealthyRuns @{ backend = 9; frontend = 0 } -RestartTimes @())) 'nothing restarted while Docker is silent'
+}
+
 Test-Case 'host watch: restarts only a long-unhealthy app container with a healthy database' {
     $now = [datetime]'2026-12-22T10:00:00Z'
     function New-Facts { param($B = 'unhealthy', $F = 'healthy', $P = 'healthy', $D = 'ok') [pscustomobject]@{ internet = 'ok'; tailscale = 'online'; docker = $D; backend = $B; frontend = $F; postgres = $P } }
