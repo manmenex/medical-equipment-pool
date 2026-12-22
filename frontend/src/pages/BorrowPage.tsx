@@ -16,6 +16,7 @@ import { OfflineStaleGate } from "@/components/OfflineStaleGate";
 import { UNDO_WINDOW_SECONDS, UndoToast, type UndoTarget } from "@/components/entry/UndoToast";
 import { DeviceRow } from "@/components/entry/DeviceRow";
 import { useDirtyForm } from "@/hooks/useDirtyForm";
+import { useItemPanel } from "@/hooks/useItemPanel";
 import { useOfflineMode } from "@/hooks/useOfflineMode";
 import { cachedChecklistKind, effectiveCachedEquipment, enqueueOfflineDispatch, LocalOpError } from "@/offline/localOps";
 import { OfflineStoreError } from "@/offline/offlineStore";
@@ -92,7 +93,7 @@ export function BorrowPage() {
   const [wardCollapsed, setWardCollapsed] = useState(false);
   const [note, setNote] = useState("");
   const [items, setItems] = useState<DispatchItem[]>([]);
-  const [editing, setEditing] = useState<string | null>(null);
+  const { editing, setEditing, toggle } = useItemPanel();
   const [notice, setNotice] = useState<string | null>(null);
   const [done, setDone] = useState<{ id?: string; bcm: string; ref: string }[]>([]);
   const [queuedCount, setQueuedCount] = useState(0);
@@ -381,7 +382,6 @@ export function BorrowPage() {
   };
 
   const receiptItem = items.find((i) => i.equipmentId === receiptFor) ?? null;
-  const editingItem = items.find((i) => i.equipmentId === editing) ?? null;
 
   return (
     <div className="mx-auto flex max-w-md flex-col gap-3 pb-6">
@@ -419,24 +419,22 @@ export function BorrowPage() {
             const open = editing === it.equipmentId;
             const warn = isWarning(it.check);
             return (
-              <li key={it.equipmentId} className="flex flex-col gap-1">
-                {!open && (
-                  <DeviceRow
-                    bcm={it.bcm}
-                    name={it.name}
-                    source={it.source}
-                    warn={warn}
-                    summary={rowSummary(it)}
-                    ariaLabel={`แก้ไข ${it.bcm}`}
-                    onClick={() => setEditing(it.equipmentId)}
-                  />
-                )}
-                {open && editingItem && (
+              <li key={it.equipmentId} className="flex scroll-mb-32 scroll-mt-24 flex-col gap-1">
+                <DeviceRow
+                  bcm={it.bcm}
+                  name={it.name}
+                  source={it.source}
+                  warn={warn}
+                  summary={rowSummary(it)}
+                  ariaLabel={`แก้ไข ${it.bcm}`}
+                  open={open}
+                  onClick={(row) => toggle(it.equipmentId, row)}
+                />
+                {open && (
                   <ItemEditPanel
                     bcm={it.bcm}
-                    name={it.name}
                     statusLine={
-                      <>
+                      (it.kind === "cryo_cuff" || warn) && <>
                         {it.kind === "cryo_cuff" ? "Cryo-Cuff" : "ตรวจสภาพอุปกรณ์"}
                         {it.check?.warning === "already_dispatched" && (
                           <span className="text-amber-400">
@@ -453,7 +451,7 @@ export function BorrowPage() {
                     onDone={() => setEditing(null)}
                     extraSlot={<HnField value={it.hn} onChange={(hn) => patch(it.equipmentId, { hn })} />}
                   >
-                    <ChecksEditor checks={it.checks} onChange={(c) => patch(it.equipmentId, { checks: c })} />
+                    <ChecksEditor compact checks={it.checks} onChange={(c) => patch(it.equipmentId, { checks: c })} />
                   </ItemEditPanel>
                 )}
                 {it.check?.warning === "already_dispatched" && (
