@@ -10557,4 +10557,6 @@ opening-balance transactions are created.
   - A Docker that was closed, or is starting, is left alone. No volume, image, `.env` or
     backup is touched. Each restart is logged and shown to administrators in the app.
   - It shortens an outage; it does not cure the cause.
-- **Source:** Owner answer in chat, 2026-12-22. **Status:** Approved by the Owner.
+  - **Amended the same day (Owner):** 10 minutes instead of 5. At 15:40 Docker was silent
+    for about 5 minutes and came back by itself; a restart then would have lengthened it.
+- **Source:** Owner answers in chat, 2026-12-22. **Status:** Approved by the Owner.

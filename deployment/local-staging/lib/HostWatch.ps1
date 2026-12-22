@@ -19,7 +19,7 @@ $Script:MepRestartCooldownMinutes = 15
 $Script:MepMaxRestarts = 3             # within $MepRestartWindowHours: a lasting fault needs a person
 $Script:MepRestartWindowHours = 6
 $Script:MepDockerRestartTaskName = 'MEP Docker Restart'
-$Script:MepDockerStuckMinutes = 5
+$Script:MepDockerStuckMinutes = 10
 $Script:MepDockerMaxRestarts = 2       # in 24 hours
 
 function Get-MepNewestBackupTime {
@@ -88,7 +88,7 @@ function Test-MepSiteAnswers {
 
 function Test-MepDockerRestartDue {
     <#
-    D67: Docker silent AND the site not answering, seen in every run for five minutes, not
+    D67: Docker silent AND the site not answering, seen in every run for ten minutes, not
     asked for in the last 20 minutes (the task's own limit) and not twice already in 24 hours. A Docker that refuses ('down') was closed or
     is starting: that is left alone.
     #>

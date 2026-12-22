@@ -5,7 +5,7 @@ D67: allow, remove or inspect the automatic restart of a hung Docker Desktop.
 .DESCRIPTION
 -Install registers an on-demand task that runs restart-docker.ps1 in the signed-in
 user's own session, without a password and without extra rights. It has no schedule: only
-update-agent.ps1 starts it, when Docker is silent AND the site does not answer for five
+update-agent.ps1 starts it, when Docker is silent AND the site does not answer for ten
 minutes, at most twice in 24 hours. It works only while that user is signed in to Windows,
 as Docker Desktop itself does.
 
