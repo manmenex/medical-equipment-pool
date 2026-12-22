@@ -352,9 +352,11 @@ export function BorrowPage() {
             okLabels.push(sent[i].bcm);
           }
         } else {
-          // Refused, so this id either is unused or belongs to a save with other content:
-          // the next attempt is a new entry (an unanswered attempt keeps its id).
-          keep.push({ ...sent[i], clientId: newClientId(), error: batchErrorText(r?.error?.code, r?.error?.message) });
+          // Refused: this id is unused or belongs to a save with other content, so the next
+          // attempt is a new entry. An unexpected error may have followed a commit: keep the
+          // id, so the server can recognise the repeat.
+          const refused = !!r?.error && r.error.code !== "INTERNAL_ERROR";
+          keep.push({ ...sent[i], ...(refused ? { clientId: newClientId() } : {}), error: batchErrorText(r?.error?.code, r?.error?.message) });
           const code = r?.error?.code;
           if (code === "DISPATCH_STATUS_WARNING" || code === "DISPATCH_WARNING_STALE" || code === "EQUIPMENT_STATUS_CHANGED") {
             refresh.push(sent[i].equipmentId);
