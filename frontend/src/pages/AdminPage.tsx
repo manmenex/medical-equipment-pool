@@ -6,6 +6,7 @@ import { DemoLoanBatchPanel } from "@/components/DemoLoanBatchPanel";
 import { PhoneEditRow } from "@/components/PhoneEditRow";
 import { UsersPanel } from "@/components/UsersPanel";
 import { WardPhoneImportPanel } from "@/components/WardPhoneImportPanel";
+import { WardShortNamesPanel } from "@/components/WardShortNamesPanel";
 import {
   canImportInventory,
   canManageEquipmentMasterData,
@@ -21,9 +22,9 @@ import { commitImport, previewImport } from "@/services/import";
 import { listCategories, listDepartments, listWards, createDepartment, createWard, updateDepartmentPhone, updateWardPhone } from "@/services/masterData";
 import type { ImportCommitResponse, ImportPreviewResponse, ImportRowResult, ImportRowStatus } from "@/types";
 
-type Tab = "equipment" | "demoLoan" | "departments" | "wards" | "categories" | "import" | "wardPhones" | "users";
+type Tab = "equipment" | "demoLoan" | "departments" | "wards" | "categories" | "import" | "wardPhones" | "wardShortNames" | "users";
 
-const ALL_TAB_KEYS: Tab[] = ["equipment", "demoLoan", "departments", "wards", "categories", "import", "wardPhones", "users"];
+const ALL_TAB_KEYS: Tab[] = ["equipment", "demoLoan", "departments", "wards", "categories", "import", "wardPhones", "wardShortNames", "users"];
 
 const BASE_TABS: { key: Tab; label: string }[] = [
   { key: "equipment", label: "เพิ่มเครื่องมือ" },
@@ -39,6 +40,9 @@ const BASE_TABS: { key: Tab; label: string }[] = [
 const IMPORT_TAB: { key: Tab; label: string } = { key: "import", label: "นำเข้าคลังเครื่องมือ" };
 
 const WARD_PHONES_TAB: { key: Tab; label: string } = { key: "wardPhones", label: "นำเข้าเบอร์โทรหอผู้ป่วย" };
+
+// D66: printed on the dispatch/receipt forms when the full ward name does not fit.
+const WARD_SHORT_NAMES_TAB: { key: Tab; label: string } = { key: "wardShortNames", label: "ชื่อย่อหอผู้ป่วยในฟอร์ม" };
 
 const USERS_TAB: { key: Tab; label: string } = { key: "users", label: "ผู้ใช้" };
 
@@ -59,7 +63,7 @@ export function AdminPage() {
     ...(canManageEquipmentMasterData(user) ? [DEMO_LOAN_TAB] : []),
     ...BASE_TABS.slice(1),
     ...(canImportInventory(user) ? [IMPORT_TAB] : []),
-    ...(canManageWardPhones(user) ? [WARD_PHONES_TAB] : []),
+    ...(canManageWardPhones(user) ? [WARD_PHONES_TAB, WARD_SHORT_NAMES_TAB] : []),
     ...(canManageUsers(user) ? [USERS_TAB] : []),
   ];
   // A deep-linked tab the user may not see (e.g. ?tab=import) falls back.
@@ -90,6 +94,7 @@ export function AdminPage() {
       {tab === "import" && canImportInventory(user) && <InventoryImportPanel />}
       {tab === "users" && canManageUsers(user) && <UsersPanel currentUserId={user?.id} />}
       {tab === "wardPhones" && canManageWardPhones(user) && <WardPhoneImportPanel />}
+      {tab === "wardShortNames" && canManageWardPhones(user) && <WardShortNamesPanel />}
     </div>
   );
 }

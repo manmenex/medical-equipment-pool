@@ -936,3 +936,58 @@ def test_daily_form_is_centred_on_the_page():
     assert f"class='body' style='left:{left};" in html_doc
     assert f"class='logo' style='left:{left}'" in html_doc
     assert f"class='footer right' style='right:{left}'" in html_doc
+
+
+def _ward_event(name, short=None):
+    e = _ev(None, 28, 10)
+    e.ward_name, e.ward_short_name = name, short
+    return e
+
+
+def test_ward_short_name_is_printed_only_when_the_full_name_does_not_fit():
+    """D66. Synthetic names."""
+    for width in (forms.COLUMN_WIDTHS[k][5] for k in ("dispatch", "receipt")):
+        room = width - 5
+        assert forms._ward_cell(_ward_event("ICU 1", "X"), width) == "<span>ICU 1</span>"
+        assert ">LONG</span>" in forms._ward_cell(_ward_event("Longest Ward Name Ever", "LONG"), width)
+        too_long = forms._ward_cell(_ward_event("Longest Ward Name Ever", "Also Too Long Short"), width)
+        assert ">Also" in too_long and too_long.endswith("…</span>")
+        # No short name: cut at a readable size, inside the cell.
+        for name in ("Longest Ward Name Ever", "หอผู้ป่วยพิเศษชั้นเก้าอาคารใหม่", "กกกกกเแโใไกกกกกกกกก"):
+            cell = forms._ward_cell(_ward_event(name), width)
+            text = cell.split(">", 1)[1].removesuffix("</span>")
+            assert "font-size:8.0pt" in cell and text.endswith("…") and name.startswith(text[:-1])
+            assert forms._text_width_em(text) * 8.0 <= room
+            rest = name[len(text) - 1 :]
+            assert text[-2] not in "เแโใไ" and not ("\u0e31" == rest[0] or "\u0e34" <= rest[0] <= "\u0e3a" or "\u0e47" <= rest[0] <= "\u0e4e")
+        assert forms._ward_cell(_ward_event("<b>Long Ward & Name", "A&B"), width).endswith("A&amp;B</span>")
+    assert forms.ward_name_fits("ICU 1") and not forms.ward_name_fits("Longest Ward Name Ever")
+
+
+@pytest.mark.asyncio
+async def test_ward_short_name_admin_api_reaches_the_form_but_not_the_workbook(client, seeded_users, db_session):
+    w = await _scenario(db_session, seeded_users)
+    admin = await _auth_headers(client, ROLE_ADMINISTRATOR)
+    staff = await _auth_headers(client, ROLE_EQUIPMENT_POOL_STAFF)
+    url = f"/api/v1/reports/ward-short-names/{w.w5a.id}"
+    w.w5a.name = "Ward 5A Long Synthetic Name"
+    await db_session.commit()
+
+    r = await client.put(url, headers=admin, json={"short_name": "  5A   LG "})
+    assert r.status_code == 200 and r.json()["short_name"] == "5A LG" and r.json()["fits"] is False
+    listed = {x["ward_name"]: x for x in (await client.get("/api/v1/reports/ward-short-names", headers=admin)).json()}
+    assert listed["Ward 5A Long Synthetic Name"]["short_name"] == "5A LG"
+    assert listed["Ward 6"] == {**listed["Ward 6"], "short_name": None, "fits": True}
+
+    report = await svc.build_daily_report(db_session, D, 60)
+    html_doc = forms.render_forms_html(report, "both", "both")
+    assert ">5A LG</span>" in html_doc and "Ward 5A Long Synthetic Name" not in html_doc
+    wb = load_workbook(io.BytesIO((await _get_xlsx(client, staff, date="2026-07-28")).content))
+    cells = {c.value for ws in wb for row in ws.iter_rows() for c in row}
+    assert "Ward 5A Long Synthetic Name" in cells and "5A LG" not in cells
+
+    assert (await client.put(url, headers=admin, json={"short_name": " "})).json()["short_name"] is None
+    assert (await client.put(url, headers=admin, json={"short_name": "x" * 21})).status_code == 422
+    assert (await client.put(url, headers=staff, json={"short_name": "x"})).status_code == 403
+    assert (await client.get("/api/v1/reports/ward-short-names", headers=staff)).status_code == 403
+    assert (await client.put(f"/api/v1/reports/ward-short-names/{uuid.uuid4()}", headers=admin, json={})).status_code == 404

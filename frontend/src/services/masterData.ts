@@ -59,3 +59,20 @@ export async function createWard(body: {
 }): Promise<Ward> {
   return (await api.post<Ward>("/wards", body)).data;
 }
+
+// D66: ward short names for the printed dispatch/receipt forms (administrator only).
+export interface WardShortName {
+  ward_id: string;
+  ward_name: string;
+  short_name: string | null;
+  /** The full name fits the form, so no short name is needed. */
+  fits: boolean;
+}
+
+export async function listWardShortNames(): Promise<WardShortName[]> {
+  return (await api.get<WardShortName[]>("/reports/ward-short-names")).data;
+}
+
+export async function saveWardShortName(wardId: string, shortName: string | null): Promise<WardShortName> {
+  return (await api.put<WardShortName>(`/reports/ward-short-names/${wardId}`, { short_name: shortName })).data;
+}

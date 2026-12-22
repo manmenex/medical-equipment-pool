@@ -19,7 +19,7 @@ from starlette.responses import Response
 
 from app.api.v1.deps import ADMINISTRATOR_ONLY_ROLES, EQUIPMENT_POOL_OPERATION_ROLES, require_roles
 from app.api.v1.app_settings import load_standby_line_excluded
-from app.core.audit import AUDIT_ACTION_CREATE, AUDIT_ACTION_DELETE, AUDIT_ACTION_UPDATE, AUDIT_ENTITY_REPORT_WARD_ROW, record_audit_event
+from app.core.audit import AUDIT_ACTION_CREATE, AUDIT_ACTION_DELETE, AUDIT_ACTION_UPDATE, AUDIT_ENTITY_REPORT_WARD_ROW, AUDIT_ENTITY_WARD, record_audit_event
 from app.core.exceptions import ExportTooLargeError, PdfRenderTimeoutError, ResourceNotFoundError, XlsxRenderTimeoutError
 from app.core.reporting_time import business_date_and_shift
 from app.db.session import get_db
@@ -186,6 +186,74 @@ def _out(m: daily_report_service.WardMapping) -> WardRowOut:
         sort_order=m.sort_order,
         is_override=m.is_override,
     )
+
+
+class WardShortNameOut(BaseModel):
+    ward_id: uuid.UUID
+    ward_name: str
+    short_name: str | None
+    # The full name prints in full on both forms, so a short name is not needed.
+    fits: bool
+
+
+class WardShortNameUpdate(BaseModel):
+    """Null or blank clears it."""
+
+    short_name: str | None = Field(default=None, max_length=20)
+
+    model_config = {"extra": "forbid"}
+
+    @field_validator("short_name", mode="before")
+    @classmethod
+    def _trim(cls, v):
+        return (" ".join(v.split()) or None) if isinstance(v, str) else v
+
+
+def _short_out(ward: Ward) -> WardShortNameOut:
+    return WardShortNameOut(
+        ward_id=ward.id,
+        ward_name=ward.name,
+        short_name=ward.report_short_name,
+        fits=daily_report_forms_service.ward_name_fits(ward.name),
+    )
+
+
+@router.get("/ward-short-names", response_model=list[WardShortNameOut])
+async def list_ward_short_names(
+    db: AsyncSession = Depends(get_db),
+    _admin=Depends(require_roles(*ADMINISTRATOR_ONLY_ROLES)),
+):
+    """D66: every ward with the short name printed on the dispatch/receipt forms."""
+    return [_short_out(w) for w in (await db.execute(select(Ward).order_by(Ward.name))).scalars()]
+
+
+@router.put("/ward-short-names/{ward_id}", response_model=WardShortNameOut)
+async def put_ward_short_name(
+    ward_id: str,
+    payload: WardShortNameUpdate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    actor=Depends(require_roles(*ADMINISTRATOR_ONLY_ROLES)),
+):
+    ward = await db.get(Ward, parse_uuid(ward_id, "ward_id"))
+    if ward is None:
+        raise ResourceNotFoundError("Ward not found")
+    before = {"report_short_name": ward.report_short_name}
+    if payload.short_name != ward.report_short_name:
+        ward.report_short_name = payload.short_name
+        await db.flush()
+        await record_audit_event(
+            db,
+            actor_user_id=actor.id,
+            action=AUDIT_ACTION_UPDATE,
+            entity_type=AUDIT_ENTITY_WARD,
+            entity_id=ward.id,
+            before=before,
+            after={"report_short_name": ward.report_short_name},
+            request=request,
+        )
+        await db.commit()
+    return _short_out(ward)
 
 
 @router.get("/ward-rows", response_model=list[WardRowOut])
