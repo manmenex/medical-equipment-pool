@@ -37,25 +37,25 @@ beforeEach(() => {
 });
 
 describe("LatestJobBar", () => {
-  it("shows the latest own job and a tap fills ward + contact (not HN)", async () => {
+  it("Borrow page shows the latest receipt job and a tap fills ward + contact (not HN)", async () => {
     vi.mocked(api.get).mockResolvedValue({ data: JOB });
     const w = vi.fn();
     const c = vi.fn();
     render(<Harness kind="dispatch" spyW={w} spyC={c} />);
     const bar = await screen.findByTestId("latest-job-bar");
     expect(bar.textContent).toMatch(/งานล่าสุด: Ward 8A · พยาบาลสม · \d\d:\d\d/);
-    expect(vi.mocked(api.get)).toHaveBeenCalledWith("/me/latest-job", { params: { kind: "dispatch" } });
+    expect(vi.mocked(api.get)).toHaveBeenCalledWith("/me/latest-job", { params: { kind: "receipt" } });
     await userEvent.click(bar);
     expect(w).toHaveBeenCalledWith("w8");
     expect(c).toHaveBeenCalledWith("พยาบาลสม");
     expect(bar.textContent).not.toMatch(/hn/i);
   });
 
-  it("Return page asks for the receipt job", async () => {
+  it("Return page asks for the dispatch job", async () => {
     vi.mocked(api.get).mockResolvedValue({ data: { ...JOB, ward_id: "w3", ward_name: "Ward 3C", contact_name: "ผู้ส่งคืน" } });
     render(<Harness kind="receipt" />);
     expect((await screen.findByTestId("latest-job-bar")).textContent).toContain("Ward 3C · ผู้ส่งคืน");
-    expect(vi.mocked(api.get)).toHaveBeenCalledWith("/me/latest-job", { params: { kind: "receipt" } });
+    expect(vi.mocked(api.get)).toHaveBeenCalledWith("/me/latest-job", { params: { kind: "dispatch" } });
   });
 
   it("is hidden when there is no job in this shift", async () => {
@@ -77,7 +77,8 @@ describe("LatestJobBar", () => {
 
   it("falls back to this device's last job when the server is unreachable", async () => {
     vi.mocked(api.get).mockRejectedValue(new Error("offline"));
-    saveLatestJobLocal("u1", "dispatch", { ward_id: "w3", ward_name: "Ward 3C", contact_name: null });
+    saveLatestJobLocal("u1", "receipt", { ward_id: "w3", ward_name: "Ward 3C", contact_name: null });
+    saveLatestJobLocal("u1", "dispatch", { ward_id: "w8", ward_name: "Ward 8A", contact_name: null });
     render(<Harness kind="dispatch" />);
     expect((await screen.findByTestId("latest-job-bar")).textContent).toContain("Ward 3C");
   });
