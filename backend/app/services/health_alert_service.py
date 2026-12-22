@@ -134,6 +134,10 @@ def host_alerts(now: datetime, control_dir: str | None = None) -> list[dict]:
         alerts.append(_alert(
             "container_restarted", "warning", f"ระบบรีสตาร์ต {restarted} ที่ค้างให้อัตโนมัติ", at,
         ))
+    if restarted == "docker" and at is not None and now - at < RESTART_SHOWN_FOR:
+        alerts.append(_alert(
+            "docker_restarted", "warning", "Docker บนเครื่องเซิร์ฟเวอร์ค้าง ระบบสั่งรีสตาร์ตให้แล้ว ดูผลใน host-watch.log", at,
+        ))
     return alerts
 
 
