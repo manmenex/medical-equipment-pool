@@ -10515,3 +10515,20 @@ opening-balance transactions are created.
   a normal answer. The app sends no e-mail and stores no address; the address and
   the account are never recorded in this repository.
 - **Source:** Owner answer in chat, 2026-12-22. **Status:** Approved by the Owner.
+
+## 2026-12-22 — A receipt needs the returning ward and the sender's name (D65)
+
+- **Facts:** a test of the entry screens saved receipts with no ward and no name
+  of the person who handed the equipment back, without any warning. Dispatch
+  already requires a ward.
+- **Decision (Owner, 2026-12-22):** **D65**, amending D7 and D37 for receipts.
+  - The app's receipt forms, online and offline, are saved only when **both** the
+    returning ward and the ward contact name (ชื่อผู้ส่งคืน) are filled in.
+  - The rule is applied by the forms. The server still accepts a receipt without
+    them, so entries already queued on a device, the sheet sync and D28
+    corrections of older records keep working. Existing records are unchanged.
+  - Changing the ward on an entry form does **not** clear the contact name: a
+    ward is usually changed because the wrong one was picked, and the operator
+    clears the name when it is wrong.
+  - The contact name at dispatch stays optional.
+- **Source:** Owner answers in chat, 2026-12-22. **Status:** Approved by the Owner.
