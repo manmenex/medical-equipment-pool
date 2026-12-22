@@ -61,7 +61,7 @@ export function WardShortNamesPanel() {
   const queryClient = useQueryClient();
   const { data, isError } = useQuery({ queryKey: KEY, queryFn: listWardShortNames });
   const [showAll, setShowAll] = useState(false);
-  if (isError) return <p role="alert" className="text-sm text-status-repair">โหลดรายชื่อหอผู้ป่วยไม่สำเร็จ</p>;
+  if (isError && !data) return <p role="alert" className="text-sm text-status-repair">โหลดรายชื่อหอผู้ป่วยไม่สำเร็จ</p>;
   if (!data) return <p className="text-sm text-[var(--text-muted)]">กำลังโหลด...</p>;
 
   // A ward that fits needs nothing, but a short name set earlier stays visible.

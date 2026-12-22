@@ -950,6 +950,8 @@ def test_ward_short_name_is_printed_only_when_the_full_name_does_not_fit():
         room = width - 5
         assert forms._ward_cell(_ward_event("ICU 1", "X"), width) == "<span>ICU 1</span>"
         assert ">LONG</span>" in forms._ward_cell(_ward_event("Longest Ward Name Ever", "LONG"), width)
+        too_long = forms._ward_cell(_ward_event("Longest Ward Name Ever", "Also Too Long Short"), width)
+        assert ">Also" in too_long and too_long.endswith("…</span>")
         # No short name: cut at a readable size, inside the cell.
         for name in ("Longest Ward Name Ever", "หอผู้ป่วยพิเศษชั้นเก้าอาคารใหม่", "กกกกกเแโใไกกกกกกกกก"):
             cell = forms._ward_cell(_ward_event(name), width)

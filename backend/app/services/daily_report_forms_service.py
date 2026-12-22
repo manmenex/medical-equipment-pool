@@ -196,13 +196,12 @@ def _cut(text: str, max_em: float) -> str:
 
 
 def _ward_cell(e: DailyEvent, width_pt: float) -> str:
-    """D66: the full name when it fits, else the short name, else the full name
-    a little smaller, and only then cut at the end."""
+    """D66: the full name when it fits, else the short name (or the full
+    name without one), a little smaller if needed, and only then cut at the end."""
     name, room = e.ward_name, width_pt - 5
     if not _fit(name, width_pt):
         return f"<span>{_e(name)}</span>"
-    if e.ward_short_name:
-        return f"<span{_fit(e.ward_short_name, width_pt)}>{_e(e.ward_short_name)}</span>"
+    name = e.ward_short_name or name  # a short name that is too long itself is treated the same way
     if _text_width_em(name) * FS_WARD_MIN <= room:
         return f"<span{_fit(name, width_pt)}>{_e(name)}</span>"
     return f"<span style='font-size:{FS_WARD_MIN}pt'>{_e(_cut(name, room / FS_WARD_MIN))}</span>"
