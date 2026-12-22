@@ -356,6 +356,22 @@ describe("edit panel and checks", () => {
     });
   });
 
+  it("tapping the same row again folds the panel; an entered HN comes back masked", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await addBcm(user, "BCM001");
+    const row = await screen.findByRole("button", { name: "แก้ไข BCM001" });
+    await user.click(row);
+    expect(row).toHaveAttribute("aria-expanded", "true");
+    await user.type(screen.getByLabelText("HN ผู้ป่วย (ไม่บังคับ)"), "TEST-1");
+    await user.click(row);
+    expect(screen.queryByRole("group", { name: "แก้ไข BCM001" })).not.toBeInTheDocument();
+    expect(row).toHaveTextContent("🔒HN");
+    await user.click(row);
+    expect(screen.getByTestId("hn-masked")).toBeInTheDocument();
+    expect(screen.queryByText("TEST-1")).not.toBeInTheDocument();
+  });
+
   it("removes an item with ลบออก", async () => {
     const user = userEvent.setup();
     renderPage();

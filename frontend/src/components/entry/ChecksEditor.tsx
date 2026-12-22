@@ -49,7 +49,7 @@ export function ChecksEditor({ checks, onChange, issuedCuffs, compact }: ChecksE
           return (
             <label
               key={it.key}
-              className={`relative flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-2 text-sm focus-within:ring-2 focus-within:ring-status-borrowed ${
+              className={`relative flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-2 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-status-borrowed ${
                 ok ? "border-[var(--border)]" : "border-status-repair bg-status-repair/10 font-medium text-status-repair"
               }`}
             >

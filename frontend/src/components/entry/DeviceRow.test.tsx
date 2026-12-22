@@ -15,7 +15,7 @@ describe("DeviceRow", () => {
     expect(btn).toHaveTextContent("›");
     expect(btn.className).toContain("border-amber-500/60");
     await userEvent.setup().click(btn);
-    expect(onClick).toHaveBeenCalled();
+    expect(onClick).toHaveBeenCalledWith(btn);
   });
 
   it("renders a static row (with the same chevron) when there is no onClick", () => {
