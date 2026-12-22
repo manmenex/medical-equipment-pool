@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.equipment import EQUIPMENT_SOURCE_POOL, Equipment
 from app.models.nsmart_register import NsmartPmcalJob
+from app.models.pmcal import PmcalReschedule
 from app.utils.bkk_time import BKK
 
 EXPORT_LIMIT = 20000
@@ -21,10 +22,24 @@ def today_bkk() -> date:
     return datetime.now(BKK).date()
 
 
+def _due_date():
+    """Owner 2026-12-21: the date a job is due by -- its latest non-cancelled
+    reschedule (PR4) if any, else the N Smart plan date. Drives overdue/due."""
+    latest = (
+        select(PmcalReschedule.new_date)
+        .where(PmcalReschedule.job_key == NsmartPmcalJob.job_key, PmcalReschedule.cancelled_at.is_(None))
+        .order_by(PmcalReschedule.created_at.desc(), PmcalReschedule.id.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    return func.coalesce(latest, NsmartPmcalJob.plan_date)
+
+
 def _state_expr(today: date):
+    due = _due_date()
     return case(
         (NsmartPmcalJob.complete_date.is_not(None), "done"),
-        (and_(NsmartPmcalJob.plan_date.is_not(None), NsmartPmcalJob.plan_date < today), "overdue"),
+        (and_(due.is_not(None), due < today), "overdue"),
         else_="due",
     )
 
@@ -93,8 +108,8 @@ async def summary(db: AsyncSession, *, year: int | None = None, department: str 
         func.sum(case((st == "done", 1), else_=0)),
         func.sum(case((st == "overdue", 1), else_=0)),
         func.sum(case((st == "due", 1), else_=0)),
-        func.sum(case((and_(st == "due", NsmartPmcalJob.plan_date >= month_start,
-                            NsmartPmcalJob.plan_date < month_end), 1), else_=0)),
+        func.sum(case((and_(st == "due", _due_date() >= month_start,
+                            _due_date() < month_end), 1), else_=0)),
     ).group_by(NsmartPmcalJob.kind)
     if year:
         stmt = stmt.where(NsmartPmcalJob.pmcal_year == year)

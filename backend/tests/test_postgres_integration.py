@@ -13408,3 +13408,9 @@ async def test_pmcal_reschedule_on_postgres(pg_client, pg_seeded_users, pg_sessi
     assert (await pg_client.post(f"/api/v1/pmcal/reschedules/{hist[0]['id']}/cancel", headers=headers)).status_code == 409
     item = (await pg_client.get("/api/v1/pmcal/jobs", headers=headers)).json()["items"][0]
     assert item["reschedule"]["new_date"] == "2026-01-20" and item["reschedule_count"] == 2
+    far = await pg_client.post(url, headers=headers, json={"new_date": "2099-01-01", "reason": "bme"})
+    assert far.status_code == 201
+    item = (await pg_client.get("/api/v1/pmcal/jobs", headers=headers, params={"state": "due"})).json()["items"]
+    assert [i["work_order"] for i in item] == ["R"]  # due by the reschedule date, not N Smart's plan date
+    s = (await pg_client.get("/api/v1/pmcal/summary", headers=headers)).json()["kinds"][0]
+    assert s["due"] == 1 and s["overdue"] == 0

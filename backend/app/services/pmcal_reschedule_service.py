@@ -2,7 +2,8 @@
 
 This system's own history (N Smart is not written; a reschedule is not sent
 anywhere). Latest non-cancelled row wins; rows are cancelled, never deleted.
-The N Smart plan date and the derived state are unchanged by a reschedule.
+The N Smart plan date is unchanged; the derived state counts from the latest
+reschedule date (Owner 2026-12-21, see pmcal_service._due_date).
 """
 import uuid
 from datetime import datetime, timezone

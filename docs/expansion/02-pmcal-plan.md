@@ -78,8 +78,10 @@ connector; Pool rules otherwise unchanged.
   Latest non-cancelled row wins; rows are cancelled, never deleted; cancel is
   a conditional update (409 if already cancelled). The list shows the current
   reschedule and history count; a dialog on each row adds, lists and cancels.
-  Nothing is sent to N Smart, and the N Smart plan date and the derived
-  state (overdue/due) are unchanged by a reschedule.
+  Nothing is sent to N Smart, and the N Smart plan date is unchanged.
+  **Owner 2026-12-21:** the derived state (overdue/due) and "this month"
+  count from the latest non-cancelled reschedule date when there is one,
+  else from the N Smart plan date. The calendar still groups by plan date.
 
 ## PR 5 — N Smart command queue: close / bulk close
 
