@@ -284,14 +284,21 @@ describe("LoginPage connectivity and app version (Owner 2026-12-22)", () => {
   });
 
   it.each([
-    ["no response", { isAxiosError: true }],
-    ["gateway failure", { isAxiosError: true, response: { status: 502, data: "" } }],
-  ])("says the server is unreachable: %s", async (_name, error) => {
+    ["no response", { isAxiosError: true }, `${UNREACHABLE_MESSAGE} (รหัส NETWORK)`],
+    ["too slow", { isAxiosError: true, code: "ECONNABORTED" }, /ตอบช้าเกินไป.*TIMEOUT/],
+    ["gateway failure", { isAxiosError: true, response: { status: 502, data: "" } }, /เซิร์ฟเวอร์ขัดข้อง.*502/],
+    ["server fault", { isAxiosError: true, response: { status: 500, data: {} } }, /เซิร์ฟเวอร์ขัดข้อง.*500/],
+    [
+      "a network sign-in page answered instead",
+      { isAxiosError: true, response: { status: 200, data: "", headers: { "content-type": "text/html" } } },
+      /เครือข่ายนี้กั้น.*HTML-200/,
+    ],
+  ])("says what failed, never a wrong password: %s", async (_name, error, message) => {
     login.mockRejectedValue(error);
     const user = userEvent.setup();
     renderPage();
     await submit(user);
-    expect(await screen.findByText(UNREACHABLE_MESSAGE)).toBeInTheDocument();
+    expect(await screen.findByText(message)).toBeInTheDocument();
     expect(screen.queryByText(WRONG_CREDENTIALS_MESSAGE)).not.toBeInTheDocument();
   });
 

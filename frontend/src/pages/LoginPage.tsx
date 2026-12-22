@@ -41,6 +41,25 @@ export function lockedMessage(details: Record<string, unknown> | undefined): str
 // password. The login shell is served from the PWA cache, so it can appear
 // normally while the server is unreachable.
 export const UNREACHABLE_MESSAGE = "ติดต่อเซิร์ฟเวอร์ไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่";
+
+/**
+ * Which kind of "not reachable" it was, with a short code to read out to the administrator.
+ * One text for all of them sent people looking at the network when the server was at fault.
+ */
+export function unreachableMessage(err: unknown): string {
+  if (!axios.isAxiosError(err)) return UNREACHABLE_MESSAGE;
+  const status = err.response?.status;
+  if (status !== undefined && (status >= 500 || status === 408)) {
+    return `เซิร์ฟเวอร์ขัดข้อง รหัสผ่านไม่ได้ผิด ลองใหม่ใน 1 นาที ถ้ายังไม่ได้ให้แจ้งผู้ดูแลระบบ (รหัส ${status})`;
+  }
+  if (status !== undefined) {
+    return `เครือข่ายนี้กั้นการเข้าระบบ เข้าระบบเน็ตของที่นี่ก่อน หรือลองเน็ตอื่น (รหัส HTML-${status})`;
+  }
+  if (err.code === "ECONNABORTED" || err.code === "ETIMEDOUT") {
+    return "เซิร์ฟเวอร์ตอบช้าเกินไป ลองใหม่อีกครั้ง (รหัส TIMEOUT)";
+  }
+  return `${UNREACHABLE_MESSAGE} (รหัส NETWORK)`;
+}
 export const WRONG_CREDENTIALS_MESSAGE = "รหัสพนักงานหรือรหัสผ่านไม่ถูกต้อง";
 
 /** Only the username is ever stored; never the password. Logout does not clear it. */
@@ -111,7 +130,7 @@ export function LoginPage() {
           : (err as { response?: { data?: ApiError } })?.response?.data;
         setError(lockedMessage(data?.details));
       } else {
-        setError(isUnreachableError(err) ? UNREACHABLE_MESSAGE : "เข้าด้วยสแกนหน้า/ลายนิ้วมือไม่สำเร็จ ลองใหม่หรือใช้รหัสผ่าน");
+        setError(isUnreachableError(err) ? unreachableMessage(err) : "เข้าด้วยสแกนหน้า/ลายนิ้วมือไม่สำเร็จ ลองใหม่หรือใช้รหัสผ่าน");
       }
     } finally {
       setLoading(false);
@@ -141,7 +160,7 @@ export function LoginPage() {
           : (err as { response?: { data?: ApiError } })?.response?.data;
         setError(lockedMessage(data?.details));
       } else if (isUnreachableError(err)) {
-        setError(UNREACHABLE_MESSAGE);
+        setError(unreachableMessage(err));
       } else if (apiErrorCode(err) === "INVALID_CREDENTIALS") {
         setError(WRONG_CREDENTIALS_MESSAGE);
       } else {
