@@ -70,13 +70,18 @@ function Get-MepHeadHint {
 
 function Invoke-AgentDocker {
     <# docker with a time limit. Returns @{ Ok; Output }; never throws. Arguments are fixed or 40-hex derived. #>
-    param([Parameter(Mandatory)] [string[]]$Arguments, [int]$TimeoutSeconds = 30)
+    param([Parameter(Mandatory)] [string[]]$Arguments, [int]$TimeoutSeconds = 30, [switch]$YieldToRequest)
     $out = [IO.Path]::GetTempFileName(); $err = [IO.Path]::GetTempFileName()
     try {
         $p = Start-Process -FilePath 'docker' -ArgumentList $Arguments -NoNewWindow -PassThru `
             -RedirectStandardOutput $out -RedirectStandardError $err -ErrorAction Stop
         $null = $p.Handle   # keeps ExitCode readable after exit
-        if (-not $p.WaitForExit($TimeoutSeconds * 1000)) {
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        while (-not $p.WaitForExit(1000)) {
+            # An administrator who pressed the button must not wait for a download ahead;
+            # the update pulls the rest itself (finished layers are kept).
+            $yield = $YieldToRequest -and (Test-Path -LiteralPath $requestPath -PathType Leaf)
+            if (-not $yield -and $clock.Elapsed.TotalSeconds -lt $TimeoutSeconds) { continue }
             try { $p.Kill($true) } catch { $null = $_ }
             return @{ Ok = $false; Output = @() }
         }
@@ -89,17 +94,18 @@ function Invoke-AgentDocker {
 
 function Invoke-AgentImagePrefetch {
     <#
-    Optimisation only: update.ps1 pulls whatever is missing itself. Tried once per version
-    (recorded first), so an unreachable registry cannot delay every run.
+    Optimisation only: update.ps1 pulls whatever is missing itself. After a failure it is
+    tried again 30 minutes later, so an unreachable registry cannot delay every run.
     #>
     param([Parameter(Mandatory)] [string]$Sha)
     $done = Read-MepJsonFile $prefetchPath
-    if ($done -and "$($done.sha)" -ceq $Sha) { return }
-    Write-MepJsonAtomic -Path $prefetchPath -Object ([ordered]@{ sha = $Sha; at = (& $nowIso) })
+    if ($done -and "$($done.sha)" -ceq $Sha -and ($done.ok -or -not (Test-MepCheckDue -LastCheckedAt $done.at -IntervalMinutes 30))) { return }
+    Write-MepJsonAtomic -Path $prefetchPath -Object ([ordered]@{ sha = $Sha; at = (& $nowIso); ok = $false })
     foreach ($name in 'backend', 'frontend') {
-        $r = Invoke-AgentDocker -Arguments @('pull', '--quiet', "ghcr.io/manmenex/medical-equipment-pool-${name}:$Sha") -TimeoutSeconds 300
+        $r = Invoke-AgentDocker -Arguments @('pull', '--quiet', "ghcr.io/manmenex/medical-equipment-pool-${name}:$Sha") -TimeoutSeconds 300 -YieldToRequest
         if (-not $r.Ok) { return }   # keep the old images until the new pair is complete
     }
+    Write-MepJsonAtomic -Path $prefetchPath -Object ([ordered]@{ sha = $Sha; at = (& $nowIso); ok = $true })
     # Free the disk: every update leaves a full set of images behind.
     $inUse = @(foreach ($name in 'backend', 'frontend') {
             $r = Invoke-AgentDocker -Arguments @('image', 'inspect', '--format', '{{.Id}}', "mep-local-staging-${name}:local")
