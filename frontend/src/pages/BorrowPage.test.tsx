@@ -533,6 +533,30 @@ describe("submit results", () => {
     await user.click(confirm);
     await waitFor(() => expect(dispatchBatch).toHaveBeenCalledTimes(2));
     expect(dispatchBatch.mock.calls[1][0].items[0].acknowledge_status_warning).toBeUndefined();
+    // The message says to scan again: that must not turn it into "still out" either.
+    await addBcm(user, "BCM001");
+    await waitFor(() => expect(screen.getByTestId("scan-status")).toHaveTextContent("ยังส่งไม่เสร็จ"));
+    expect((await screen.findAllByText(/ยังส่งไม่ถึงระบบ/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/⚠ ค้าง/)).not.toBeInTheDocument();
+    settleUnsent.mockResolvedValue([]);
+  });
+
+  it("holds back only the device whose receipt is queued, even when it was already flagged as out", async () => {
+    checkFor.e1 = { status: "issued_to_ward", warning: "already_dispatched", requires_acknowledgement: true, open_transaction_id: "t1" };
+    const user = userEvent.setup();
+    renderPage();
+    await pickWard(user, "Ward A");
+    await addBcm(user, "BCM001");
+    await screen.findByRole("button", { name: "แก้ไข BCM001" });
+    settleUnsent.mockResolvedValue([{ op_id: "o1", envelope: { receipt: { transaction_id: "t1" } } }]);
+    await user.click(screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" }));
+    expect(await screen.findByText(/ยังส่งไม่ถึงระบบ/)).toBeInTheDocument();
+    expect(dispatchBatch).not.toHaveBeenCalled();
+    await addBcm(user, "BCM002");
+    await user.click(await screen.findByRole("button", { name: "ยืนยันการเบิกจ่าย (2 เครื่อง)" }));
+    await waitFor(() => expect(dispatchBatch).toHaveBeenCalledTimes(1));
+    expect(dispatchBatch.mock.calls[0][0].items.map((i: { equipment_id: string }) => i.equipment_id)).toEqual(["e2"]);
+    expect(await screen.findByRole("button", { name: "แก้ไข BCM001" })).toBeInTheDocument();
     settleUnsent.mockResolvedValue([]);
   });
 

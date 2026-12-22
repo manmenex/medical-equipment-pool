@@ -127,7 +127,14 @@ export function BorrowPage() {
       if (listed) {
         if (!offline) {
           // Scanned again because something looked wrong: show the device's present state.
+          const unsent = await settleUnsent();
           const fresh = await getDispatchCheck(eq.id);
+          if (touchesDevice(unsent, eq.id, fresh.open_transaction_id)) {
+            const m = `⛔ ${label} ${UNSENT_DEVICE_MESSAGE}`;
+            patch(eq.id, { error: UNSENT_DEVICE_MESSAGE });
+            setNotice(m);
+            return problem(label, "ยังส่งไม่เสร็จ", m);
+          }
           const same = fresh.status === listed.check?.status && fresh.open_transaction_id === listed.check?.open_transaction_id;
           if (!same && fresh.dispatchable) {
             patch(eq.id, { check: fresh, error: undefined });
@@ -305,7 +312,7 @@ export function BorrowPage() {
     submittingRef.current = true;
     setSubmitting(true);
     setNotice(null);
-    const sent = items;
+    let sent = items;
     try {
       if (offline) {
         // Offline: N single sync operations, sharing the contact name (docs/api/ward-first-entry.md s6).
@@ -340,6 +347,15 @@ export function BorrowPage() {
 
       // A receipt still in the queue would make the device look out.
       const unsent = await settleUnsent(undefined, true);
+      // Not sent: "dispatch again" would close the very transaction that receipt belongs to.
+      const waiting = sent
+        .filter((it) => isWarning(it.check) && touchesDevice(unsent, it.equipmentId, it.check?.open_transaction_id))
+        .map((it) => ({ ...it, error: UNSENT_DEVICE_MESSAGE }));
+      sent = sent.filter((it) => !waiting.some((w) => w.equipmentId === it.equipmentId));
+      if (sent.length === 0) {
+        setItems(waiting);
+        return;
+      }
       const payloadItems: DispatchBatchItem[] = sent.map((it) => {
         const base: DispatchBatchItem = { equipment_id: it.equipmentId, checks: it.checks };
         if (it.clientId) base.client_id = it.clientId;
@@ -363,7 +379,7 @@ export function BorrowPage() {
       const ok: { id?: string; bcm: string; ref: string }[] = [];
       const okIds: string[] = [];
       const okLabels: string[] = [];
-      const keep: DispatchItem[] = [];
+      const keep: DispatchItem[] = [...waiting];
       const refresh: string[] = [];
       for (let i = 0; i < sent.length; i++) {
         const r = resp.results.find((x) => x.index === i);

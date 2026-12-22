@@ -370,6 +370,10 @@ describe("settleUnsent (Owner 2026-12-22)", () => {
     const t0 = Date.now();
     expect(await settleUnsent(5_000)).toHaveLength(1);
     expect(Date.now() - t0).toBeLessThan(1_000);
+    // Confirming insists: it tries again in spite of the pause (the run is still under way here).
+    const t1 = Date.now();
+    await settleUnsent(500, true);
+    expect(Date.now() - t1).toBeGreaterThanOrEqual(400);
   });
 
   it("a duplicate answer never rewrites the offline copy: it may be outdated", async () => {

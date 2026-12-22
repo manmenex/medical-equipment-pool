@@ -42,6 +42,6 @@ it("a device added to a job, and an undone receipt or dispatch, are noted too", 
   expect(noted()).toMatchObject([
     { type: "dispatch", transaction_id: "t3" },
     { type: "dispatch", transaction_id: "t3" },
-    { type: "state", equipment_id: "e3", status: "available_at_pool" },
+    { type: "state", equipment_id: "e3", status: "available_at_pool", closed_transaction_id: "t3" },
   ]);
 });
