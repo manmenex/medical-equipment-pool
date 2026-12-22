@@ -1,9 +1,11 @@
 # Host watch (Owner 2026-12-22): once a minute update-agent.ps1 records facts about this
-# host that the app cannot see from inside its container, for three purposes:
+# host that the app cannot see from inside its container, for four purposes:
 #   * <ControlDir>\host.json   - read by the app (read-only mount) for the admin alerts:
 #                                disk space, backup age, Drive upload age, Tailscale.
 #   * <StateDir>\host-watch.log - one line per CHANGE of GitHub reachability / Tailscale / Docker /
 #                                container state, so the next outage can be explained.
+#   * a restart of Docker Desktop itself when it hangs (D67, only once
+#     install-docker-restart.ps1 has allowed it).
 #   * restart of a hung backend or frontend container (Docker only restarts one that
 #     exits, never one that is running but unhealthy).
 # No secret, address, account or device name is read into these files. The functions here
@@ -16,6 +18,9 @@ $Script:MepHungAfterRuns = 3          # about 3 minutes unhealthy, after Docker'
 $Script:MepRestartCooldownMinutes = 15
 $Script:MepMaxRestarts = 3             # within $MepRestartWindowHours: a lasting fault needs a person
 $Script:MepRestartWindowHours = 6
+$Script:MepDockerRestartTaskName = 'MEP Docker Restart'
+$Script:MepDockerStuckMinutes = 5
+$Script:MepDockerMaxRestarts = 2       # in 24 hours
 
 function Get-MepNewestBackupTime {
     <# UTC time from the newest complete archive's own file name, or $null. #>
@@ -69,6 +74,34 @@ function Get-MepWatchSummary {
     param([Parameter(Mandatory)] $Facts)
     return ('github={0} tailscale={1} docker={2} backend={3} frontend={4} postgres={5}' -f
         $Facts.internet, $Facts.tailscale, $Facts.docker, $Facts.backend, $Facts.frontend, $Facts.postgres)
+}
+
+function Test-MepSiteAnswers {
+    <# $true for any HTTP answer, also an error page: then the containers are running. #>
+    param([Parameter(Mandatory)] [int]$Port)
+    try {
+        $null = Invoke-WebRequest -Uri "http://localhost:$Port/api/v1/ready" -TimeoutSec 10 -SkipHttpErrorCheck -NoProxy -ErrorAction Stop
+        return $true
+    }
+    catch { return $false }
+}
+
+function Test-MepDockerRestartDue {
+    <#
+    D67: Docker silent AND the site not answering, seen in every run for five minutes, and
+    not restarted twice already in 24 hours. A Docker that refuses ('down') was closed or
+    is starting: that is left alone.
+    #>
+    param(
+        [AllowNull()] $StuckSince,
+        [int]$StuckRuns,
+        [AllowNull()] $RestartTimes,
+        [datetime]$Now = (Get-Date).ToUniversalTime()
+    )
+    if (-not $StuckSince -or $StuckRuns -lt 3) { return $false }
+    if (($Now - ([datetime]$StuckSince).ToUniversalTime()).TotalMinutes -lt $Script:MepDockerStuckMinutes) { return $false }
+    $recent = @($RestartTimes | Where-Object { $_ } | Where-Object { ($Now - ([datetime]$_).ToUniversalTime()).TotalHours -lt 24 })
+    return ($recent.Count -lt $Script:MepDockerMaxRestarts)
 }
 
 function Get-MepHungContainer {

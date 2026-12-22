@@ -163,6 +163,7 @@ def _host(tmp_path, **over):
         ({"tailscale": "offline"}, ["tailscale_offline"]),
         ({"tailscale": "unknown"}, []),
         ({"last_restarted": "backend", "last_restart_at": (NOW - timedelta(hours=1)).isoformat()}, ["container_restarted"]),
+        ({"last_restarted": "docker", "last_restart_at": (NOW - timedelta(hours=1)).isoformat()}, ["docker_restarted"]),
         ({"last_restarted": "backend", "last_restart_at": (NOW - timedelta(days=2)).isoformat()}, []),
         ({"last_restarted": "<b>x</b>", "last_restart_at": NOW.isoformat()}, []),
         # Old facts are not repeated as current ones.

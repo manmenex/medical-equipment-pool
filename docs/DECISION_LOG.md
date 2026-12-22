@@ -10544,3 +10544,17 @@ opening-balance transactions are created.
   - Excel, screens, LINE text and the export API keep the full name. It is a print
     label, not a ward identifier. Changes are audited.
 - **Source:** Owner answers in chat, 2026-12-22. **Status:** Approved by the Owner.
+
+## 2026-12-22 — Automatic restart of a hung Docker Desktop (D67)
+
+- **Facts (2026-12-22):** Docker Desktop on the department host stopped answering at
+  about 14:50; the site was unusable from about 14:59 until the Owner restarted Docker at
+  about 15:09. Windows had not restarted. The root cause is not confirmed.
+- **Decision (Owner, 2026-12-22):** **D67.** The host agent may restart Docker Desktop by
+  itself when Docker is silent **and** the site does not answer for 5 minutes, at most
+  twice in 24 hours, and never while an install, update, backup or stop is running.
+  - It is off until an administrator runs `install-docker-restart.ps1 -Install` on the host.
+  - A Docker that was closed, or is starting, is left alone. No volume, image, `.env` or
+    backup is touched. Each restart is logged and shown to administrators in the app.
+  - It shortens an outage; it does not cure the cause.
+- **Source:** Owner answer in chat, 2026-12-22. **Status:** Approved by the Owner.

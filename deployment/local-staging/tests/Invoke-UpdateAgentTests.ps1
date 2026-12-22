@@ -259,6 +259,26 @@ Test-Case 'host watch: a silent tool is not reported as down' {
     Assert-True ($null -eq (Get-MepHungContainer -Facts $silent -UnhealthyRuns @{ backend = 9; frontend = 0 } -RestartTimes @())) 'nothing restarted while Docker is silent'
 }
 
+Test-Case 'docker restart: five minutes of silence and no site, at most twice a day' {
+    $now = [datetime]::Parse('2026-12-22T08:00:00Z').ToUniversalTime()
+    $due = { param($Since, $Runs, $Times) Test-MepDockerRestartDue -StuckSince $Since -StuckRuns $Runs -RestartTimes $Times -Now $now }
+    Assert-True (& $due '2026-12-22T07:55:00Z' 5 @()) 'five minutes'
+    Assert-True (-not (& $due '2026-12-22T07:56:00Z' 5 @())) 'four minutes'
+    Assert-True (-not (& $due '2026-12-22T07:00:00Z' 2 @())) 'an old start but only two looks (host asleep)'
+    Assert-True (-not (& $due $null 0 @())) 'not stuck'
+    Assert-True (& $due '2026-12-22T07:50:00Z' 9 @('2026-12-22T01:00:00Z')) 'once today'
+    Assert-True (-not (& $due '2026-12-22T07:50:00Z' 9 @('2026-12-22T01:00:00Z', '2026-12-22T05:00:00Z'))) 'twice today'
+    Assert-True (& $due '2026-12-22T07:50:00Z' 9 @('2026-12-21T07:00:00Z', '2026-12-22T05:00:00Z')) 'the first one is a day old'
+}
+
+Test-Case 'docker restart: fixed commands only, never the data' {
+    $text = Get-Content -Raw -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'restart-docker.ps1')
+    $code = $text -replace '(?s)<#.*?#>', '' -replace '(?m)#.*$', ''
+    foreach ($bad in 'prune', 'volume', 'compose', '--shutdown', '--unregister', 'Restart-Computer', 'factory') {
+        Assert-True ($code -notmatch [regex]::Escape($bad)) "no $bad"
+    }
+}
+
 Test-Case 'host watch: restarts only a long-unhealthy app container with a healthy database' {
     $now = [datetime]'2026-12-22T10:00:00Z'
     function New-Facts { param($B = 'unhealthy', $F = 'healthy', $P = 'healthy', $D = 'ok') [pscustomobject]@{ internet = 'ok'; tailscale = 'online'; docker = $D; backend = $B; frontend = $F; postgres = $P } }

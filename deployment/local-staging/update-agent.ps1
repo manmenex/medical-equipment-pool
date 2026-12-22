@@ -110,6 +110,9 @@ function Invoke-AgentHostWatch {
         $restarts = @(& $get 'restarts' @())      # start times, newest last
         $restartedAt = & $get 'last_restart_at' $null
         $restarted = & $get 'last_restarted' $null
+        $stuckSince = & $get 'docker_stuck_since' $null
+        $stuckRuns = [int](& $get 'docker_stuck_runs' 0)
+        $dockerRestarts = @(& $get 'docker_restarts' @())
 
         $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($PSScriptRoot))
         $files = @(Get-ChildItem -LiteralPath $Script:BackupRoot -Filter 'mep-postgres-*' -File -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
@@ -158,6 +161,13 @@ function Invoke-AgentHostWatch {
             $runs[$name] = if ($facts.postgres -ceq 'healthy' -and $facts.$name -ceq 'unhealthy') { $runs[$name] + 1 } else { 0 }
         }
 
+        # Asked only while Docker is silent: a site that still answers needs no restart.
+        if ($facts.docker -ceq 'noanswer' -and -not (Test-MepSiteAnswers -Port (Get-ConfiguredHttpPort))) {
+            if (-not $stuckSince) { $stuckSince = & $nowIso; Add-WatchLog 'Docker is silent and the site does not answer' }
+            $stuckRuns++
+        }
+        else { $stuckSince = $null; $stuckRuns = 0 }
+
         $summary = Get-MepWatchSummary -Facts $facts
         if ($summary -cne $lastSummary) { Add-WatchLog $summary }
 
@@ -166,6 +176,7 @@ function Invoke-AgentHostWatch {
                     summary = $summary; unhealthy_backend = $runs.backend; unhealthy_frontend = $runs.frontend
                     tailscale_offline_runs = $tsOffline; tailscale_silent_runs = $tsSilent
                     restarts = @($restarts); last_restart_at = $restartedAt; last_restarted = $restarted
+                    docker_stuck_since = $stuckSince; docker_stuck_runs = $stuckRuns; docker_restarts = @($dockerRestarts)
                 })
         }
         # An administrator's update request goes first; the next run looks again.
@@ -189,6 +200,30 @@ function Invoke-AgentHostWatch {
                     else { Add-WatchLog "restarting the hung $hung container FAILED" }
                 }
                 finally { Exit-MepMutationLock $m }
+            }
+        }
+        if (-not $waiting -and (Test-MepDockerRestartDue -StuckSince $stuckSince -StuckRuns $stuckRuns -RestartTimes $dockerRestarts)) {
+            # The lock is per Windows session: looked at here for background jobs (backup, this
+            # agent's updates) and again by restart-docker.ps1 for work on the signed-in desktop.
+            $m = $null
+            try { $m = Enter-MepMutationLock } catch { Add-WatchLog 'Docker was not restarted: the deployment lock is held' }
+            if ($m) {
+                Exit-MepMutationLock $m
+                if (-not (Get-ScheduledTask -TaskName $Script:MepDockerRestartTaskName -ErrorAction SilentlyContinue)) {
+                    if ($stuckRuns % 10 -eq 0) { Add-WatchLog 'Docker was not restarted: not allowed yet (install-docker-restart.ps1 -Install)' }
+                }
+                else {
+                    # Recorded first, so the limit holds whatever happens next.
+                    $dockerRestarts = @(@($dockerRestarts) + (& $nowIso) | Select-Object -Last $Script:MepDockerMaxRestarts)
+                    $stuckSince = $null; $stuckRuns = 0
+                    & $save
+                    try {
+                        Start-ScheduledTask -TaskName $Script:MepDockerRestartTaskName -ErrorAction Stop
+                        $restartedAt = & $nowIso; $restarted = 'docker'
+                        Add-WatchLog 'asked for a restart of the hung Docker Desktop'
+                    }
+                    catch { Add-WatchLog 'asking for a Docker restart FAILED (is anyone signed in to Windows?)' }
+                }
             }
         }
         & $save
@@ -333,6 +368,9 @@ try {
     elseif ($hint -and $hint -ceq $stateSha) {
         Publish-AgentState $stateSha   # just compared with GitHub: still the newest
     }
+    # Before the download ahead: a hung Docker would hold that up for minutes.
+    Invoke-AgentHostWatch -Hint $hint
+
     # Keep the display copy in step with the authoritative state (it may have been tampered with).
     $state = Read-MepJsonFile $statePath
     if ($state -and (Test-MepUpdateSha "$($state.sha)")) {
@@ -341,8 +379,6 @@ try {
         # 2. Download ahead, unless someone is already waiting for an update.
         if (-not (Test-Path -LiteralPath $requestPath -PathType Leaf)) { Invoke-AgentImagePrefetch "$($state.sha)" }
     }
-
-    Invoke-AgentHostWatch -Hint $hint
 
     # 3. Handle a request (untrusted input), watching for one until the next scheduled run.
     while (-not (Test-Path -LiteralPath $requestPath -PathType Leaf) -and $runStarted.Elapsed.TotalSeconds -lt $WatchSeconds) {
