@@ -16,6 +16,7 @@ import { OfflineStaleGate } from "@/components/OfflineStaleGate";
 import { UNDO_WINDOW_SECONDS, UndoToast, type UndoTarget } from "@/components/entry/UndoToast";
 import { DeviceRow } from "@/components/entry/DeviceRow";
 import { useDirtyForm } from "@/hooks/useDirtyForm";
+import { useItemPanel } from "@/hooks/useItemPanel";
 import { useOfflineMode } from "@/hooks/useOfflineMode";
 import { effectiveCachedEquipment, enqueueOfflineReceipt, listReceiptCandidates, LocalOpError } from "@/offline/localOps";
 import { OfflineStoreError } from "@/offline/offlineStore";
@@ -98,7 +99,7 @@ export function ReturnPage() {
   const [wardCollapsed, setWardCollapsed] = useState(false);
   const [note, setNote] = useState("");
   const [items, setItems] = useState<ReceiptItem[]>([]);
-  const [editing, setEditing] = useState<string | null>(null);
+  const { editing, setEditing, toggle } = useItemPanel();
   const [notice, setNotice] = useState<string | null>(null);
   const [done, setDone] = useState<{ id?: string; bcm: string; ref: string }[]>([]);
   const [queuedCount, setQueuedCount] = useState(0);
@@ -483,32 +484,31 @@ export function ReturnPage() {
                 const cuffs = cuffsOf(it.checks);
                 const partial = !!cuffs && !!it.issuedCuffs && totalCuffs(cuffs) < totalCuffs(it.issuedCuffs);
                 return (
-                  <li key={it.transactionId} className="flex flex-col gap-1">
-                    {!open && (
-                      <DeviceRow
-                        bcm={it.bcm}
-                        name={it.name}
-                        source={it.source}
-                        ariaLabel={`แก้ไข ${it.bcm}`}
-                        onClick={() => setEditing(it.transactionId)}
-                        summary={
-                          <>
-                            {partial && <span className="whitespace-nowrap text-xs text-amber-400">Cuff {totalCuffs(cuffs)}/{totalCuffs(it.issuedCuffs)}</span>}
-                            {it.outcome === "defective" && <span className="whitespace-nowrap text-xs font-medium text-status-repair">เสีย</span>}
-                            <CheckGlyphs checks={it.checks} />
-                          </>
-                        }
-                      />
-                    )}
+                  <li key={it.transactionId} className="flex scroll-mb-32 scroll-mt-24 flex-col gap-1">
+                    <DeviceRow
+                      bcm={it.bcm}
+                      name={it.name}
+                      source={it.source}
+                      ariaLabel={`แก้ไข ${it.bcm}`}
+                      open={open}
+                      onClick={(row) => toggle(it.transactionId, row)}
+                      summary={
+                        <>
+                          {partial && <span className="whitespace-nowrap text-xs text-amber-400">Cuff {totalCuffs(cuffs)}/{totalCuffs(it.issuedCuffs)}</span>}
+                          {it.outcome === "defective" && <span className="whitespace-nowrap text-xs font-medium text-status-repair">เสีย</span>}
+                          <CheckGlyphs checks={it.checks} />
+                        </>
+                      }
+                    />
                     {open && (
                       <ItemEditPanel
                         bcm={it.bcm}
-                        name={it.name}
-                        statusLine={it.kind === "cryo_cuff" ? "Cryo-Cuff" : "ตรวจสภาพอุปกรณ์"}
+                        statusLine={it.kind === "cryo_cuff" ? "Cryo-Cuff" : undefined}
                         onRemove={() => remove(it.transactionId)}
                         onDone={() => setEditing(null)}
                       >
                         <ChecksEditor
+                          compact
                           checks={it.checks}
                           issuedCuffs={it.kind === "cryo_cuff" ? (it.issuedCuffs ?? undefined) : undefined}
                           onChange={(c) => patch(it.transactionId, { checks: c })}

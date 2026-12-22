@@ -1,10 +1,10 @@
 import type { Checks, ChecklistKind, Cuffs, CuffType, CryoCuffChecks, StandardChecks } from "@/types";
 
 // Roadmap PR28 (D4/D10): checklist item definitions (Thai labels from the paper forms).
-export const STANDARD_ITEMS: { key: keyof Omit<StandardChecks, "kind">; label: string }[] = [
-  { key: "screen_ok", label: "หน้าจอไม่แตกร้าว" },
-  { key: "charger_ok", label: "สายชาร์จไม่ขาด" },
-  { key: "clamp_ok", label: "Pole Clamp ไม่แตกหัก" },
+export const STANDARD_ITEMS: { key: keyof Omit<StandardChecks, "kind">; label: string; short: string }[] = [
+  { key: "screen_ok", label: "หน้าจอไม่แตกร้าว", short: "หน้าจอ" },
+  { key: "charger_ok", label: "สายชาร์จไม่ขาด", short: "สายชาร์จ" },
+  { key: "clamp_ok", label: "Pole Clamp ไม่แตกหัก", short: "Clamp" },
 ];
 
 export const CRYO_ITEMS: { key: keyof Omit<CryoCuffChecks, "kind" | "cuffs">; no: number; label: string; hint?: string }[] = [

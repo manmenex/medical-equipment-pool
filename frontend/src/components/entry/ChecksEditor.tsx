@@ -6,6 +6,8 @@ interface ChecksEditorProps {
   onChange: (next: Checks) => void;
   /** Receipt mode: cuff counts are "returned" counts, capped at the issued counts. */
   issuedCuffs?: Cuffs | null;
+  /** Entry pages: the three standard checks as short one-line buttons (wraps, never overlaps). */
+  compact?: boolean;
 }
 
 const countCls = "min-h-11 w-16 rounded border border-[var(--border)] bg-transparent px-2 py-1 text-center text-sm disabled:opacity-40";
@@ -38,7 +40,36 @@ function OkToggle({ label, ok, onChange }: { label: string; ok: boolean; onChang
 // Roadmap PR28 (D4/D10): the 3-item accessory checklist (checkboxes, default
 // checked) or the 6-item Cryo-Cuff form (per-item ✓/✗ toggles, default ✓, plus
 // the four cuff types with counts).
-export function ChecksEditor({ checks, onChange, issuedCuffs }: ChecksEditorProps) {
+export function ChecksEditor({ checks, onChange, issuedCuffs, compact }: ChecksEditorProps) {
+  if (checks.kind === "standard" && compact) {
+    return (
+      <div className="flex flex-wrap gap-1.5">
+        {STANDARD_ITEMS.map((it) => {
+          const ok = checks[it.key];
+          return (
+            <label
+              key={it.key}
+              className={`relative flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-2 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-status-borrowed ${
+                ok ? "border-[var(--border)]" : "border-status-repair bg-status-repair/10 font-medium text-status-repair"
+              }`}
+            >
+              <input
+                type="checkbox"
+                aria-label={it.label}
+                checked={ok}
+                onChange={(e) => onChange({ ...checks, [it.key]: e.target.checked })}
+                className="sr-only"
+              />
+              <span aria-hidden="true" className={ok ? "text-status-available" : "font-bold"}>
+                {ok ? "✓" : "✗"}
+              </span>
+              <span aria-hidden="true">{it.short}</span>
+            </label>
+          );
+        })}
+      </div>
+    );
+  }
   if (checks.kind === "standard") {
     return (
       <div className="flex flex-col gap-1.5">
