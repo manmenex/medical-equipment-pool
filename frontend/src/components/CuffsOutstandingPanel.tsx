@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { ScanBar } from "@/components/entry/ScanBar";
-import { apiErrorCode, apiErrorMessage } from "@/services/api";
+import { apiErrorCode, apiErrorMessage, saveErrorMessage } from "@/services/api";
 import { batchErrorText, CUFF_TYPES, totalCuffs } from "@/services/checks";
 import { resolveEquipmentByQr } from "@/services/equipment";
 import { getOutstandingCuffs, receiveCuffs, type OutstandingCuffTx } from "@/services/cuffs";
@@ -35,7 +35,7 @@ function ReceiveRow({ tx, wardName, onDone }: { tx: OutstandingCuffTx; wardName:
       setOpen(false);
       onDone();
     } catch (err) {
-      setMsg({ ok: false, text: batchErrorText(apiErrorCode(err), apiErrorMessage(err, "รับ Cuff ไม่สำเร็จ")) });
+      setMsg({ ok: false, text: batchErrorText(apiErrorCode(err), saveErrorMessage(err, "รับ Cuff ไม่สำเร็จ")) });
     } finally {
       setBusy(false);
     }

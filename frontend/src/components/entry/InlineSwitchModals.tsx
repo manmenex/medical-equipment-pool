@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { DefectReasonField } from "@/components/DefectReasonField";
 import { ChecksEditor } from "@/components/entry/ChecksEditor";
 import { defectReasonError } from "@/lib/defectReason";
-import { apiErrorMessage } from "@/services/api";
+import { apiErrorMessage, saveErrorMessage } from "@/services/api";
 import { listActiveBorrows, receiptBatch } from "@/services/borrow";
 import { batchErrorText, defaultChecks } from "@/services/checks";
 import type { Checks, ChecklistKind, Cuffs, ReceiptOutcome } from "@/types";
@@ -129,7 +129,7 @@ export function QuickReceiptModal({
       }
       onDone();
     } catch (err) {
-      setError(apiErrorMessage(err, "รับคืนเครื่องมือไม่สำเร็จ"));
+      setError(saveErrorMessage(err, "รับคืนเครื่องมือไม่สำเร็จ"));
     } finally {
       setBusy(false);
     }

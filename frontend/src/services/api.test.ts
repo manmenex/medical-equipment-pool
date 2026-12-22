@@ -151,6 +151,7 @@ describe("request time limits (Owner 2026-12-22)", () => {
     ["post", "/transactions/dispatch-batch", undefined, WRITE_TIMEOUT_MS],
     ["get", "/sync/snapshot", undefined, LONG_TIMEOUT_MS],
     ["post", "/import-sessions/1/execute", undefined, LONG_TIMEOUT_MS],
+    ["post", "/sync/conflicts/dismiss-sheet-sync", undefined, LONG_TIMEOUT_MS],
     ["get", "/anything", "blob", LONG_TIMEOUT_MS],
   ] as const)("%s %s", async (method, url, responseType, expected) => {
     expect((await api.request({ method, url, responseType, adapter: seen })).data).toBe(expected);

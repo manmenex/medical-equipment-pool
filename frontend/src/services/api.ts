@@ -15,9 +15,9 @@ export const api = axios.create({
 // isUnreachableError treats it as "server not reachable".
 export const READ_TIMEOUT_MS = 20_000;
 export const WRITE_TIMEOUT_MS = 30_000;
-/** Imports, exports, reports and offline snapshots: legitimately slow, or large on a weak signal. */
+/** Imports, exports, reports, bulk sheet-sync reviews and offline snapshots: legitimately slow, or large on a weak signal. */
 export const LONG_TIMEOUT_MS = 120_000;
-const LONG_URL = /import|export|report|sync\/(snapshot|collisions)|reconciliation|cutover|legacy|admin\//;
+const LONG_URL = /import|export|report|sync\/(snapshot|collisions)|sheet-sync|reconciliation|cutover|legacy|admin\//;
 
 export function timeoutFor(config: { method?: string; url?: string; responseType?: string }): number {
   if (config.responseType === "blob" || LONG_URL.test(config.url ?? "")) return LONG_TIMEOUT_MS;
