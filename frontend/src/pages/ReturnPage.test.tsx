@@ -246,12 +246,14 @@ describe("receipt screen", () => {
     await user.click(screen.getByRole("button", { name: /ยืนยันการรับคืน/ }));
     expect(receiptBatch).not.toHaveBeenCalled();
     expect(await screen.findByText("ยังไม่ได้บันทึกทั้ง 1 เครื่อง: กรุณาระบุเหตุผลที่เสียของ BCM001")).toBeInTheDocument();
+    const goneAfterReason = () => expect(screen.queryByText(/ยังไม่ได้บันทึกทั้ง/)).not.toBeInTheDocument();
 
     // The panel of the offending item reopens so the reason can be entered.
     const again = screen.getByRole("group", { name: "แก้ไข BCM001" });
     await user.click(within(again).getByRole("button", { name: "Pole Clamp หัก" }));
     await user.type(within(again).getByRole("textbox", { name: /เหตุผลที่เสีย/ }), "; ตกพื้น");
     await user.click(within(again).getByRole("button", { name: "เสร็จ" }));
+    goneAfterReason();
     await completeReceiptForm(user);
     await user.click(screen.getByRole("button", { name: /ยืนยันการรับคืน/ }));
     await waitFor(() => expect(receiptBatch).toHaveBeenCalledTimes(1));

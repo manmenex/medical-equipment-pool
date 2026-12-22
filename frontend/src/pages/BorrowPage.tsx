@@ -338,7 +338,8 @@ export function BorrowPage() {
         return;
       }
 
-      await settleUnsent(); // a receipt still in the queue would make the device look out
+      // A receipt still in the queue would make the device look out.
+      const unsent = await settleUnsent(undefined, true);
       const payloadItems: DispatchBatchItem[] = sent.map((it) => {
         const base: DispatchBatchItem = { equipment_id: it.equipmentId, checks: it.checks };
         if (it.clientId) base.client_id = it.clientId;
@@ -398,6 +399,11 @@ export function BorrowPage() {
         refresh.map(async (id) => {
           try {
             const fresh = await getDispatchCheck(id);
+            if (touchesDevice(unsent, id, fresh.open_transaction_id)) {
+              // Never offer "dispatch again" over a receipt that is only waiting to be sent.
+              patch(id, { error: UNSENT_DEVICE_MESSAGE });
+              return;
+            }
             if (fresh.warning === "decommissioned" || !fresh.dispatchable) {
               const gone = keep.find((k) => k.equipmentId === id);
               setItems((prev) => prev.filter((i) => i.equipmentId !== id));

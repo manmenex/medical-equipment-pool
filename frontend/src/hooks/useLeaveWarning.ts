@@ -11,6 +11,7 @@ export function useLeaveWarning(count: number): void {
       if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
       const link = e.target instanceof Element ? e.target.closest("a[href]") : null;
       if (!(link instanceof HTMLAnchorElement) || link.target === "_blank" || link.origin !== window.location.origin) return;
+      if (link.pathname === window.location.pathname) return; // stays on this page
       if (window.confirm(`ยังไม่ได้กดยืนยัน ${count} เครื่อง ถ้าออกจากหน้านี้รายการจะหาย ต้องการออกหรือไม่?`)) return;
       e.preventDefault();
       e.stopPropagation(); // the router must not see it either

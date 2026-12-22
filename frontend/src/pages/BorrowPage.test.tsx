@@ -70,6 +70,11 @@ const listActiveBorrows = vi.fn();
 const undoTransaction = vi.fn();
 
 vi.mock("@/hooks/useWardSuggestions", () => ({ useWardSuggestions: () => [] }));
+const settleUnsent = vi.fn(async (..._a: unknown[]) => [] as unknown[]);
+vi.mock("@/offline/syncWorker", async (orig) => ({
+  ...(await orig<typeof import("@/offline/syncWorker")>()),
+  settleUnsent: (...a: unknown[]) => settleUnsent(...a),
+}));
 vi.mock("@/hooks/useLatestJob", () => ({ useLatestJob: () => null }));
 vi.mock("@/services/equipment", () => ({
   getEquipment: (...a: unknown[]) => getEquipment(...a),
@@ -504,6 +509,31 @@ describe("submit results", () => {
     await waitFor(() => expect(dispatchBatch).toHaveBeenCalledTimes(2));
     expect(dispatchBatch.mock.calls[1][0].items.map((i: { equipment_id: string }) => i.equipment_id)).toEqual(["e2"]);
     expect(useUiStore.getState().wardUsage["ward-1"]).toBe(2);
+  });
+
+  it("never offers to dispatch again while the device's own receipt is still waiting to be sent", async () => {
+    const refused = {
+      total: 1, succeeded: 0, failed: 1,
+      results: [{
+        index: 0, ok: false, equipment_id: "e1", transaction_id: null, transaction_no: null, cuffs_outstanding: null,
+        error: { code: "DISPATCH_STATUS_WARNING", message: "w", status: 409, details: null },
+      }],
+    };
+    dispatchBatch.mockResolvedValueOnce(refused).mockResolvedValueOnce(refused);
+    const user = userEvent.setup();
+    renderPage();
+    await pickWard(user, "Ward A");
+    await addBcm(user, "BCM001");
+    await screen.findByRole("button", { name: "แก้ไข BCM001" });
+    checkFor.e1 = { status: "issued_to_ward", warning: "already_dispatched", requires_acknowledgement: true, open_transaction_id: "t1" };
+    settleUnsent.mockResolvedValue([{ op_id: "o1", envelope: { receipt: { transaction_id: "t1" } } }]);
+    const confirm = screen.getByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" });
+    await user.click(confirm);
+    expect(await screen.findByText(/ยังส่งไม่ถึงระบบ/)).toBeInTheDocument();
+    await user.click(confirm);
+    await waitFor(() => expect(dispatchBatch).toHaveBeenCalledTimes(2));
+    expect(dispatchBatch.mock.calls[1][0].items[0].acknowledge_status_warning).toBeUndefined();
+    settleUnsent.mockResolvedValue([]);
   });
 
   it("re-checks the status of an item whose warning appeared after the scan", async () => {

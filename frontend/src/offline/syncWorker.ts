@@ -346,7 +346,9 @@ const SETTLE_PAUSE_MS = 30_000;
  * device, or it would answer with the state from before them. Waits for a run already
  * under way, for a limited time. Returns the user's entries that are still unsent.
  */
-export async function settleUnsent(maxMs = SETTLE_MAX_MS): Promise<OutboxRecord[]> {
+/** `insist`: try even within the pause after a slow line (used when confirming). */
+export async function settleUnsent(maxMs = SETTLE_MAX_MS, insist = false): Promise<OutboxRecord[]> {
+  if (insist) settlePausedUntil = 0;
   // Local storage itself can hang: never keep the operator waiting on it.
   return Promise.race([
     settle(maxMs),

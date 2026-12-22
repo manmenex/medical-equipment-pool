@@ -280,7 +280,7 @@ function noteCorrection(data: CorrectionOut): void {
       if (t.status === "open") {
         return [{ type: "dispatch", transaction_id: t.id, equipment_id: t.equipment.id, ward_id: t.ward_id, borrowed_at: t.borrowed_at, checks: t.dispatch_checks }];
       }
-      return [{ type: "state", equipment_id: t.equipment.id, status: t.equipment.status }];
+      return [{ type: "state", equipment_id: t.equipment.id, status: t.equipment.status, closed_transaction_id: t.id }];
     }),
   );
 }

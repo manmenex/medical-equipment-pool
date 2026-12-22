@@ -599,7 +599,7 @@ export type SavedMovement =
     }
   | { type: "receipt"; transaction_id: string; outcome: "usable" | "defective" }
   /** A correction (undo, void, ...): the device's state as the server now reports it. */
-  | { type: "state"; equipment_id: string; status: string };
+  | { type: "state"; equipment_id: string; status: string; closed_transaction_id?: string };
 
 /**
  * Put accepted dispatches/receipts into the offline copy at once, so losing the network
@@ -631,6 +631,8 @@ export async function applySavedMovements(moves: SavedMovement[]): Promise<void>
       } else if (m.type === "state") {
         const eq = await equipment.get(m.equipment_id);
         if (!eq) continue;
+        // Undoing a re-dispatch reopens an earlier transaction: this one must not be received.
+        if (m.closed_transaction_id) await open.delete(m.closed_transaction_id);
         if (m.status !== "issued_to_ward") {
           for (const t of await open.getAll()) if (t.equipment_id === m.equipment_id) await open.delete(t.id);
         }

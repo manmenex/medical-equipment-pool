@@ -347,9 +347,12 @@ export function ReturnPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presetEquipmentId]);
 
-  const patch = (id: string, p: Partial<ReceiptItem>) =>
+  const patch = (id: string, p: Partial<ReceiptItem>) => {
+    setBlocked(null);
     setItems((prev) => prev.map((i) => (i.transactionId === id ? { ...i, ...p } : i)));
+  };
   const remove = (id: string) => {
+    setBlocked(null);
     setItems((prev) => prev.filter((i) => i.transactionId !== id));
     setEditing(null);
   };
@@ -411,7 +414,7 @@ export function ReturnPage() {
         return;
       }
       // Scanned while offline, confirmed online: its dispatch may still be in the queue.
-      await settleUnsent();
+      await settleUnsent(undefined, true);
       const payload: ReceiptBatchItem[] = sent.map((it) => ({
         transaction_id: it.transactionId,
         receipt_outcome: it.outcome,
