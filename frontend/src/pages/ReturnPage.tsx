@@ -121,6 +121,8 @@ export function ReturnPage() {
   const [undo, setUndo] = useState<UndoTarget | null>(null);
   const itemsRef = useRef<ReceiptItem[]>([]);
   itemsRef.current = items;
+  const wardsRef = useRef(wards);
+  wardsRef.current = wards;
   const poolRef = useRef<PoolItem[]>([]);
   poolRef.current = poolItems;
   useDirtyForm(items.length > 0);
@@ -149,12 +151,56 @@ export function ReturnPage() {
     source: eq.equipment_source,
   });
 
+  // Someone else received (and maybe dispatched again) these devices after they were
+  // scanned here: show what is true now instead of an entry that can never be saved.
+  const refreshOutdated = async (outdated: ReceiptItem[]) => {
+    if (outdated.length === 0) return;
+    try {
+      const open = await queryClient.fetchQuery({ queryKey: ["active-borrows"], queryFn: listActiveBorrows, staleTime: 0 });
+      const gone = new Set<string>();
+      const replaced = new Map<string, ReceiptItem>();
+      for (const it of outdated) {
+        const tx = open.find((t) => t.equipment.id === it.equipmentId);
+        if (!tx) gone.add(it.transactionId);
+        else if (tx.id !== it.transactionId) {
+          const kind = tx.checklist_kind ?? it.kind;
+          const issued = tx.dispatch_checks?.kind === "cryo_cuff" ? tx.dispatch_checks.cuffs : null;
+          const ward = wardsRef.current.find((w) => w.id === tx.ward_id)?.name;
+          replaced.set(it.transactionId, {
+            ...it,
+            transactionId: tx.id,
+            kind,
+            issuedCuffs: issued,
+            checks: kind === "standard" && it.kind === kind ? it.checks : defaultChecks(kind, issued ?? undefined),
+            error: `ถูกรับคืนแล้วและจ่ายใหม่ไป ${ward ?? "หอผู้ป่วยอื่น"} ถ้าเครื่องอยู่กับคุณจริง กดยืนยันอีกครั้ง`,
+          });
+        }
+      }
+      setItems((prev) => prev.filter((i) => !gone.has(i.transactionId)).map((i) => replaced.get(i.transactionId) ?? i));
+      if (gone.size > 0) {
+        const names = outdated.filter((i) => gone.has(i.transactionId)).map((i) => i.bcm);
+        setNotice(`${names.join(", ")} มีการรับคืนไปแล้ว ไม่ต้องรับซ้ำ (นำออกจากรายการแล้ว)`);
+      }
+    } catch {
+      /* keep the refused entries with their message; the operator can remove and rescan */
+    }
+  };
+
   const addEquipment = useCallback(
     async (eq: Pick<Equipment, "id" | "bcm_code" | "asset_number" | "equipment_name" | "equipment_source"> & { status?: EquipmentStatus }) => {
       const label = eq.bcm_code ?? eq.asset_number ?? eq.equipment_name;
       // A device shown as "อยู่ในคลัง" is looked up again: it may have been dispatched since.
       if (poolRef.current.some((p) => p.equipmentId === eq.id)) setPoolItems((prev) => prev.filter((p) => p.equipmentId !== eq.id));
-      if (itemsRef.current.some((i) => i.equipmentId === eq.id)) {
+      const listed = itemsRef.current.find((i) => i.equipmentId === eq.id);
+      if (listed) {
+        if (!offline) {
+          // Scanned again because something looked wrong: check it is still the same dispatch.
+          const openId = (await getDispatchCheck(eq.id)).open_transaction_id;
+          if (openId !== undefined && openId !== listed.transactionId) {
+            await refreshOutdated([listed]);
+            return problem(label, "สถานะเปลี่ยน", `⚠ ${label} สถานะเปลี่ยนไปหลังสแกนครั้งก่อน อัพเดทแล้ว`);
+          }
+        }
         // D28 layer 1: a device scanned twice in one batch is flagged at once, never added twice.
         const m = `⚠ ${label} สแกนซ้ำ อยู่ในรายการแล้ว`;
         setNotice(m);
@@ -296,41 +342,6 @@ export function ReturnPage() {
   const remove = (id: string) => {
     setItems((prev) => prev.filter((i) => i.transactionId !== id));
     setEditing(null);
-  };
-
-  // Someone else received (and maybe dispatched again) these devices after they were
-  // scanned here: show what is true now instead of an entry that can never be saved.
-  const refreshOutdated = async (outdated: ReceiptItem[]) => {
-    if (outdated.length === 0) return;
-    try {
-      const open = await queryClient.fetchQuery({ queryKey: ["active-borrows"], queryFn: listActiveBorrows, staleTime: 0 });
-      const gone = new Set<string>();
-      const replaced = new Map<string, ReceiptItem>();
-      for (const it of outdated) {
-        const tx = open.find((t) => t.equipment.id === it.equipmentId);
-        if (!tx) gone.add(it.transactionId);
-        else if (tx.id !== it.transactionId) {
-          const kind = tx.checklist_kind ?? it.kind;
-          const issued = tx.dispatch_checks?.kind === "cryo_cuff" ? tx.dispatch_checks.cuffs : null;
-          const ward = wards.find((w) => w.id === tx.ward_id)?.name;
-          replaced.set(it.transactionId, {
-            ...it,
-            transactionId: tx.id,
-            kind,
-            issuedCuffs: issued,
-            checks: kind === "standard" && it.kind === kind ? it.checks : defaultChecks(kind, issued ?? undefined),
-            error: `ถูกรับคืนแล้วและจ่ายใหม่ไป ${ward ?? "หอผู้ป่วยอื่น"} ถ้าเครื่องอยู่กับคุณจริง กดยืนยันอีกครั้ง`,
-          });
-        }
-      }
-      setItems((prev) => prev.filter((i) => !gone.has(i.transactionId)).map((i) => replaced.get(i.transactionId) ?? i));
-      if (gone.size > 0) {
-        const names = outdated.filter((i) => gone.has(i.transactionId)).map((i) => i.bcm);
-        setNotice(`${names.join(", ")} มีการรับคืนไปแล้ว ไม่ต้องรับซ้ำ (นำออกจากรายการแล้ว)`);
-      }
-    } catch {
-      /* keep the refused entries with their message; the operator can remove and rescan */
-    }
   };
 
   const submit = async () => {

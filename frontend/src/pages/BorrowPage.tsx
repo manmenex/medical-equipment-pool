@@ -121,7 +121,18 @@ export function BorrowPage() {
   const addEquipment = useCallback(
     async (eq: Pick<Equipment, "id" | "bcm_code" | "equipment_name" | "status" | "asset_number" | "equipment_source" | "returned_to_owner_at">) => {
       const label = eq.bcm_code ?? eq.asset_number ?? eq.equipment_name;
-      if (itemsRef.current.some((i) => i.equipmentId === eq.id)) {
+      const listed = itemsRef.current.find((i) => i.equipmentId === eq.id);
+      if (listed) {
+        if (!offline) {
+          // Scanned again because something looked wrong: show the device's present state.
+          const fresh = await getDispatchCheck(eq.id);
+          const same = fresh.status === listed.check?.status && fresh.open_transaction_id === listed.check?.open_transaction_id;
+          if (!same && fresh.dispatchable) {
+            patch(eq.id, { check: fresh, error: undefined });
+            setNotice(null);
+            return { code: label, detail: STATUS_LABELS[fresh.status], detailBad: fresh.status !== "available_at_pool" };
+          }
+        }
         // D28 layer 1: a device scanned twice in one batch is flagged at once, never added twice.
         const m = `⚠ ${label} สแกนซ้ำ อยู่ในรายการแล้ว`;
         setNotice(m);

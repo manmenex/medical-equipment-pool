@@ -589,6 +589,21 @@ describe("outdated data on this phone (Owner 2026-12-22)", () => {
     expect(receiptBatch.mock.calls[1][0].items[0].transaction_id).toBe("t1-new");
   });
 
+  it("scanning a listed device again replaces a dispatch that is no longer open", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await pickWard(user, "Ward A");
+    await addBcm(user, "BCM001");
+    await screen.findByRole("button", { name: "แก้ไข BCM001" });
+    active = [tx("t1-new", EQ.BCM001, "ward-2")];
+    getDispatchCheck.mockResolvedValue({ checklist_kind: "standard", open_transaction_id: "t1-new" });
+    await addBcm(user, "BCM001");
+    expect(await screen.findByText(/จ่ายใหม่ไป Ward B/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
+    await waitFor(() => expect(receiptBatch).toHaveBeenCalledTimes(1));
+    expect(receiptBatch.mock.calls[0][0].items[0].transaction_id).toBe("t1-new");
+  });
+
   it("looks a device up again after it was shown as at the pool", async () => {
     const user = userEvent.setup();
     getEquipment.mockImplementation(async () => ({ ...EQ.FREE1, status: "available_at_pool" }));

@@ -252,7 +252,7 @@ describe("scan flow", () => {
     await addBcm(user, "BCM001");
     await waitFor(() => expect(searchBcmSuggestions).toHaveBeenCalledTimes(2));
     expect(screen.getAllByRole("button", { name: "แก้ไข BCM001" })).toHaveLength(1);
-    expect(getDispatchCheck).toHaveBeenCalledTimes(1);
+    expect(getDispatchCheck).toHaveBeenCalledTimes(2);
   });
 
   it("adds from a QR scan and drops repeated frames of the same code", async () => {
@@ -744,6 +744,18 @@ describe("D28 prevention and undo (dispatch)", () => {
     await addBcm(user, "BCM001");
     await screen.findByRole("button", { name: "แก้ไข BCM001" });
     expect(screen.queryByText(/รับคืนแทน/)).not.toBeInTheDocument();
+  });
+
+  it("scanning a listed device again shows its present status (received on another phone meanwhile)", async () => {
+    checkFor.e1 = { status: "issued_to_ward", warning: "already_dispatched", dispatchable: true, requires_acknowledgement: true, current_ward_name: "Ward B", open_transaction_id: "t1" };
+    const user = userEvent.setup();
+    renderPage();
+    await addBcm(user, "BCM001");
+    expect(await screen.findByText("⚠ ค้าง Ward B")).toBeInTheDocument();
+    delete checkFor.e1;
+    await addBcm(user, "BCM001");
+    await waitFor(() => expect(screen.queryByText("⚠ ค้าง Ward B")).not.toBeInTheDocument());
+    expect(screen.getAllByRole("button", { name: "แก้ไข BCM001" })).toHaveLength(1);
   });
 
   it("flags a device scanned twice and does not add it twice", async () => {
