@@ -2,16 +2,20 @@
 
 Only checks that can be computed reliably from inside the app container:
 legacy sheet sync staleness, the sync review queue, and the D29 HN listener
-startup result. The backup age is NOT checked: the backup runs on the host and
-its manifests are not mounted into the app container.
+startup result. What only the host can see (disk space, backup age, Tailscale) comes
+from host.json, written every minute by the host's update agent into the folder that is
+mounted read-only here (deployment/local-staging/lib/HostWatch.ps1).
 """
+import json
 import os
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import export_hn
+from app.core.config import settings
 from app.crud.client_operation import reviewable_clause
 from app.models.client_operation import ClientOperation
 from app.services import sync_service
@@ -24,6 +28,14 @@ from app.models.system_heartbeat import (
 
 SYNC_STALE_AFTER = timedelta(minutes=15)
 RESTORE_DRILL_STALE_AFTER = timedelta(days=40)
+HOST_WATCH_STALE_AFTER = timedelta(minutes=15)
+# Backups run hourly; Drive retries on the next run.
+BACKUP_STALE_AFTER = timedelta(hours=3)
+UPLOAD_STALE_AFTER = timedelta(hours=6)
+RESTART_SHOWN_FOR = timedelta(hours=24)
+DISK_LOW_BYTES = 15 * 1024**3
+DISK_CRITICAL_BYTES = 5 * 1024**3
+MAX_HOST_JSON_BYTES = 16 * 1024
 _TRUE = {"1", "true", "yes", "on"}
 
 
@@ -53,6 +65,76 @@ async def record_restore_drill(db: AsyncSession, status: str, now: datetime | No
 
 def _alert(code: str, severity: str, message_th: str, since: datetime | None) -> dict:
     return {"code": code, "severity": severity, "message_th": message_th, "since": since}
+
+
+def _when(value) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        t = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
+def _hours(delta: timedelta) -> int:
+    return int(delta.total_seconds() // 3600)
+
+
+def host_alerts(now: datetime, control_dir: str | None = None) -> list[dict]:
+    """Alerts from host.json. No file (agent not installed or older): no alerts."""
+    path = Path(control_dir if control_dir is not None else settings.UPDATE_CONTROL_DIR) / "host.json"
+    try:
+        if path.stat().st_size > MAX_HOST_JSON_BYTES:
+            return []
+        h = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(h, dict):
+        return []
+    checked = _when(h.get("checked_at"))
+    if checked is None:
+        return []
+    if now - checked > HOST_WATCH_STALE_AFTER:
+        # The other values are old: say only that.
+        return [_alert(
+            "host_watch_stale", "warning",
+            "ตัวเฝ้าระวังบนเครื่องเซิร์ฟเวอร์หยุดทำงาน ตรวจงาน \"MEP Update Agent\" ใน Task Scheduler", checked,
+        )]
+    alerts: list[dict] = []
+    free = h.get("disk_free_bytes")
+    if isinstance(free, int) and not isinstance(free, bool) and free < DISK_LOW_BYTES:
+        critical = free < DISK_CRITICAL_BYTES
+        alerts.append(_alert(
+            "disk_low", "error" if critical else "warning",
+            f"พื้นที่ดิสก์ของเครื่องเซิร์ฟเวอร์เหลือ {free / 1024**3:.1f} GB"
+            + (" ระบบอาจหยุดทำงาน ต้องเพิ่มพื้นที่ทันที" if critical else " ควรเพิ่มพื้นที่"),
+            None,
+        ))
+    backup = _when(h.get("last_backup_at"))
+    if backup is None:
+        alerts.append(_alert("backup_missing", "high", "ไม่พบไฟล์สำรองข้อมูลบนเครื่องเซิร์ฟเวอร์", None))
+    elif now - backup > BACKUP_STALE_AFTER:
+        alerts.append(_alert(
+            "backup_stale", "high", f"ไม่มีการสำรองข้อมูลมา {_hours(now - backup)} ชั่วโมงแล้ว", backup,
+        ))
+    upload = _when(h.get("last_upload_at"))  # None: Drive was never used on this host
+    if upload is not None and now - upload > UPLOAD_STALE_AFTER:
+        alerts.append(_alert(
+            "drive_upload_stale", "warning",
+            f"ไฟล์สำรองไม่ได้ส่งขึ้น Google Drive มา {_hours(now - upload)} ชั่วโมงแล้ว", upload,
+        ))
+    if h.get("tailscale") == "offline":
+        alerts.append(_alert(
+            "tailscale_offline", "error",
+            "Tailscale บนเครื่องเซิร์ฟเวอร์ไม่เชื่อมต่อ ลิงก์จากภายนอกอาจใช้ไม่ได้", None,
+        ))
+    restarted, at = h.get("last_restarted"), _when(h.get("last_restart_at"))
+    if restarted in ("backend", "frontend") and at is not None and now - at < RESTART_SHOWN_FOR:
+        alerts.append(_alert(
+            "container_restarted", "warning", f"ระบบรีสตาร์ต {restarted} ที่ค้างให้อัตโนมัติ", at,
+        ))
+    return alerts
 
 
 async def compute_alerts(db: AsyncSession, now: datetime | None = None, env=None) -> list[dict]:
@@ -102,4 +184,6 @@ async def compute_alerts(db: AsyncSession, now: datetime | None = None, env=None
             "restore_drill_stale", "high",
             f"ไม่มีผลทดสอบกู้คืนที่ผ่านมา {days} วันแล้ว ตรวจไฟล์ logs\\restore-drill", passed.beat_at,
         ))
+    # g. what the host agent sees (disk, backups, Drive, Tailscale)
+    alerts.extend(host_alerts(now))
     return alerts

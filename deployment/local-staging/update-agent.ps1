@@ -29,6 +29,8 @@ Each run (single instance, lock file in StateDir):
      public URL and .\update-online.ps1 -SourceZip -Version -Force runs with
      FIXED parameters. Output (secret-scrubbed) goes to update.log; status ends
      succeeded/failed with the exit code.
+Each run also records the host's health and restarts a hung app container
+(lib/HostWatch.ps1).
 It never touches volumes, .env or backups; update-online.ps1 owns those rules.
 
 Shared folder files (default C:\MEP\update-control): requests\request.json is
@@ -47,7 +49,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'lib/Common.ps1')
 . (Join-Path $PSScriptRoot 'lib/UpdateAgent.ps1')
+. (Join-Path $PSScriptRoot 'lib/HostWatch.ps1')
 
 function Get-MepGitHubJson {
     param([Parameter(Mandatory)] [string]$Path)
@@ -68,12 +72,12 @@ function Get-MepHeadHint {
     catch { return $null }
 }
 
-function Invoke-AgentDocker {
-    <# docker with a time limit. Returns @{ Ok; Output }; never throws. Arguments are fixed or 40-hex derived. #>
-    param([Parameter(Mandatory)] [string[]]$Arguments, [int]$TimeoutSeconds = 30, [switch]$YieldToRequest)
+function Invoke-AgentTool {
+    <# A program with a time limit. Returns @{ Ok; Output }; never throws. Arguments are fixed or 40-hex derived. #>
+    param([Parameter(Mandatory)] [string[]]$Arguments, [int]$TimeoutSeconds = 30, [switch]$YieldToRequest, [string]$FilePath = 'docker')
     $out = [IO.Path]::GetTempFileName(); $err = [IO.Path]::GetTempFileName()
     try {
-        $p = Start-Process -FilePath 'docker' -ArgumentList $Arguments -NoNewWindow -PassThru `
+        $p = Start-Process -FilePath $FilePath -ArgumentList $Arguments -NoNewWindow -PassThru `
             -RedirectStandardOutput $out -RedirectStandardError $err -ErrorAction Stop
         $null = $p.Handle   # keeps ExitCode readable after exit
         $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -92,6 +96,118 @@ function Invoke-AgentDocker {
     finally { Remove-Item -LiteralPath $out, $err -Force -ErrorAction SilentlyContinue }
 }
 
+function Invoke-AgentHostWatch {
+    <# See lib/HostWatch.ps1. Never throws: watching must not stop updates from working. #>
+    param([AllowNull()] [string]$Hint)
+    try {
+        # Tolerates a missing, partial or older file: every value has a default.
+        $prev = Read-MepJsonFile $watchPath
+        $get = { param($Name, $Default) if ($prev -is [pscustomobject] -and $prev.PSObject.Properties[$Name] -and $null -ne $prev.$Name) { $prev.$Name } else { $Default } }
+        $runs = @{ backend = [int](& $get 'unhealthy_backend' 0); frontend = [int](& $get 'unhealthy_frontend' 0) }
+        $tsOffline = [int](& $get 'tailscale_offline_runs' 0)
+        $lastSummary = "$(& $get 'summary' '')"
+        $restarts = @(& $get 'restarts' @())      # start times, newest last
+        $restartedAt = & $get 'last_restart_at' $null
+        $restarted = & $get 'last_restarted' $null
+
+        $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($PSScriptRoot))
+        $files = @(Get-ChildItem -LiteralPath $Script:BackupRoot -Filter 'mep-postgres-*' -File -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+        $backupAt = Get-MepNewestBackupTime -FileNames $files
+        $upload = Read-MepJsonFile (Join-Path $Script:BackupRoot '.drive-upload-state.json')
+        $uploadAt = if ($upload -and $upload.PSObject.Properties['last_success_at']) { $upload.last_success_at } else { $null }
+
+        $ts = Get-Command 'tailscale.exe' -ErrorAction SilentlyContinue
+        $tsPath = if ($ts) { $ts.Source } else { 'C:\Program Files\Tailscale\tailscale.exe' }
+        $tailscale = 'none'
+        if (Test-Path -LiteralPath $tsPath) {
+            $r = Invoke-AgentTool -FilePath $tsPath -Arguments @('status', '--json', '--peers=false') -TimeoutSeconds 10
+            $tailscale = if ($r.Ok) { Get-MepTailscaleState -Json ($r.Output -join "`n") } else { 'offline' }
+        }
+        $tsOffline = if ($tailscale -ceq 'offline') { $tsOffline + 1 } else { 0 }
+
+        $facts = [pscustomobject]@{
+            internet = $(if ($Hint) { 'ok' } else { 'unreachable' }); tailscale = $tailscale; docker = 'down'
+            backend = 'missing'; frontend = 'missing'; postgres = 'missing'
+        }
+        if ((Invoke-AgentTool -Arguments @('info', '--format', '{{.ServerVersion}}') -TimeoutSeconds 20).Ok) {
+            $facts.docker = 'ok'
+            foreach ($name in 'backend', 'frontend', 'postgres') {
+                $id = @((Invoke-AgentTool -Arguments @('ps', '-aq', '--filter', "label=com.docker.compose.project=$Script:ComposeProjectName", '--filter', "label=com.docker.compose.service=$name", '--filter', 'label=com.docker.compose.oneoff=False')).Output) | Select-Object -First 1
+                if ("$id" -cnotmatch '^[0-9a-f]{12,64}\z') { continue }
+                $r = Invoke-AgentTool -Arguments @('inspect', '--format', '{{.State.Status}}/{{.State.Health.Status}}', "$id")
+                $parts = @("$(@($r.Output) | Select-Object -First 1)".Split('/'))
+                $state = $parts[0]
+                $health = if ($parts.Count -gt 1) { $parts[1] } else { '' }
+                $facts.$name = if ($state -ceq 'running' -and $health) { $health } elseif ($state) { $state } else { 'unknown' }
+                $containerIds[$name] = "$id"
+            }
+        }
+        # Runs count only while the database is healthy: right after a database outage the
+        # app has not been probed again yet and will recover by itself.
+        foreach ($name in 'backend', 'frontend') {
+            $runs[$name] = if ($facts.postgres -ceq 'healthy' -and $facts.$name -ceq 'unhealthy') { $runs[$name] + 1 } else { 0 }
+        }
+
+        $summary = Get-MepWatchSummary -Facts $facts
+        if ($summary -cne $lastSummary) { Add-WatchLog $summary }
+
+        $save = {
+            Write-MepJsonAtomic -Path $watchPath -Object ([ordered]@{
+                    summary = $summary; unhealthy_backend = $runs.backend; unhealthy_frontend = $runs.frontend
+                    tailscale_offline_runs = $tsOffline
+                    restarts = @($restarts); last_restart_at = $restartedAt; last_restarted = $restarted
+                })
+        }
+        # An administrator's update request goes first; the next run looks again.
+        $waiting = Test-Path -LiteralPath $requestPath -PathType Leaf
+        $hung = if ($waiting) { $null } else { Get-MepHungContainer -Facts $facts -UnhealthyRuns $runs -RestartTimes $restarts }
+        if ($hung) {
+            # The shared lock: never during an install, update, backup or stop.
+            $m = $null
+            try { $m = Enter-MepMutationLock } catch { Add-WatchLog "the hung $hung container was not restarted: the deployment lock is held" }
+            if ($m) {
+                try {
+                    # Recorded first: if this cannot be written (full disk) nothing is
+                    # restarted, so the limits always hold.
+                    $restarts = @(@($restarts) + (& $nowIso) | Select-Object -Last $Script:MepMaxRestarts)
+                    $runs[$hung] = 0
+                    & $save
+                    if ((Invoke-AgentTool -Arguments @('restart', $containerIds[$hung]) -TimeoutSeconds 90).Ok) {
+                        $restartedAt = & $nowIso; $restarted = $hung
+                        Add-WatchLog "restarted the hung $hung container"
+                    }
+                    else { Add-WatchLog "restarting the hung $hung container FAILED" }
+                }
+                finally { Exit-MepMutationLock $m }
+            }
+        }
+        & $save
+        Write-MepJsonAtomic -Path $hostPath -Object ([ordered]@{
+                checked_at = (& $nowIso)
+                disk_free_bytes = $drive.AvailableFreeSpace; disk_total_bytes = $drive.TotalSize
+                last_backup_at = $(if ($backupAt) { $backupAt.ToString('o') } else { $null })
+                last_upload_at = $uploadAt
+                # One slow answer is not an outage: reported from the second run on.
+                tailscale = $(if ($tailscale -ceq 'offline' -and $tsOffline -lt 2) { 'unknown' } else { $tailscale }); internet = $facts.internet
+                last_restart_at = $restartedAt; last_restarted = $restarted
+            })
+    }
+    catch {
+        try { Add-WatchLog "watch failed: $($_.Exception.Message)" } catch { $null = $_ }
+    }
+}
+
+function Add-WatchLog {
+    param([string]$Line)
+    # Invariant: a Thai Windows would write Buddhist-era years.
+    $stamp = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss zzz', [Globalization.CultureInfo]::InvariantCulture)
+    Add-Content -LiteralPath $watchLogPath -Value "[$stamp] $(Protect-MepUpdateLogLine $Line)" -Encoding utf8
+    $lines = @(Get-Content -LiteralPath $watchLogPath)
+    if ($lines.Count -gt $Script:MepHostWatchLogMaxLines) {
+        $lines | Select-Object -Last ($Script:MepHostWatchLogMaxLines / 2) | Set-Content -LiteralPath $watchLogPath -Encoding utf8
+    }
+}
+
 function Invoke-AgentImagePrefetch {
     <#
     Optimisation only: update.ps1 pulls whatever is missing itself. After a failure it is
@@ -102,22 +218,22 @@ function Invoke-AgentImagePrefetch {
     if ($done -and "$($done.sha)" -ceq $Sha -and ($done.ok -or -not (Test-MepCheckDue -LastCheckedAt $done.at -IntervalMinutes 30))) { return }
     Write-MepJsonAtomic -Path $prefetchPath -Object ([ordered]@{ sha = $Sha; at = (& $nowIso); ok = $false })
     foreach ($name in 'backend', 'frontend') {
-        $r = Invoke-AgentDocker -Arguments @('pull', '--quiet', "ghcr.io/manmenex/medical-equipment-pool-${name}:$Sha") -TimeoutSeconds 300 -YieldToRequest
+        $r = Invoke-AgentTool -Arguments @('pull', '--quiet', "ghcr.io/manmenex/medical-equipment-pool-${name}:$Sha") -TimeoutSeconds 300 -YieldToRequest
         if (-not $r.Ok) { return }   # keep the old images until the new pair is complete
     }
     Write-MepJsonAtomic -Path $prefetchPath -Object ([ordered]@{ sha = $Sha; at = (& $nowIso); ok = $true })
     # Free the disk: every update leaves a full set of images behind.
     $inUse = @(foreach ($name in 'backend', 'frontend') {
-            $r = Invoke-AgentDocker -Arguments @('image', 'inspect', '--format', '{{.Id}}', "mep-local-staging-${name}:local")
+            $r = Invoke-AgentTool -Arguments @('image', 'inspect', '--format', '{{.Id}}', "mep-local-staging-${name}:local")
             if (-not $r.Ok) { return }   # cannot tell what is in use: remove nothing
             $r.Output
         })
     $images = @(foreach ($name in 'backend', 'frontend') {
-            $r = Invoke-AgentDocker -Arguments @('image', 'ls', '--no-trunc', '--format', '{{.Repository}}:{{.Tag}}|{{.ID}}', "ghcr.io/manmenex/medical-equipment-pool-$name")
+            $r = Invoke-AgentTool -Arguments @('image', 'ls', '--no-trunc', '--format', '{{.Repository}}:{{.Tag}}|{{.ID}}', "ghcr.io/manmenex/medical-equipment-pool-$name")
             foreach ($line in $r.Output) { $parts = "$line".Split('|'); if ($parts.Count -eq 2) { [pscustomobject]@{ Ref = $parts[0]; Id = $parts[1] } } }
         })
     foreach ($ref in @(Select-MepStaleImageRefs -Images $images -KeepSha $Sha -InUseIds $inUse)) {
-        $null = Invoke-AgentDocker -Arguments @('image', 'rm', $ref)   # never -f: docker refuses while a container uses it
+        $null = Invoke-AgentTool -Arguments @('image', 'rm', $ref)   # never -f: docker refuses while a container uses it
     }
 }
 
@@ -160,6 +276,10 @@ $statePath = Join-Path $StateDir 'state.json'
 $processingPath = Join-Path $StateDir 'request.processing'
 $hintPath = Join-Path $StateDir 'head-hint.json'
 $prefetchPath = Join-Path $StateDir 'prefetch.json'
+$hostPath = Join-Path $ControlDir 'host.json'
+$watchPath = Join-Path $StateDir 'host-watch.json'
+$watchLogPath = Join-Path $StateDir 'host-watch.log'
+$containerIds = @{}
 $runStarted = [Diagnostics.Stopwatch]::StartNew()
 $lockPath = Join-Path $StateDir 'agent.lock'
 $branchPath = [uri]::EscapeDataString($Branch).Replace('%2F', '/')
@@ -212,6 +332,8 @@ try {
         # 2. Download ahead, unless someone is already waiting for an update.
         if (-not (Test-Path -LiteralPath $requestPath -PathType Leaf)) { Invoke-AgentImagePrefetch "$($state.sha)" }
     }
+
+    Invoke-AgentHostWatch -Hint $hint
 
     # 3. Handle a request (untrusted input), watching for one until the next scheduled run.
     while (-not (Test-Path -LiteralPath $requestPath -PathType Leaf) -and $runStarted.Elapsed.TotalSeconds -lt $WatchSeconds) {

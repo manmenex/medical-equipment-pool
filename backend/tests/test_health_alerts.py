@@ -128,3 +128,55 @@ def test_record_ops_status_cli_args():
                 ["--code", "restore_drill", "--status", "pass", "--detail", "x" * 201]):
         with pytest.raises(SystemExit):
             parse_args(bad)
+
+
+# --- host.json from the host agent (Owner 2026-12-22) ---
+
+GB = 1024**3
+
+
+def _host(tmp_path, **over):
+    import json
+
+    h = {
+        "checked_at": NOW.isoformat(), "disk_free_bytes": 100 * GB, "disk_total_bytes": 500 * GB,
+        "last_backup_at": (NOW - timedelta(minutes=50)).isoformat(),
+        "last_upload_at": (NOW - timedelta(minutes=45)).isoformat(),
+        "tailscale": "online", "internet": "ok", "last_restart_at": None, "last_restarted": None,
+    }
+    h.update(over)
+    # The agent (PowerShell) may write a BOM and 7-digit fractions.
+    (tmp_path / "host.json").write_text(json.dumps(h), encoding="utf-8-sig")
+    return str(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "over,codes",
+    [
+        ({}, []),
+        ({"checked_at": "2026-11-28T12:00:00.1234567Z"}, []),
+        ({"disk_free_bytes": 10 * GB}, ["disk_low"]),
+        ({"last_backup_at": (NOW - timedelta(hours=5)).isoformat()}, ["backup_stale"]),
+        ({"last_backup_at": None}, ["backup_missing"]),
+        ({"last_upload_at": (NOW - timedelta(hours=7)).isoformat()}, ["drive_upload_stale"]),
+        ({"last_upload_at": None}, []),
+        ({"tailscale": "offline"}, ["tailscale_offline"]),
+        ({"tailscale": "unknown"}, []),
+        ({"last_restarted": "backend", "last_restart_at": (NOW - timedelta(hours=1)).isoformat()}, ["container_restarted"]),
+        ({"last_restarted": "backend", "last_restart_at": (NOW - timedelta(days=2)).isoformat()}, []),
+        ({"last_restarted": "<b>x</b>", "last_restart_at": NOW.isoformat()}, []),
+        # Old facts are not repeated as current ones.
+        ({"checked_at": (NOW - timedelta(hours=1)).isoformat(), "disk_free_bytes": 1}, ["host_watch_stale"]),
+        ({"checked_at": "junk"}, []),
+    ],
+)
+def test_host_alerts(tmp_path, over, codes):
+    assert _codes(svc.host_alerts(NOW, _host(tmp_path, **over))) == codes
+
+
+def test_host_alerts_severity_and_missing_or_broken_file(tmp_path):
+    assert svc.host_alerts(NOW, _host(tmp_path, disk_free_bytes=2 * GB))[0]["severity"] == "error"
+    (tmp_path / "host.json").write_text("[1]")
+    assert svc.host_alerts(NOW, str(tmp_path)) == []
+    (tmp_path / "host.json").unlink()
+    assert svc.host_alerts(NOW, str(tmp_path)) == []
