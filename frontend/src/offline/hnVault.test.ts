@@ -116,7 +116,9 @@ describe("offline dispatch with HN", () => {
     expect(JSON.stringify(rec.envelope)).not.toContain(HN);
     expect((rec.envelope as { dispatch: Record<string, unknown> }).dispatch).not.toHaveProperty("hn");
     expect(await dumpAllStores()).not.toContain(HN);
-    expect(await dumpAllStores()).not.toContain("8842");
+    // The bare number, with the "/" a random UUID or timestamp can never contain
+    // ("8842" alone turned up by chance in an op_id, 2026-12-22).
+    expect(await dumpAllStores()).not.toContain("8842/66");
   });
 
   it("an op without HN has no hn_enc", async () => {
