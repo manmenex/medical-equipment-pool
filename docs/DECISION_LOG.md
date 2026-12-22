@@ -10477,3 +10477,41 @@ opening-balance transactions are created.
     resetting a layout is audited (user, cut-off, time).
 - **Source:** Owner answers in chat, 2026-12-15. **Status:** Approved by the
   Owner; merged as GitHub PR #404; built in #405.
+
+## 2026-12-22 — Sessions renew while in use; an expired session can keep working offline (D63)
+
+- **Facts (Owner, 2026-12-22):** at the start of a shift one phone's session had
+  ended and the app went to the login page. The server could not be reached at
+  that moment, so nobody could sign in and no entry could be keyed, although
+  offline entry exists for a signed-in user.
+- **Decision (Owner, 2026-12-22):** **D63**, amending D46.
+  - **Renewal:** the 30 days count from the last use, not from the sign-in. Using
+    the app renews the session on that device. A device unused for 30 days must
+    sign in again. A renewal is not a password login: actions that need a recent
+    password (adopting another user's entries) still ask for it.
+  - **Expired session:** when a session has only **expired or is missing on the
+    device**, the app keeps the user on that device and lets them keep keying
+    dispatches and receipts in the existing offline mode, with a clear notice to
+    sign in. Nothing is sent and no server data is read until the **same user**
+    signs in again; the entries are then sent as that user through the ordinary
+    offline sync and its conflict review.
+  - **Limit:** this lasts at most **24 hours** after the session ended. Then the
+    login page is shown. Queued entries are never deleted by it.
+  - **Not included:** a session that was **revoked** (sign-out on every device,
+    password change or reset, deactivated user) or ended by "ออกจากระบบ" ends at
+    once, as today. A saved HN cannot be revealed while the session is expired.
+- **Source:** Owner answers in chat, 2026-12-22 ("ทำ" to both proposals). The
+  24-hour limit is the orchestrator's safeguard; the Owner may change it.
+  **Status:** Approved by the Owner.
+
+## 2026-12-22 — E-mail alert when the whole system is unreachable (D64)
+
+- **Facts:** alerts inside the app cannot be seen when the host, its network or
+  Tailscale is down, and a program on that host cannot report its own outage.
+- **Decision (Owner, 2026-12-22):** **D64.** The Owner is alerted by **e-mail**
+  from an uptime service **outside** the hospital, on an account the Owner
+  holds. It only requests the public readiness address
+  (`/api/v1/ready`: no login, no equipment, user or patient data) and checks for
+  a normal answer. The app sends no e-mail and stores no address; the address and
+  the account are never recorded in this repository.
+- **Source:** Owner answer in chat, 2026-12-22. **Status:** Approved by the Owner.
