@@ -22,14 +22,18 @@ from app.core.audit import (
 from app.core.config import settings
 from app.core.exceptions import DomainError
 from app.core.redis import (
+    is_refresh_family_ended,
     is_refresh_token_valid,
     revoke_all_refresh_tokens_for_user,
+    revoke_refresh_family,
     revoke_refresh_token,
+    shorten_refresh_token,
     store_refresh_token,
 )
 from app.core.security import (
     create_access_token,
     create_refresh_token,
+    decode_expired_token,
     decode_token,
     hash_password,
     token_session_version_ok,
@@ -57,6 +61,19 @@ class InvalidCredentialsError(DomainError):
 class InvalidRefreshTokenError(DomainError):
     code = "INVALID_REFRESH_TOKEN"
     status_code = 401
+
+
+class SessionExpiredError(InvalidRefreshTokenError):
+    """D63: the session only ran out (or its cookie is gone); it was not revoked. The
+    client may keep the same user working offline for a limited time."""
+
+    code = "SESSION_EXPIRED"
+
+
+# D63: renew at most once a day; the replaced token lives on briefly (a long weekend)
+# for a device that never received the answer.
+SESSION_RENEW_AFTER_SECONDS = 24 * 3600
+RENEWED_TOKEN_GRACE_SECONDS = 3 * 24 * 3600
 
 
 class SamePasswordError(DomainError):
@@ -477,21 +494,53 @@ async def complete_login(
     return user, role, access_token, refresh_token
 
 
+async def _raise_if_only_expired(db: AsyncSession, token: str | None, *, token_type: str) -> None:
+    """D63: tell a session that merely ran out from one that was ended. Only the first
+    may keep working offline on its device, so every doubt counts as ended."""
+    payload = decode_expired_token(token) if token else None
+    if payload is None or payload.get("type") != token_type:
+        return
+    try:
+        user = await user_crud.get_by_id(db, uuid.UUID(payload["sub"]))
+    except (KeyError, ValueError, TypeError):
+        return
+    if user is None or not user.is_active or not token_session_version_ok(payload, user.session_version):
+        return
+    if token_type == "refresh" and await is_refresh_family_ended(_family(payload)):
+        return
+    raise SessionExpiredError("Session expired")
+
+
+def _family(payload: dict) -> str:
+    # Tokens issued before D63 have no family; their own id starts one.
+    return str(payload.get("fam") or payload["jti"])
+
+
 async def refresh_access_token(
-    db: AsyncSession, refresh_token: str | None, *, request: Request | None = None
-) -> str:
+    db: AsyncSession,
+    refresh_token: str | None,
+    *,
+    request: Request | None = None,
+    last_access_token: str | None = None,
+) -> tuple[str, str | None]:
+    """A new access token and, when the session is due for renewal (D63), a new refresh
+    token for the cookie (else None). ``last_access_token`` is the device's old access
+    token: it grants nothing, and only shows whose session ran out when the cookie is
+    already gone."""
     if not refresh_token:
+        await _raise_if_only_expired(db, last_access_token, token_type="access")
         raise InvalidRefreshTokenError("Missing refresh token")
     try:
         payload = decode_token(refresh_token)
     except Exception as exc:
+        await _raise_if_only_expired(db, refresh_token, token_type="refresh")
         raise InvalidRefreshTokenError("Invalid or expired refresh token") from exc
 
     if payload.get("type") != "refresh":
         raise InvalidRefreshTokenError("Invalid token type")
 
     user_id = payload["sub"]
-    if not await is_refresh_token_valid(payload["jti"], user_id):
+    if not await is_refresh_token_valid(payload["jti"], user_id) or await is_refresh_family_ended(_family(payload)):
         raise InvalidRefreshTokenError("Refresh token has been revoked")
 
     try:
@@ -529,7 +578,18 @@ async def refresh_access_token(
     await commit_best_effort(db)
 
     # auth_time is carried over unchanged: a refresh is not a password login.
-    return create_access_token(user_id, role_name, payload.get("auth_time"), session_version)
+    access_token = create_access_token(user_id, role_name, payload.get("auth_time"), session_version)
+    lifetime = settings.JWT_REFRESH_EXPIRE_DAYS * 24 * 3600
+    remaining = int(payload["exp"]) - int(datetime.now(timezone.utc).timestamp())
+    if remaining > lifetime - min(SESSION_RENEW_AFTER_SECONDS, lifetime // 2):
+        return access_token, None
+    # D63: the 30 days count from the last use. The session version and the family are
+    # the ones just checked, so a revocation or sign-out meanwhile also ends the new token.
+    renewed = create_refresh_token(user_id, payload.get("auth_time"), session_version, _family(payload))
+    if not await store_refresh_token(decode_token(renewed)["jti"], user_id, ttl_seconds=lifetime):
+        return access_token, None  # keep the working token; renew at a later refresh
+    await shorten_refresh_token(payload["jti"], RENEWED_TOKEN_GRACE_SECONDS)
+    return access_token, renewed
 
 
 async def logout(db: AsyncSession, refresh_token: str | None, *, request: Request | None = None) -> None:
@@ -539,6 +599,7 @@ async def logout(db: AsyncSession, refresh_token: str | None, *, request: Reques
     try:
         payload = decode_token(refresh_token)
         await revoke_refresh_token(payload["jti"])
+        await revoke_refresh_family(_family(payload), settings.JWT_REFRESH_EXPIRE_DAYS * 24 * 3600)
         actor_user_id = uuid.UUID(payload["sub"])
     except Exception:
         pass

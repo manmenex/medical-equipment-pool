@@ -59,7 +59,8 @@ A `422` validation error additionally includes an `errors` array:
 | Code | Status | Raised when |
 |---|---|---|
 | `INVALID_CREDENTIALS` | 401 | Login `identifier`/`password` do not match, or the matched user has no assigned role |
-| `INVALID_REFRESH_TOKEN` | 401 | Refresh cookie missing, malformed/expired, wrong token type, revoked, or the owning user is gone/inactive/roleless |
+| `SESSION_EXPIRED` | 401 | D63: the refresh cookie is missing or only ran out (not revoked, user still active); the client may keep the same user working offline for a limited time |
+| `INVALID_REFRESH_TOKEN` | 401 | Refresh cookie malformed, wrong token type, revoked, or the owning user is gone/inactive/roleless |
 | `WEAK_PASSWORD` | 400 | `POST /auth/change-password`: the new password is shorter than 6 characters or longer than 72 bytes (bcrypt's limit; Thai characters take 3 bytes each). Any characters are allowed, including Thai and spaces; no digit or letter is required (Owner decision 2026-11-29) |
 | `PASSWORD_TOO_REPETITIVE` | 400 | `POST /auth/change-password`: one character repeated (`aaaaaa`), or a simple ascending/descending digit run (`123456`, `987654`) |
 | `PASSWORD_TOO_COMMON` | 400 | `POST /auth/change-password`: exactly (case-insensitive) one of a small list of the most common passwords (`123456`, `password`, `qwerty`, `abc123`, `admin`, ...). Exact match only; variations such as `password1` are accepted |

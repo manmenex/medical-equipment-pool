@@ -37,15 +37,22 @@ async def login(payload: LoginRequest, request: Request, response: Response, db:
 
 
 @router.post("/refresh", response_model=TokenResponse)
-async def refresh(request: Request, db: AsyncSession = Depends(get_db)):
+async def refresh(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     refresh_token = request.cookies.get("refresh_token")
     try:
-        access_token = await auth_service.refresh_access_token(db, refresh_token, request=request)
+        access_token, renewed = await auth_service.refresh_access_token(
+            db,
+            refresh_token,
+            request=request,
+            last_access_token=request.headers.get("authorization", "").removeprefix("Bearer ") or None,
+        )
     except InvalidRefreshTokenError as exc:
         # This is what sends a signed-in device back to the login page, so say why.
         # The message is one of a few fixed texts: no token, user id or other input.
         logger.info("Session refresh refused: reason=%s", exc.message)
         raise
+    if renewed is not None:
+        _set_refresh_cookie(response, renewed)
     return TokenResponse(access_token=access_token, expires_in=settings.JWT_ACCESS_EXPIRE_MINUTES * 60)
 
 

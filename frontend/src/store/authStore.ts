@@ -12,6 +12,13 @@ import type { UserProfile } from "@/types";
 interface AuthState {
   accessToken: string | null;
   user: UserProfile | null;
+  /**
+   * D63: when this session ran out (ms). The same user may keep keying dispatches and
+   * receipts on this device, in offline mode, for EXPIRED_WORK_MS. Null in a live session.
+   */
+  sessionExpiredAt: number | null;
+  /** Ends the session but keeps the user working offline (D63); else a normal logout. */
+  expireSession: () => void;
   setAccessToken: (token: string | null) => void;
   setUser: (user: UserProfile | null) => void;
   logout: () => void;
@@ -23,6 +30,39 @@ interface AuthState {
  * ("api") would also delete unrelated caches such as the precache.
  */
 export const LEGACY_API_CACHE_NAME = "mep-api-cache";
+
+const STORAGE_NAME = "mep-auth";
+export const EXPIRED_WORK_MS = 24 * 60 * 60 * 1000;
+const OFFLINE_ENTRY_ROLES = new Set(["administrator", "equipment_pool_staff"]);
+
+/** True while an expired session may still be used for offline entry. */
+export function canWorkExpired(expiredAt: number | null, now = Date.now()): boolean {
+  // A clock set back before the expiry must not extend it.
+  return expiredAt !== null && now >= expiredAt && now - expiredAt < EXPIRED_WORK_MS;
+}
+
+/** The user id in an access token, or null when it cannot be read (display/guard only). */
+export function tokenUserId(token: string): string | null {
+  try {
+    const b64 = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const sub = (JSON.parse(atob(b64)) as { sub?: unknown }).sub;
+    return typeof sub === "string" ? sub : null;
+  } catch {
+    return null;
+  }
+}
+
+/** This browser's stored session: another tab may have changed it since. */
+function storedSession(): { userId: string | null; expiredAt: number | null } {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_NAME) ?? "null") as {
+      state?: { user?: { id?: string } | null; sessionExpiredAt?: number | null };
+    } | null;
+    return { userId: raw?.state?.user?.id ?? null, expiredAt: raw?.state?.sessionExpiredAt ?? null };
+  } catch {
+    return { userId: null, expiredAt: null };
+  }
+}
 
 /** Delete the retired API runtime cache by exact name. Never rejects. */
 export async function deleteLegacyApiCache(): Promise<void> {
@@ -61,13 +101,38 @@ export function whenLogoutWipeDone(): Promise<void> {
 
 export const useAuthStore = create<AuthState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       accessToken: null,
+      sessionExpiredAt: null,
       user: null,
-      setAccessToken: (token) => set({ accessToken: token }),
+      setAccessToken: (token) => {
+        const { user, sessionExpiredAt } = get();
+        // Signing in over an expired session: unless it is provably the same user, the
+        // previous user's cached data goes first, exactly like a logout. Their queued
+        // entries stay locked to them and are never sent under the new user.
+        if (token && sessionExpiredAt !== null && (!user || tokenUserId(token) !== String(user.id))) get().logout();
+        set({ accessToken: token, sessionExpiredAt: null });
+      },
+      expireSession: () => {
+        const { user, accessToken, sessionExpiredAt } = get();
+        if (sessionExpiredAt !== null) return;
+        const stored = storedSession();
+        if (
+          !user ||
+          !accessToken ||
+          user.must_change_password ||
+          !OFFLINE_ENTRY_ROLES.has(user.role) ||
+          stored.userId !== user.id
+        ) {
+          get().logout();
+          return;
+        }
+        // Expired in another tab earlier: the 24 hours run from then.
+        set({ sessionExpiredAt: Math.min(stored.expiredAt ?? Infinity, Date.now()) });
+      },
       setUser: (user) => set({ user }),
       logout: () => {
-        set({ accessToken: null, user: null });
+        set({ accessToken: null, user: null, sessionExpiredAt: null });
         // The theme belongs to the account: don't leave it for the next login.
         cachePreferences(null);
         applyPreferences(null);
@@ -78,6 +143,29 @@ export const useAuthStore = create<AuthState>()(
         pendingWipe = wipeCachedData();
       },
     }),
-    { name: "mep-auth" }
+    { name: STORAGE_NAME }
   )
 );
+
+/**
+ * Follow the browser's other tabs: a sign-out there ends the session here too, and a fresh
+ * sign-in by the same user ends the expired state. The stored session is adopted, never
+ * overwritten. When another user has signed in, the page reloads: a form left open here
+ * (and an HN typed into it) must not continue under the new user.
+ */
+export function followOtherTabs(reload: () => void = () => window.location.reload()): () => void {
+  const onStorage = (e: StorageEvent) => {
+    if (e.key !== STORAGE_NAME && e.key !== null) return;
+    const before = useAuthStore.getState().user?.id ?? null;
+    const after = storedSession().userId;
+    if (before !== null && after !== null && after !== before) {
+      reload();
+      return;
+    }
+    if (after !== before) queryClient.clear();
+    if (e.newValue === null) useAuthStore.setState({ accessToken: null, user: null, sessionExpiredAt: null });
+    else void useAuthStore.persist.rehydrate();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => window.removeEventListener("storage", onStorage);
+}

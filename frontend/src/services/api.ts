@@ -1,8 +1,8 @@
-import axios, { type AxiosError } from "axios";
+import axios, { AxiosError } from "axios";
 
 import { captureFromResponseHeaders } from "@/offline/serverTime";
 import { isUnreachableError, setMarkedOffline } from "@/services/connectivity";
-import { useAuthStore } from "@/store/authStore";
+import { tokenUserId, useAuthStore } from "@/store/authStore";
 import type { ApiError } from "@/types";
 
 export const api = axios.create({
@@ -26,7 +26,12 @@ export function timeoutFor(config: { method?: string; url?: string; responseType
 
 api.interceptors.request.use((config) => {
   if (!config.timeout) config.timeout = timeoutFor(config);
-  const token = useAuthStore.getState().accessToken;
+  const { accessToken: token, sessionExpiredAt } = useAuthStore.getState();
+  if (sessionExpiredAt !== null && !(config.url ?? "").startsWith("/auth/")) {
+    // D63: nothing is sent or read for an expired session. Having no response, this
+    // counts as "server not reachable", so the forms stay in offline mode.
+    throw new AxiosError("Session expired", "ERR_SESSION_EXPIRED", config);
+  }
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -55,19 +60,45 @@ export function resetRefreshState(): void {
 type RefreshOutcome = { kind: "token"; token: string } | { kind: "unreachable" } | { kind: "denied" };
 
 async function refreshAccessToken(): Promise<RefreshOutcome> {
+  const before = useAuthStore.getState();
+  // The session here changed while this was on its way, so the answer must not touch it.
+  // Another tab renewed the same user's session: go on with that token. Signed out, or
+  // someone else signed in: this request belonged to a session that is over.
+  const superseded = (): RefreshOutcome | null => {
+    const now = useAuthStore.getState();
+    if (now.accessToken === before.accessToken) return null;
+    const sameUser = !!before.user && now.user?.id === before.user.id;
+    if (sameUser && now.accessToken && now.sessionExpiredAt === null) return { kind: "token", token: now.accessToken };
+    return { kind: "denied" };
+  };
   try {
     const resp = await axios.post<{ access_token: string }>(
       "/api/v1/auth/refresh",
       {},
-      { withCredentials: true, timeout: READ_TIMEOUT_MS }
+      {
+        withCredentials: true,
+        timeout: READ_TIMEOUT_MS,
+        // Grants nothing: lets the server tell "ran out" from "revoked" when the cookie is gone (D63).
+        headers: before.accessToken ? { Authorization: `Bearer ${before.accessToken}` } : {},
+      }
     );
+    const changed = superseded();
+    if (changed) return changed;
     const token = resp.data.access_token;
+    const sub = tokenUserId(token);
+    if (before.user && sub !== null && sub !== String(before.user.id)) {
+      // The browser's cookie now belongs to another user (signed in from another tab).
+      useAuthStore.getState().logout();
+      return { kind: "denied" };
+    }
     useAuthStore.getState().setAccessToken(token);
     transientFailures = 0;
     nextRefreshAllowedAt = 0;
     setMarkedOffline(false);
     return { kind: "token", token };
   } catch (err) {
+    const changed = superseded();
+    if (changed) return changed;
     if (isUnreachableError(err)) {
       transientFailures += 1;
       const delay = Math.min(BACKOFF_BASE_MS * 2 ** (transientFailures - 1), BACKOFF_MAX_MS);
@@ -83,7 +114,9 @@ async function refreshAccessToken(): Promise<RefreshOutcome> {
     }
     // Only a real authentication verdict ends the session; any other
     // unexpected client error is not proof the session is invalid.
-    if (status !== undefined && AUTH_FAILURE_STATUSES.has(status)) {
+    if (status === 401 && code === "SESSION_EXPIRED") {
+      useAuthStore.getState().expireSession(); // D63
+    } else if (status !== undefined && AUTH_FAILURE_STATUSES.has(status)) {
       useAuthStore.getState().logout();
     }
     return { kind: "denied" };
@@ -146,6 +179,9 @@ export function apiErrorMessage(error: unknown, fallback = "เกิดข้�
  * recognises the same entry); elsewhere the operator checks the Monitor first.
  */
 export function saveErrorMessage(error: unknown, fallback: string, opts: { repeatIsSafe?: boolean } = {}): string {
+  if (axios.isAxiosError(error) && error.response?.status === 401 && useAuthStore.getState().sessionExpiredAt !== null) {
+    return "เซสชันหมดอายุ รายการยังไม่ถูกบันทึก กดยืนยันอีกครั้งเพื่อเก็บไว้ในเครื่อง แล้วเข้าสู่ระบบเพื่อส่ง";
+  }
   if (isUnreachableError(error)) {
     return opts.repeatIsSafe
       ? "ติดต่อเซิร์ฟเวอร์ไม่ได้ ยังไม่แน่ใจว่าบันทึกแล้วหรือยัง กดยืนยันอีกครั้งได้โดยไม่ต้องแก้ข้อมูล ระบบจะไม่บันทึกซ้ำ"

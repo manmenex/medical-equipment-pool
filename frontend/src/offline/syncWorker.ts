@@ -264,6 +264,7 @@ async function runLocked(userId: string): Promise<RunOutcome> {
 export async function syncNow(opts: { force?: boolean } = {}): Promise<RunOutcome> {
   const userId = currentUserId();
   if (!userId) return "skipped_no_user";
+  if (useAuthStore.getState().sessionExpiredAt != null) return "skipped_no_user"; // D63: sent after sign-in
   if (running) return "skipped_locked";
   if (state.status === "update_required") return "skipped_backoff"; // reload first (S6)
   if (!opts.force && Date.now() < state.nextAttemptAt) return "skipped_backoff";
@@ -319,7 +320,8 @@ export function startSyncWorker(): () => void {
   const unsub = useAuthStore.subscribe((s, prev) => {
     const id = s.user?.id ?? null;
     const prevId = prev.user?.id ?? null;
-    if (id && id !== prevId) {
+    const renewed = prev.sessionExpiredAt != null && s.sessionExpiredAt == null; // D63: same user is back
+    if (id && (id !== prevId || renewed)) {
       setState({ status: "idle", failures: 0, nextAttemptAt: 0, lastError: null });
       void syncNow({ force: true }); // login
     } else if (!id && prevId) {

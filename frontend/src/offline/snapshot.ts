@@ -98,7 +98,7 @@ let inFlight: Promise<RefreshResult | null> | null = null;
  */
 export function refreshSnapshot(): Promise<RefreshResult | null> {
   const userId = currentUserId();
-  if (!userId) return Promise.resolve(null);
+  if (!userId || useAuthStore.getState().sessionExpiredAt != null) return Promise.resolve(null);
   if (inFlight) return inFlight;
   const out: RefreshResult = { pagesFetched: 0, pagesNotModified: 0, rowsWritten: 0, rowsPruned: 0 };
   inFlight = (async () => {
@@ -125,7 +125,8 @@ export function startSnapshotRefresh(): () => void {
   window.addEventListener("online", onOnline);
   const timer = setInterval(run, REFRESH_INTERVAL_MS);
   const unsub = useAuthStore.subscribe((s, prev) => {
-    if (s.user?.id && s.user.id !== prev.user?.id) run();
+    const renewed = prev.sessionExpiredAt != null && s.sessionExpiredAt == null; // D63
+    if (s.user?.id && (s.user.id !== prev.user?.id || renewed)) run();
   });
   run();
   return () => {
