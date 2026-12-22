@@ -142,3 +142,22 @@ async def test_short_identifier_is_never_fully_present_in_captured_logs(caplog):
         await redis_module.revoke_refresh_token(short_jti)
     text = _all_log_text(caplog)
     assert short_jti not in text
+
+
+def test_redis_client_has_time_limits():
+    """A Redis that hangs must fail fast into the existing fail-open paths."""
+    import inspect
+
+    source = inspect.getsource(redis_module)
+    assert "socket_timeout=2" in source and "socket_connect_timeout=2" in source
+
+
+async def test_refused_refresh_logs_the_reason_without_the_token(client, caplog):
+    with caplog.at_level(logging.INFO, logger="app.api.v1.auth"):
+        assert (await client.post("/api/v1/auth/refresh")).status_code == 401
+        client.cookies.set("refresh_token", SENSITIVE_JTI)
+        assert (await client.post("/api/v1/auth/refresh")).status_code == 401
+    text = _all_log_text(caplog)
+    assert "reason=Missing refresh token" in text
+    assert "reason=Invalid or expired refresh token" in text
+    assert SENSITIVE_JTI not in text

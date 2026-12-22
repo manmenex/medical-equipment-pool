@@ -6,7 +6,20 @@ from app.core.config import settings
 
 _engine_kwargs: dict = {"echo": settings.DEBUG, "pool_pre_ping": True}
 if settings.DATABASE_URL.startswith("postgresql"):
-    _engine_kwargs.update(pool_size=20, max_overflow=10)
+    # Limits per connection so one stuck query or forgotten transaction cannot hold a
+    # connection (and its row locks) for ever and slowly starve the whole app.
+    # Alembic builds its own engine, so long migrations are not affected.
+    _engine_kwargs.update(
+        pool_size=20,
+        max_overflow=10,
+        connect_args={
+            "timeout": 10,
+            "server_settings": {
+                "statement_timeout": "120000",
+                "idle_in_transaction_session_timeout": "600000",
+            },
+        },
+    )
 
 engine = create_async_engine(settings.DATABASE_URL, **_engine_kwargs)
 AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)

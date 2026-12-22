@@ -610,17 +610,12 @@ jobs:
       # --wait`, an unhealthy frontend aborted the install before the
       # Administrator bootstrap ever ran. A build-only job can never catch
       # that; only running the image and reading its health status can.
-      # --add-host is required, not incidental: frontend/nginx.conf proxies
-      # /api/ to `http://backend:8000`, and nginx resolves a literal upstream
-      # hostname at CONFIG-LOAD time. With no `backend` host reachable, nginx
-      # refuses to start at all ("[emerg] host not found in upstream") and
-      # the health check never runs even once -- which shows up as
-      # FailingStreak 0 with an empty Log, quite unlike a probe that runs and
-      # fails. This job tests the image's own HEALTHCHECK, so the upstream is
-      # stubbed to loopback deliberately; the proxy path itself is not under
-      # test here.
+      # Started on a Docker network with NO backend: nginx must still come up
+      # (after a host reboot it can start first) and find the backend later.
       - name: Start the image
-        run: docker run -d --name mep-frontend-smoke --add-host backend:127.0.0.1 mep-frontend:ci
+        run: |
+          docker network create mep-smoke
+          docker run -d --name mep-frontend-smoke --network mep-smoke mep-frontend:ci
 
       - name: Wait for the container to report healthy
         run: |
@@ -651,9 +646,36 @@ jobs:
           docker exec mep-frontend-smoke wget -qO- http://127.0.0.1/ | grep -qi "<!doctype html" \
             || { echo "nginx did not serve index.html"; docker logs mep-frontend-smoke; exit 1; }
 
+      # The stub answers with the request line it received. It is then replaced by one at
+      # another address, which nginx must pick up without a restart.
+      - name: Verify the /api proxy follows the backend to a new address
+        run: |
+          echo 'server { listen 8000; return 200 "$request_uri"; }' > stub.conf
+          stub() {
+            docker run -d --name "$1" --network mep-smoke --network-alias backend \
+              -v "$PWD/stub.conf:/etc/nginx/conf.d/default.conf:ro" nginx:1.27-alpine
+          }
+          expect_proxy() {
+            for _ in $(seq 1 30); do
+              got=$(docker exec mep-frontend-smoke wget -qO- -T 3 'http://127.0.0.1/api/v1/x%20y?a=1' || true)
+              [ "$got" = "/api/v1/x%20y?a=1" ] && return 0
+              sleep 1
+            done
+            echo "proxy failed, last answer: '$got'"; docker logs mep-frontend-smoke; exit 1
+          }
+          address() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$1"; }
+          stub mep-stub-1; expect_proxy
+          first=$(address mep-stub-1)
+          stub mep-stub-2; second=$(address mep-stub-2)
+          docker rm -f mep-stub-1
+          [ "$first" != "$second" ]
+          expect_proxy
+
       - name: Stop the container
         if: always()
-        run: docker rm -f mep-frontend-smoke || true
+        run: |
+          docker rm -f mep-frontend-smoke mep-stub-1 mep-stub-2 || true
+          docker network rm mep-smoke || true
 
   dependency-lock-check:
     name: Dependency lock drift

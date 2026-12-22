@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -6,7 +8,9 @@ from app.core.config import settings
 from app.db.session import get_db
 from app.schemas.auth import ChangePasswordRequest, LoginRequest, TokenResponse, UserProfile
 from app.services import auth_service
-from app.services.auth_service import authenticate
+from app.services.auth_service import InvalidRefreshTokenError, authenticate
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -35,7 +39,13 @@ async def login(payload: LoginRequest, request: Request, response: Response, db:
 @router.post("/refresh", response_model=TokenResponse)
 async def refresh(request: Request, db: AsyncSession = Depends(get_db)):
     refresh_token = request.cookies.get("refresh_token")
-    access_token = await auth_service.refresh_access_token(db, refresh_token, request=request)
+    try:
+        access_token = await auth_service.refresh_access_token(db, refresh_token, request=request)
+    except InvalidRefreshTokenError as exc:
+        # This is what sends a signed-in device back to the login page, so say why.
+        # The message is one of a few fixed texts: no token, user id or other input.
+        logger.info("Session refresh refused: reason=%s", exc.message)
+        raise
     return TokenResponse(access_token=access_token, expires_in=settings.JWT_ACCESS_EXPIRE_MINUTES * 60)
 
 
