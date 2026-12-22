@@ -19,6 +19,7 @@ from app.models.client_operation import OP_STATUS_APPLIED, OP_TYPE_RECEIPT, Clie
 from app.models.transaction import CLOSE_REASON_REDISPATCH, BorrowTransaction, ReceiptOutcome, TransactionStatus
 from app.schemas.checklist import CryoCuffChecks, CuffCounts, StandardChecks
 from app.services import cuff_service
+from app.services.borrow_service import _split_return_note
 
 Checks = StandardChecks | CryoCuffChecks | None
 
@@ -58,7 +59,8 @@ async def find_saved_dispatch(
         return None
     if tx.borrower_user_id != user_id or str(tx.equipment_id) != str(equipment_id) or str(tx.ward_id) != str(ward_id):
         return None
-    if not _same_text(tx.dispatch_contact_name, ward_contact_name) or (notes or "").strip() not in (tx.notes or ""):
+    # The dispatch part only: a later receipt appends its own note to the same column.
+    if not _same_text(tx.dispatch_contact_name, ward_contact_name) or not _same_text(_split_return_note(tx.notes)[0], notes):
         return None
     if tx.dispatch_checks != _dump(checks):
         return None
@@ -100,7 +102,7 @@ async def find_saved_receipt(
         return None
     if tx.receipt_ward_id != receipt_ward_id or not _same_text(tx.receipt_contact_name, ward_contact_name):
         return None
-    if not _same_text(tx.defect_reason, defect_reason) or (notes or "").strip() not in (tx.notes or ""):
+    if not _same_text(tx.defect_reason, defect_reason) or not _same_text(_split_return_note(tx.notes)[1], notes):
         return None
     if isinstance(checks, CryoCuffChecks):
         # The stored checklist carries the counts actually applied (return_equipment).

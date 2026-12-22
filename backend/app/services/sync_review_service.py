@@ -505,6 +505,10 @@ async def apply_now(
     except Exception as exc:  # stored payload no longer valid for the schema
         raise InvalidInputError("The stored payload can no longer be applied.") from exc
 
+    # A conflicted dispatch normally created no transaction, so its original op_id is
+    # free and is kept: offline receipts reference it as transaction_id. It is taken when
+    # the same item had been saved online first and the queued copy was then edited.
+    keep_op_id = op_type == OP_TYPE_DISPATCH and await transaction_crud.get_by_id(db, op_id) is None
     new_op_id = uuid.uuid4()
     link = ResolveLink(
         original_op_id=op_id,
@@ -532,9 +536,7 @@ async def apply_now(
         occurred_at_local=now,
         clock_offset_ms=0,
         resolves=link,
-        # A conflicted dispatch never created a transaction, so its original
-        # op_id is free; offline receipts reference it as transaction_id.
-        transaction_id_override=op_id if op_type == OP_TYPE_DISPATCH else None,
+        transaction_id_override=op_id if keep_op_id else None,
     )
     try:
         if op_type == OP_TYPE_DISPATCH:

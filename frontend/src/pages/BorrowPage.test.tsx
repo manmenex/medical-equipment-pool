@@ -378,6 +378,25 @@ describe("edit panel and checks", () => {
     expect(ids[1]).toBe(ids[0]);
   });
 
+  it("uses a new client_id after the server refused the item, so an edited entry is not stuck", async () => {
+    const user = userEvent.setup();
+    const refused = { index: 0, ok: false, equipment_id: "e1", transaction_id: null, transaction_no: null, cuffs_outstanding: null };
+    dispatchBatch.mockResolvedValue({
+      total: 1, succeeded: 0, failed: 1,
+      results: [{ ...refused, error: { code: "EQUIPMENT_NOT_AVAILABLE", message: "x", status: 409 } }],
+    });
+    renderPage();
+    await pickWard(user, "Ward A");
+    await addBcm(user, "BCM001");
+    for (const n of [1, 2]) {
+      await user.click(await screen.findByRole("button", { name: "ยืนยันการเบิกจ่าย (1 เครื่อง)" }));
+      await waitFor(() => expect(dispatchBatch).toHaveBeenCalledTimes(n));
+    }
+    const ids = dispatchBatch.mock.calls.map((c) => c[0].items[0].client_id);
+    expect(ids[1]).toEqual(expect.any(String));
+    expect(ids[1]).not.toBe(ids[0]);
+  });
+
   it("tapping the same row again folds the panel; an entered HN comes back masked", async () => {
     const user = userEvent.setup();
     renderPage();

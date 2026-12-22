@@ -337,6 +337,25 @@ async def _saved_online(db: AsyncSession, op: SyncOperation, ctx: client_op_crud
     )
 
 
+async def _apply_saved_online(
+    db: AsyncSession, op: SyncOperation, user: Actor, ctx: client_op_crud.ClientOpContext, digest: str
+) -> SyncOpResult | None:
+    """The operator pressed confirm online, the answer was lost, and the same entry was
+    then queued offline: record the operation as applied and change nothing else."""
+    saved = await _saved_online(db, op, ctx)
+    if saved is None:
+        return None
+    tx_id = saved.id
+    occurred_at = saved.borrowed_at if op.op_type == OP_TYPE_DISPATCH else saved.returned_at
+    try:
+        await client_op_crud.write_applied(db, ctx, transaction_id=tx_id, occurred_at=occurred_at)
+        await db.commit()
+    except (client_op_crud.ClientOpAlreadyProcessedError, client_op_crud.ClientOpLedgerConflictError):
+        res = await _settle(db, op, user, digest)
+        return res or _result(op, RESULT_RETRY_LATER, CODE_DEPENDENCY_MISSING)
+    return _result(op, RESULT_APPLIED, CODE_APPLIED, transaction_id=tx_id, message="Recorded.")
+
+
 def _fresh_login(auth_time: datetime | None) -> bool:
     """Fail closed: a missing ``auth_time`` is never fresh."""
     if auth_time is None:
@@ -408,19 +427,9 @@ async def process_operation(
         row = await client_op_crud.get(db, op.op_id)
         res = _from_ledger_row(op, row, user, digest) if row is not None else None
         return res or _result(op, RESULT_CONFLICT, CODE_OP_TOO_OLD, message=_MESSAGES[CODE_OP_TOO_OLD])
-    saved = await _saved_online(db, op, ctx)
-    if saved is not None:
-        # The operator pressed confirm online, the answer was lost, and the same entry
-        # was then queued offline. Record the operation as applied; change nothing else.
-        tx_id = saved.id
-        occurred_at = saved.borrowed_at if op.op_type == OP_TYPE_DISPATCH else saved.returned_at
-        try:
-            await client_op_crud.write_applied(db, ctx, transaction_id=tx_id, occurred_at=occurred_at)
-            await db.commit()
-        except (client_op_crud.ClientOpAlreadyProcessedError, client_op_crud.ClientOpLedgerConflictError):
-            res = await _settle(db, op, user, digest)
-            return res or _result(op, RESULT_RETRY_LATER, CODE_DEPENDENCY_MISSING)
-        return _result(op, RESULT_APPLIED, CODE_APPLIED, transaction_id=tx_id, message="Recorded.")
+    res = await _apply_saved_online(db, op, user, ctx, digest)
+    if res is not None:
+        return res
     try:
         tx = await _execute(db, op, user, ctx, ip_address, user_agent, business_time)
     except (client_op_crud.ClientOpAlreadyProcessedError, client_op_crud.ClientOpLedgerConflictError):
@@ -434,6 +443,10 @@ async def process_operation(
             return _result(op, RESULT_REJECTED, exc.code, message=exc.message)
         # 4(b): a racing winner (or stored outcome) beats this error.
         res = await _settle(db, op, user, digest)
+        if res is not None:
+            return res
+        # The online request may have committed while this one was running.
+        res = await _apply_saved_online(db, op, user, ctx, digest)
         if res is not None:
             return res
         return await _record_failure(db, op, user, ctx, digest, exc, existing_pending, first_seen)

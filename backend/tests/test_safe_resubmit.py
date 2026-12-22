@@ -36,7 +36,7 @@ def _dispatch_body(ctx, eq, cid, **item):  # noqa: F811
     return {
         "ward_id": ctx["ward_a"],
         "ward_contact_name": "Khun A",
-        "note": "n",
+        "note": "urgent 10",
         "items": [{"equipment_id": eq, "client_id": cid, "checks": STD, **item}],
     }
 
@@ -66,6 +66,8 @@ async def test_changed_or_foreign_dispatch_is_not_reported_as_saved(client, ctx,
         {**body, "ward_id": ctx["ward_b"]},
         {**body, "ward_contact_name": "Khun B"},
         {**body, "note": "other"},
+        {**body, "note": None},
+        {**body, "note": "urge"},
         _dispatch_body(ctx, eq, cid, checks={**STD, "clamp_ok": False}),
         _dispatch_body(ctx, eq, str(uuid.uuid4())),
     ]
@@ -98,6 +100,8 @@ async def test_repeated_receipt_returns_the_first_save(client, ctx, db_session):
     item = body["items"][0]
     for v in (
         {**body, "ward_id": ctx["ward_a"]},
+        {**body, "note": None},
+        {**body, "note": "urgent"},  # text of the dispatch note, not of this receipt
         {**body, "items": [{**item, "cuffs_returned": {"knee": 0}}]},
         {**body, "items": [{**item, "receipt_outcome": "defective", "defect_reason": "x"}]},
     ):
@@ -148,3 +152,43 @@ async def test_hn_must_match(client, ctx, db_session, monkeypatch):  # noqa: F81
     for v in (_dispatch_body(ctx, eq, cid, hn="TEST2"), _dispatch_body(ctx, eq, cid)):
         res = (await _post(client, ctx["staff"], DISPATCH, v))[0]
         assert not res["ok"] and "TEST" not in str(res)
+
+
+async def test_online_save_committing_while_the_queued_copy_runs_is_not_a_conflict(client, ctx, db_session, monkeypatch):  # noqa: F811
+    from app.services import sync_service
+
+    staff = await _user(client, ctx["staff"])
+    eq = await _equipment(client, ctx["admin"], "sr7", ctx["std_cat"])
+    cid = str(uuid.uuid4())
+    body = {"ward_id": ctx["ward_a"], "items": [{"equipment_id": eq, "client_id": cid, "checks": STD}]}
+    assert (await _post(client, ctx["staff"], DISPATCH, body))[0]["ok"]
+    real, calls = sync_service._saved_online, []
+
+    async def late(*a):
+        calls.append(1)
+        return None if len(calls) == 1 else await real(*a)  # not visible yet at the first look
+
+    monkeypatch.setattr(sync_service, "_saved_online", late)
+    op = dispatch_op(staff, eq, ctx["ward_a"], op_id=cid, dispatch_checks=STD)
+    del op["dispatch"]["dispatch_type"]
+    assert (await _send(client, ctx["staff"], op))[0]["result"] == "applied"
+    assert len(calls) == 2
+
+
+async def test_review_can_apply_an_edited_copy_whose_id_is_taken(client, ctx, db_session):  # noqa: F811
+    staff = await _user(client, ctx["staff"])
+    eq = await _equipment(client, ctx["admin"], "sr8", ctx["std_cat"])
+    cid = str(uuid.uuid4())
+    body = {"ward_id": ctx["ward_a"], "items": [{"equipment_id": eq, "client_id": cid, "checks": STD}]}
+    assert (await _post(client, ctx["staff"], DISPATCH, body))[0]["ok"]
+    op = dispatch_op(staff, eq, ctx["ward_b"], op_id=cid, dispatch_checks=STD)
+    del op["dispatch"]["dispatch_type"]
+    assert (await _send(client, ctx["staff"], op))[0]["result"] == "conflict"
+    done = {"items": [{"transaction_id": cid, "receipt_outcome": "usable"}]}
+    assert (await _post(client, ctx["staff"], RECEIPT, done))[0]["ok"]
+    r = await client.post(
+        f"/api/v1/sync/conflicts/{cid}/apply-now", headers=ctx["admin"]
+    )
+    assert r.status_code == 200, r.text
+    rows = (await db_session.execute(select(BorrowTransaction).where(BorrowTransaction.equipment_id == uuid.UUID(eq)))).scalars().all()
+    assert sorted(str(t.ward_id) for t in rows) == sorted([ctx["ward_a"], ctx["ward_b"]])

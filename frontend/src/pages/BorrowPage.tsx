@@ -56,6 +56,8 @@ export interface DispatchItem {
   error?: string;
 }
 
+const newClientId = () => globalThis.crypto?.randomUUID?.();
+
 const problem = (code: string, reason: string, message: string): ScanOutcome => ({ code, problem: reason, message });
 
 const isWarning = (c: DispatchCheck | null) => !!c && (c.warning === "already_dispatched" || c.warning === "defective");
@@ -156,7 +158,7 @@ export function BorrowPage() {
           : [
               ...prev,
               {
-                clientId: globalThis.crypto?.randomUUID?.(),
+                clientId: newClientId(),
                 equipmentId: eq.id,
                 bcm: label,
                 name: eq.equipment_name,
@@ -256,6 +258,7 @@ export function BorrowPage() {
         i.equipmentId === id && i.check
           ? {
               ...i,
+              clientId: newClientId(), // dispatched again after that receipt: a new entry
               error: undefined,
               check: {
                 ...i.check,
@@ -349,7 +352,9 @@ export function BorrowPage() {
             okLabels.push(sent[i].bcm);
           }
         } else {
-          keep.push({ ...sent[i], error: batchErrorText(r?.error?.code, r?.error?.message) });
+          // Refused, so this id either is unused or belongs to a save with other content:
+          // the next attempt is a new entry (an unanswered attempt keeps its id).
+          keep.push({ ...sent[i], clientId: newClientId(), error: batchErrorText(r?.error?.code, r?.error?.message) });
           const code = r?.error?.code;
           if (code === "DISPATCH_STATUS_WARNING" || code === "DISPATCH_WARNING_STALE" || code === "EQUIPMENT_STATUS_CHANGED") {
             refresh.push(sent[i].equipmentId);
