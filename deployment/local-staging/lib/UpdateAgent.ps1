@@ -87,6 +87,60 @@ function Test-MepCheckDue {
     return (($Now - $last).TotalMinutes -ge $IntervalMinutes)
 }
 
+function Get-MepHeadFromRefs {
+    <#
+    .SYNOPSIS
+    The branch head in git's public ref listing (.../info/refs?service=git-upload-pack),
+    or $null. Only a HINT that something new may exist: it is not limited like the REST
+    API (60 calls an hour per address), so it can be read every minute. It never
+    decides what is deployable; Get-MepVerifiedGreenSha does.
+    #>
+    param([AllowNull()] [string]$Text, [Parameter(Mandatory)] [string]$Branch)
+    if ([string]::IsNullOrEmpty($Text)) { return $null }
+    $m = [regex]::Match($Text, "(?m)([0-9a-f]{40}) refs/heads/$([regex]::Escape($Branch))\r?$")
+    if ($m.Success) { return $m.Groups[1].Value }
+    return $null
+}
+
+function Test-MepVerifyDue {
+    <#
+    .SYNOPSIS
+    Whether to spend REST API calls on a verification now.
+      * no published version yet, or no hint available: the plain interval;
+      * the head is the published version: no need;
+      * a new head: at once and on every run for $FastMinutes (its images build for
+        about a minute after a merge), then back to the interval, so a head that never
+        turns green cannot use up the hourly API limit.
+    #>
+    param(
+        [AllowNull()] [string]$HintSha, [AllowNull()] [string]$StateSha,
+        [AllowNull()] $LastCheckedAt, [AllowNull()] $HintFirstSeenAt,
+        [datetime]$Now = (Get-Date).ToUniversalTime(),
+        [int]$IntervalMinutes = 10, [int]$FastMinutes = 6
+    )
+    $intervalDue = Test-MepCheckDue -LastCheckedAt $LastCheckedAt -Now $Now -IntervalMinutes $IntervalMinutes
+    if (-not (Test-MepUpdateSha $HintSha)) { return $intervalDue -or -not (Test-MepUpdateSha $StateSha) }
+    if ($HintSha -ceq $StateSha) { return $false }
+    if (-not (Test-MepCheckDue -LastCheckedAt $HintFirstSeenAt -Now $Now -IntervalMinutes $FastMinutes)) { return $true }
+    return $intervalDue
+}
+
+function Select-MepStaleImageRefs {
+    <#
+    .SYNOPSIS
+    Prebuilt image tags that may be removed from this host: OUR two GHCR repositories
+    only, never the version to keep, never an image a local tag still uses.
+    -Images: objects with Ref ("repo:tag") and Id.
+    #>
+    param($Images, [Parameter(Mandatory)] [string]$KeepSha, [string[]]$InUseIds = @())
+    foreach ($i in @($Images | Where-Object { $null -ne $_ })) {
+        if ("$($i.Ref)" -cnotmatch '^ghcr\.io/manmenex/medical-equipment-pool-(backend|frontend):([0-9a-f]{40})\z') { continue }
+        if ($Matches[2] -ceq $KeepSha) { continue }
+        if ($InUseIds -ccontains "$($i.Id)") { continue }
+        "$($i.Ref)"
+    }
+}
+
 function Write-MepJsonAtomic {
     <# Writes JSON to a temp file in the same folder, then renames over the target. #>
     param(

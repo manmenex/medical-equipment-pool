@@ -719,6 +719,8 @@ bootstrap. update.ps1 is not an installation-recovery mechanism.
     # silent side effect. Preserving an original stopped state is NOT
     # implemented here; that would be a separate Owner-requested feature.
     Start-MepApplication
+    # Applies a changed redis definition (e.g. log limits); a no-op otherwise, never blocking.
+    Start-MepRedis
     if ($nsmartWasRunning) { Start-MepNsmart }
     if ($connectorWasRunning) { Start-MepNsmartConnector }
     Add-MepPhaseTiming -Timings $timings -Phase 'start' -Stopwatch $sw

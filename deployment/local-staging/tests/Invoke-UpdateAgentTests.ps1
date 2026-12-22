@@ -188,6 +188,48 @@ Test-Case 'agent invokes update-online.ps1 non-interactively (-Force -Yes, all s
     Assert-True ($agentText -match '-SourceZip \$zip -Version \$sha -Force -Yes \*>&1') 'fixed params include -Yes and capture all streams'
 }
 
+# --- Faster updates (Owner 2026-12-22) ----------------------------------------
+
+Test-Case 'head hint: reads the exact branch from the ref listing' {
+    $b = 'claude/medical-equipment-pool-0c7fz0'
+    $other = 'b' * 40
+    $text = "001e# service=git-upload-pack`n0000017924af HEAD`0caps`n004a$other refs/heads/$b-old`n004a$other refs/heads/x/$b`n0047$sha refs/heads/$b`n003f$other refs/pull/1/head`n0000"
+    Assert-Equal $sha (Get-MepHeadFromRefs -Text $text -Branch $b) 'exact branch only'
+    Assert-True ($null -eq (Get-MepHeadFromRefs -Text '<html>error</html>' -Branch $b)) 'not a ref listing'
+    Assert-True ($null -eq (Get-MepHeadFromRefs -Text $null -Branch $b)) 'nothing'
+}
+Test-Case 'verify due: a new head at once, a known head never, a stuck head at the interval' {
+    $now = [datetime]'2026-12-22T10:00:00Z'
+    $new = 'b' * 40
+    $recent = '2026-12-22T09:58:00Z'; $old = '2026-12-22T09:49:00Z'
+    Assert-True (Test-MepVerifyDue -HintSha $new -StateSha $sha -LastCheckedAt $recent -HintFirstSeenAt $recent -Now $now) 'new head'
+    Assert-True (-not (Test-MepVerifyDue -HintSha $sha -StateSha $sha -LastCheckedAt $old -HintFirstSeenAt $old -Now $now)) 'already published'
+    Assert-True (-not (Test-MepVerifyDue -HintSha $new -StateSha $sha -LastCheckedAt $recent -HintFirstSeenAt $old -Now $now)) 'stuck head, checked recently'
+    Assert-True (Test-MepVerifyDue -HintSha $new -StateSha $sha -LastCheckedAt $old -HintFirstSeenAt $old -Now $now) 'stuck head, interval passed'
+    Assert-True (-not (Test-MepVerifyDue -HintSha $null -StateSha $sha -LastCheckedAt $recent -HintFirstSeenAt $null -Now $now)) 'no hint, checked recently'
+    Assert-True (Test-MepVerifyDue -HintSha $null -StateSha $sha -LastCheckedAt $old -HintFirstSeenAt $null -Now $now) 'no hint, interval passed'
+    Assert-True (Test-MepVerifyDue -HintSha $null -StateSha '' -LastCheckedAt $null -HintFirstSeenAt $null -Now $now) 'first run'
+}
+Test-Case 'image cleanup: only our prebuilt tags, never the kept version or one in use' {
+    $o = 'b' * 40; $u = 'c' * 40; $r = 'ghcr.io/manmenex/medical-equipment-pool'
+    $images = @(
+        [pscustomobject]@{ Ref = "$r-backend:$sha"; Id = 'sha256:new' }
+        [pscustomobject]@{ Ref = "$r-backend:$o"; Id = 'sha256:old' }
+        [pscustomobject]@{ Ref = "$r-frontend:$u"; Id = 'sha256:running' }
+        [pscustomobject]@{ Ref = 'postgres:16-alpine'; Id = 'sha256:pg' }
+        [pscustomobject]@{ Ref = 'mep-local-staging-backend:local'; Id = 'sha256:x' }
+        [pscustomobject]@{ Ref = "ghcr.io/someone/medical-equipment-pool-backend:$o"; Id = 'sha256:y' }
+        [pscustomobject]@{ Ref = "$r-backend:latest"; Id = 'sha256:z' }
+    )
+    $stale = @(Select-MepStaleImageRefs -Images $images -KeepSha $sha -InUseIds @('sha256:running'))
+    Assert-Equal "$r-backend:$o" ($stale -join ',') 'exactly one'
+    Assert-Equal 0 @(Select-MepStaleImageRefs -Images $null -KeepSha $sha).Count 'none'
+}
+Test-Case 'agent: never forces an image removal or prunes' {
+    $agentText = Get-Content -Raw -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'update-agent.ps1')
+    Assert-True ($agentText -notmatch "'prune'|'volume'|'-f'|'--force'") 'no prune, volume or forced docker call'
+}
+
 Write-Host ''
 Write-Host "Passed: $script:Passed   Failed: $script:Failed" -ForegroundColor $(if ($script:Failed -eq 0) { 'Green' } else { 'Red' })
 if ($script:Failed -gt 0) {

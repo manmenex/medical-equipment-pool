@@ -183,9 +183,10 @@ services:
       # is actually in effect for this deployment, so leaving `localhost`
       # here would leave the class open in the very place being validated.
       test: ["CMD", "curl", "-f", "http://127.0.0.1:8000/api/v1/ready"]
-      interval: 10s
+      # 5 s, not 10: an update waits for the first healthy answer, so this is downtime.
+      interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
       start_period: 15s
     # The normal app port is NOT published: LAN clients reach this service
     # only through `frontend`'s nginx reverse proxy on the internal Docker
@@ -215,6 +216,13 @@ services:
         condition: service_healthy
     ports:
       - "${LOCAL_STAGING_HTTP_PORT:-80}:80"
+    healthcheck:
+      # Same probe as the image; its 30 s interval made every update wait 30 s for nginx.
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
 
   # DEMO-ONLY legacy pool sheet shadow sync (Governance 2026-10-21,
   # docs/DECISION_LOG.md). Never starts by default: it sits behind the

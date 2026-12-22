@@ -27,7 +27,8 @@ function SystemUpdateInner() {
     // A failed poll keeps the last data (queued/running), so polling carries on through the restart.
     refetchInterval: (query) => {
       const s = query.state.data?.status.state;
-      return s === "queued" || s === "running" ? 5000 : false;
+      // Idle: the host agent looks for a new version every minute, so show it without a reload.
+      return s === "queued" || s === "running" ? 3000 : 30_000;
     },
   });
   const m = useMutation({
