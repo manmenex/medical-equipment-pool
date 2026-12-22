@@ -125,6 +125,29 @@ describe("expired session (D63)", () => {
     }
   });
 
+  it("another user's token over a live session never keeps the previous profile", () => {
+    state().setAccessToken(token("u1"));
+    expect(state().user).toBe(USER); // the same user renewed
+    state().setAccessToken(token("u2"));
+    expect(state()).toMatchObject({ accessToken: token("u2"), user: null });
+  });
+
+  it("reloads as soon as another user's token is stored, before their profile is", () => {
+    const reload = vi.fn();
+    const stop = followOtherTabs(reload);
+    const store = (sub: string) => {
+      const value = JSON.stringify({ state: { accessToken: token(sub), user: null, sessionExpiredAt: null }, version: 0 });
+      localStorage.setItem("mep-auth", value);
+      window.dispatchEvent(new StorageEvent("storage", { key: "mep-auth", newValue: value }));
+    };
+    store("u2");
+    expect(reload).toHaveBeenCalledTimes(1);
+    useAuthStore.setState({ user: USER });
+    store("u1");
+    expect(reload).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
   it("follows other tabs without overwriting their session", async () => {
     const reload = vi.fn();
     const stop = followOtherTabs(reload);
