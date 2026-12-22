@@ -376,8 +376,10 @@ try {
     if ($state -and (Test-MepUpdateSha "$($state.sha)")) {
         Copy-Item -LiteralPath $statePath -Destination "$availablePath.tmp" -Force
         Move-Item -LiteralPath "$availablePath.tmp" -Destination $availablePath -Force
-        # 2. Download ahead, unless someone is already waiting for an update.
-        if (-not (Test-Path -LiteralPath $requestPath -PathType Leaf)) { Invoke-AgentImagePrefetch "$($state.sha)" }
+        # 2. Download ahead, at night only: by day the unpacking kept the host's hard disk so
+        # busy that Docker stopped answering. An update pressed by day downloads by itself,
+        # before anything is stopped.
+        if ((Test-MepQuietHour) -and -not (Test-Path -LiteralPath $requestPath -PathType Leaf)) { Invoke-AgentImagePrefetch "$($state.sha)" }
     }
 
     # 3. Handle a request (untrusted input), watching for one until the next scheduled run.

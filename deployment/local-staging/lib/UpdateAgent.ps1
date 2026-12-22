@@ -87,6 +87,12 @@ function Test-MepCheckDue {
     return (($Now - $last).TotalMinutes -ge $IntervalMinutes)
 }
 
+function Test-MepQuietHour {
+    <# 00:00 to 02:59 host time: before the weekly restore drill (03:17) and far from shift changes. #>
+    param([datetime]$Now = (Get-Date))
+    return ($Now.Hour -lt 3)
+}
+
 function Get-MepHeadFromRefs {
     <#
     .SYNOPSIS

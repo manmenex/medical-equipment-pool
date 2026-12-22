@@ -87,6 +87,11 @@ Test-Case 'request: extra fields such as paths or commands are never returned' {
     Assert-Equal $sha $r 'only the sha comes back'
 }
 
+Test-Case 'download ahead: at night only' {
+    foreach ($t in '00:00', '02:59') { Assert-True (Test-MepQuietHour -Now ([datetime]"2026-12-22T$t")) $t }
+    foreach ($t in '03:00', '07:30', '13:16', '15:34', '23:59') { Assert-True (-not (Test-MepQuietHour -Now ([datetime]"2026-12-22T$t"))) $t }
+}
+
 Test-Case 'check due: first run, stale, fresh' {
     $now = [datetime]'2026-12-08T10:00:00Z'
     Assert-True (Test-MepCheckDue -LastCheckedAt $null -Now $now) 'never checked'
