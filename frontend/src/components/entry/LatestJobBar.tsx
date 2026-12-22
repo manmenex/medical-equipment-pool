@@ -11,9 +11,13 @@ interface Props {
   onContact: (v: string) => void;
 }
 
-/** Owner 2026-12-21: one-tap "งานล่าสุด" bar -- refills ward + contact name only (never HN or devices). */
+/**
+ * Owner 2026-12-21: one-tap "งานล่าสุด" bar -- refills ward + contact name only (never HN or devices).
+ * Owner 2026-12-22: it shows the OTHER side's latest job, since one ward visit usually has both
+ * a dispatch and a receipt. `kind` is the page's own side.
+ */
 export function LatestJobBar({ kind, wards, wardId, contact, onWardChange, onContact }: Props) {
-  const job = useLatestJob(kind);
+  const job = useLatestJob(kind === "dispatch" ? "receipt" : "dispatch");
   if (!job || (wardId && contact.trim())) return null;
   if (!wards.some((w) => w.id === job.ward_id)) return null;
   const d = new Date(job.at);
