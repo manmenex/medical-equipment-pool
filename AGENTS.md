@@ -127,7 +127,8 @@ for read-only or mechanical tasks (Haiku, at most 5). A PR merges when CI
 is fully green on its exact head SHA and the reviewer approves that SHA
 (small S-lane PRs: orchestrator self-review; see "Token budget" in
 `docs/PROJECT_WORKFLOW.md`);
-the orchestrator then merges it and reports to the Repository Owner, who
+the orchestrator then asks the Repository Owner when to release it, merges it
+at that time (Owner 2026-12-22) and reports to the Owner, who
 sets direction and alone authorizes Production deployment (D45: delegated per version to admin accounts via the in-app "อัพเดทระบบ" button). One problem
 gets at most 5 fix rounds before the approach must change, and 5 more
 before it is escalated to the Owner. Process changes ride in the PR they
