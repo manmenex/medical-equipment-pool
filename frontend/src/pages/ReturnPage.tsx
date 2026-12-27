@@ -69,6 +69,9 @@ const OUTCOMES: { value: ReceiptOutcome; label: string; cls: string }[] = [
   { value: "defective", label: "เสีย", cls: "border-status-repair bg-status-repair/10" },
 ];
 
+/** A failed check does not decide the outcome; it only points to the "เสีย" button. */
+const suggestDefective = (it: ReceiptItem) => it.outcome === "usable" && hasAbnormal(it.checks);
+
 /** The receipt was refused because its dispatch is no longer the device's open one. */
 const OUTDATED_CODES = new Set([
   "TRANSACTION_ALREADY_RETURNED",
@@ -619,7 +622,13 @@ export function ReturnPage() {
                           onChange={(c) => patch(it.transactionId, { checks: c })}
                         />
                         <div>
-                          <p className="mb-1 text-xs text-[var(--text-muted)]">ผลการรับคืน</p>
+                          {/* Same line height either way: a box here pushed the buttons down (Owner 2026-12-27). */}
+                          <p
+                            role="status"
+                            className={`mb-1 truncate text-xs ${suggestDefective(it) ? "font-medium text-status-repair" : "text-[var(--text-muted)]"}`}
+                          >
+                            {suggestDefective(it) ? "⚠ มีรายการไม่ปกติ ถ้าเครื่องเสียให้กด เสีย" : "ผลการรับคืน"}
+                          </p>
                           <div className="grid grid-cols-2 gap-2">
                             {OUTCOMES.map((o) => (
                               <button
@@ -627,7 +636,7 @@ export function ReturnPage() {
                                 type="button"
                                 aria-pressed={it.outcome === o.value}
                                 onClick={() => patch(it.transactionId, { outcome: o.value })}
-                                className={`min-h-11 rounded-lg border px-3 py-2 text-sm ${it.outcome === o.value ? o.cls : "border-[var(--border)]"}`}
+                                className={`min-h-11 rounded-lg border px-3 py-2 text-sm ${it.outcome === o.value ? o.cls : o.value === "defective" && suggestDefective(it) ? "!border-status-repair !text-status-repair" : "border-[var(--border)]"}`}
                               >
                                 {o.label}
                               </button>
@@ -639,18 +648,6 @@ export function ReturnPage() {
                                 value={it.defectReason ?? ""}
                                 onChange={(v) => patch(it.transactionId, { defectReason: v })}
                               />
-                            </div>
-                          )}
-                          {it.outcome === "usable" && hasAbnormal(it.checks) && (
-                            <div role="alert" className="mt-2 rounded-lg border border-amber-500/60 bg-amber-500/10 p-2 text-sm">
-                              <p>มีรายการไม่ปกติ – จะเปลี่ยนผลเป็น "เสีย" ไหม?</p>
-                              <button
-                                type="button"
-                                onClick={() => patch(it.transactionId, { outcome: "defective" })}
-                                className="mt-1 min-h-11 rounded-md bg-status-repair px-3 text-xs font-medium text-white"
-                              >
-                                เปลี่ยนเป็น "เสีย"
-                              </button>
                             </div>
                           )}
                         </div>
