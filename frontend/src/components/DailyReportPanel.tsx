@@ -17,7 +17,7 @@ export interface GraceProps {
   graceValid: boolean;
 }
 
-const ghostButtonClass = "min-h-11 rounded-lg border border-[var(--border)] px-3 text-xs opacity-80 disabled:opacity-50";
+const formButtonClass = "min-h-11 rounded-lg border border-[var(--border)] px-3 text-sm disabled:opacity-50";
 const summaryButtonClass = "rounded-lg bg-status-borrowed px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
 const nightButtonClass = "rounded-lg bg-slate-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
 const buttonClass = "rounded-lg border border-[var(--border)] px-3 py-2 text-sm font-medium disabled:opacity-50";
@@ -75,43 +75,57 @@ export function ShiftFormsPanel({ grace, graceValid }: GraceProps) {
     ["night", "กะกลางคืน"],
     ["both", "ทั้งสองกะ"],
   ];
+  const shiftLabel = shiftOptions.find(([value]) => value === shift)?.[1];
 
   return (
     <section className="surface rounded-xl border p-4" aria-label="พิมพ์ฟอร์มประจำกะ">
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-xs">
-          วันที่ (ฟอร์มประจำกะ)
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
-        </label>
-        <fieldset className="flex flex-col gap-1 text-xs">
-          <legend className="mb-1">กะ</legend>
+      <label className="flex w-fit flex-col gap-1 text-xs">
+        วันที่ (ฟอร์มประจำกะ)
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
+      </label>
+
+      <div role="group" aria-labelledby="shift-summary-title" className="mt-4">
+        <h3 id="shift-summary-title" className="text-sm font-semibold">
+          สรุปจบกะ <span className="text-xs font-normal opacity-70">(ไม่ต้องเลือกกะ)</span>
+        </h3>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          <button className={summaryButtonClass} disabled={!canRun} onClick={() => run("summary", summary)}>
+            สรุปรวมยอด
+            <span className="block text-xs font-normal">Excel 2 กะ (คืนก่อนหน้า + กลางวัน)</span>
+            <span className="block text-xs font-normal">และพิมพ์ใบส่ง/ใบรับกะกลางวัน</span>
+          </button>
+          <button className={nightButtonClass} disabled={!canRun} onClick={() => run("night", night)}>
+            สรุปกะกลางคืน
+            <span className="block text-xs font-normal">พิมพ์ใบส่ง/ใบรับกะกลางคืน</span>
+            <span className="block text-xs font-normal">20:00 ของวันที่เลือก ถึง 08:00 วันถัดไป</span>
+          </button>
+        </div>
+      </div>
+
+      <div role="group" aria-labelledby="single-form-title" className="mt-4 border-t border-[var(--border)] pt-3">
+        <h3 id="single-form-title" className="text-sm font-semibold">
+          พิมพ์แยกใบ <span className="text-xs font-normal opacity-70">(เลือกกะก่อน)</span>
+        </h3>
+        <fieldset className="mt-2">
+          <legend className="sr-only">กะ</legend>
           <div className="flex flex-wrap gap-3">
             {shiftOptions.map(([value, label]) => (
-              <label key={value} className="flex items-center gap-1 text-sm">
+              <label key={value} className="flex min-h-11 items-center gap-1 text-sm">
                 <input type="radio" name="daily-form-shift" value={value} checked={shift === value} onChange={() => setShift(value)} />
                 {label}
               </label>
             ))}
           </div>
         </fieldset>
+        <div className="mt-1 flex flex-wrap gap-2">
+          <button className={formButtonClass} disabled={!canRun} onClick={() => run("dispatch", form("dispatch"))}>
+            พิมพ์ใบส่ง {shiftLabel}
+          </button>
+          <button className={formButtonClass} disabled={!canRun} onClick={() => run("receipt", form("receipt"))}>
+            พิมพ์ใบรับ {shiftLabel}
+          </button>
+        </div>
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button className={ghostButtonClass} disabled={!canRun} onClick={() => run("dispatch", form("dispatch"))}>
-          พิมพ์ใบส่ง
-        </button>
-        <button className={ghostButtonClass} disabled={!canRun} onClick={() => run("receipt", form("receipt"))}>
-          พิมพ์ใบรับ
-        </button>
-        <button className={summaryButtonClass} disabled={!canRun} onClick={() => run("summary", summary)}>
-          สรุปรวมยอด
-        </button>
-        <button className={nightButtonClass} disabled={!canRun} onClick={() => run("night", night)}>
-          สรุปกะกลางคืน
-        </button>
-      </div>
-      <p className="mt-2 text-xs opacity-70">
-        สรุปรวมยอด = ดาวน์โหลด Excel ของ 2 กะ พร้อมพิมพ์ใบส่ง/ใบรับกะกลางวัน · สรุปกะกลางคืน = พิมพ์ใบส่งและใบรับของกะกลางคืนที่เริ่ม 20:00 ของวันที่เลือก (ถึง 08:00 วันถัดไป)
-      </p>
       <ErrorLine error={error} graceValid={graceValid} />
     </section>
   );
