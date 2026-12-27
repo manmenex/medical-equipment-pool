@@ -250,7 +250,7 @@ export function MonitorJobDialog({ events, title, onClose, onEditChecks, onFinis
                         else if (m.action === "change" && single) void openChange(editable[0]);
                         else go(m.action);
                       }}
-                      className={`${BUTTON} w-full text-left ${m.danger ? "border-status-repair text-status-repair" : ""}`}
+                      className={`${m.danger ? BUTTON.replace("border-[var(--border)]", "!border-status-repair !text-status-repair") : BUTTON} w-full text-left`}
                     >
                       {m.label}
                     </button>

@@ -261,7 +261,7 @@ select option:disabled {
 
   /* Dialogs: backdrop fades, the first child panel scales in. */
   [role="dialog"][aria-modal="true"] { animation: fade-in 150ms ease-out both; }
-  [role="dialog"][aria-modal="true"] > * { animation: pop-in 150ms ease-out both; }
+  [role="dialog"][aria-modal="true"] > * { animation: pop-in 150ms ease-out backwards; } /* not "both": it would hold opacity 1 on a disabled button */
   /* Toasts (incl. the undo toast) slide up; banners slide down. */
   .fixed[role="status"] { animation: slide-up-in 170ms ease-out both; }
   [role="alert"][aria-label="สถานะระบบ"],
