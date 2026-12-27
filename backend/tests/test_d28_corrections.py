@@ -273,6 +273,25 @@ async def test_void_receipt_reopens_and_device_back_to_ward(client, ctx, db_sess
     await _receive(client, ctx["staff"], tx["id"])
 
 
+async def test_a_repeated_receipt_void_never_reaches_the_dispatch(client, ctx, db_session):
+    """The answer to the first void was lost and the operator pressed again."""
+    tx = await _dispatch(client, ctx["staff"], ctx["eq1"], ctx["ward_a"])
+    await _receive(client, ctx["staff"], tx["id"], "usable")
+    body = {"reason": "not received", "event": "receipt"}
+    assert (await _post(client, ctx["staff"], tx["id"], "void", body)).status_code == 200
+    for action, extra in (
+        ("void", {}),
+        ("switch-action", {"ward_id": ctx["ward_b"]}),
+        ("change-device", {"equipment_id": ctx["eq2"]}),
+    ):
+        resp = await _post(client, ctx["staff"], tx["id"], action, {**body, **extra})
+        assert resp.status_code == 409, resp.text
+        assert resp.json()["code"] == "CORRECTION_NOT_LATEST"
+    assert (await _tx(db_session, tx["id"])).status == TransactionStatus.OPEN
+    ok = await _post(client, ctx["staff"], tx["id"], "void", {"reason": "wrong", "event": "dispatch"})
+    assert ok.status_code == 200, ok.text
+
+
 # ----------------------------------------------------------------- guards
 
 

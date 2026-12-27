@@ -32,12 +32,17 @@ type Progress = { state: "running" | "ok" | "error"; message?: string };
 interface Props {
   /** The devices the window was opened for, always the same set; their state may refresh. */
   events: MonitorEvent[];
+  /** Devices whose event is no longer in the current list: shown, never a target. */
+  goneIds?: string[];
   title: string;
   onClose: () => void;
   /** Opens the accessory-ticks editor for this job. */
   onEditChecks: () => void;
-  /** Called after a change; `focus` is the resulting transaction to show once the window closes. */
-  onFinished: (focus: { id: string; kind: MonitorKind } | null) => void;
+  /**
+   * Called after a change; `focus` is the resulting transaction to show once the window
+   * closes. Resolves when the list has been read again: true when that worked.
+   */
+  onFinished: (focus: { id: string; kind: MonitorKind } | null) => Promise<boolean>;
 }
 
 const nameOf = (e: MonitorEvent) => e.equipment.bcm_code ?? e.equipment.name;
@@ -46,12 +51,13 @@ const PRIMARY = "min-h-11 rounded-lg bg-status-borrowed px-4 font-medium text-wh
 const SELECT = "block w-full min-w-0 max-w-none rounded-lg border border-[var(--border)] bg-transparent px-3 py-3 text-base";
 const chip = (on: boolean) => (on ? "border-status-borrowed bg-status-borrowed/10" : "border-[var(--border)]");
 
-export function MonitorJobDialog({ events, title, onClose, onEditChecks, onFinished }: Props) {
+export function MonitorJobDialog({ events, goneIds = [], title, onClose, onEditChecks, onFinished }: Props) {
   const kind = events[0]?.kind ?? "dispatch";
   const switchTo = kind === "dispatch" ? "รับคืน" : "เบิกจ่าย";
   // Only a device's latest event can be corrected. A dispatch that was received is corrected
   // on the receipt tab: from here the server would correct the receipt instead.
-  const editable = events.filter(isCheckEditable);
+  const isGone = (e: MonitorEvent) => goneIds.includes(e.id);
+  const editable = events.filter((e) => isCheckEditable(e) && !isGone(e));
   const single = events.length === 1;
 
   const { reasons } = useQuickPresets();
@@ -67,7 +73,10 @@ export function MonitorJobDialog({ events, title, onClose, onEditChecks, onFinis
   const [changing, setChanging] = useState<TransactionOut | null>(null);
   const [busy, setBusy] = useState(false);
   const running = useRef(false); // synchronous guard against a fast double tap
-  // Succeeded devices are never sent again; failed ones can be retried at once.
+  // Succeeded devices are never sent again. A failed one may still have been saved (lost
+  // answer), and a receipt and its dispatch share one id: sending the void again would then
+  // void the dispatch. So nothing is sent until the list has been read again after a change.
+  const [unread, setUnread] = useState<"loading" | "failed" | null>(null);
   const [progress, setProgress] = useState<Record<string, Progress>>({});
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -109,6 +118,12 @@ export function MonitorJobDialog({ events, title, onClose, onEditChecks, onFinis
     }
   };
 
+  const finish = async (focus: { id: string; kind: MonitorKind } | null) => {
+    setBusy(false); // the window may be closed while the list loads
+    setUnread("loading");
+    setUnread((await onFinished(focus)) ? null : "failed");
+  };
+
   const openChange = (e: MonitorEvent) =>
     guarded(async () => setChanging(await getTransaction(e.id)), "โหลดรายการไม่สำเร็จ");
 
@@ -116,14 +131,14 @@ export function MonitorJobDialog({ events, title, onClose, onEditChecks, onFinis
     guarded(async () => {
       await addDeviceToJob(editable[0].id, addEquipment!.id);
       setSuccess(`เพิ่ม ${addEquipment!.bcm_code ?? addEquipment!.equipment_name} เข้าชุดแล้ว`);
-      onFinished(null);
+      await finish(null);
     }, "เพิ่มเครื่องเข้าชุดไม่สำเร็จ");
 
   const moveWard = () =>
     guarded(async () => {
       await moveJobWard(targets.map((e) => e.id), wardId, reason);
       setSuccess(`ย้าย ${count}ไปหอผู้ป่วยใหม่แล้ว`);
-      onFinished(null);
+      await finish(null);
     }, "ย้ายหอผู้ป่วยไม่สำเร็จ (ไม่มีรายการใดถูกเปลี่ยน)");
 
   const run = (what: "void" | "switch") =>
@@ -135,13 +150,13 @@ export function MonitorJobDialog({ events, title, onClose, onEditChecks, onFinis
         next[e.id] = { state: "running" };
         setProgress({ ...next });
         try {
-          if (what === "void") await voidTransaction(e.id, reason);
+          if (what === "void") await voidTransaction(e.id, reason, kind);
           else {
             const res = await switchTransactionAction(
               e.id,
               kind === "dispatch"
-                ? { reason, outcome: outcome!, ...(outcome === "defective" ? { defect_reason: defectReason.trim() } : {}) }
-                : { reason, ward_id: wardId },
+                ? { reason, event: kind, outcome: outcome!, ...(outcome === "defective" ? { defect_reason: defectReason.trim() } : {}) }
+                : { reason, event: kind, ward_id: wardId },
             );
             const id = res?.new_transaction?.id;
             if (!focus && id) focus = { id, kind: kind === "dispatch" ? "receipt" : "dispatch" };
@@ -156,7 +171,7 @@ export function MonitorJobDialog({ events, title, onClose, onEditChecks, onFinis
       const verb = what === "void" ? "ยกเลิก" : `สลับเป็น${switchTo}`;
       if (failed === 0) setSuccess(`${verb}แล้ว ${count}`);
       else setError(`${verb}สำเร็จ ${targets.length - failed} จาก ${count} · ไม่สำเร็จ ${failed} เครื่อง (เครื่องอื่นไม่ได้รับผลกระทบ)`);
-      onFinished(focus);
+      await finish(focus);
     }, "แก้ไขรายการไม่สำเร็จ");
 
   if (changing) {
@@ -170,7 +185,7 @@ export function MonitorJobDialog({ events, title, onClose, onEditChecks, onFinis
           const id = result?.new_transaction?.id;
           setChanging(null);
           setSuccess("เปลี่ยนเครื่องแล้ว");
-          onFinished(id ? { id, kind } : null);
+          void finish(id ? { id, kind } : null);
         }}
       />
     );
@@ -245,7 +260,7 @@ export function MonitorJobDialog({ events, title, onClose, onEditChecks, onFinis
                   <li key={m.action}>
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || unread !== null}
                       onClick={() => {
                         if (m.action === "checks") onEditChecks();
                         else if (m.action === "change" && single) void openChange(editable[0]);
@@ -260,10 +275,10 @@ export function MonitorJobDialog({ events, title, onClose, onEditChecks, onFinis
               </ul>
             )}
             {events
-              .filter((e) => !e.voided && !isCheckEditable(e))
+              .filter((e) => isGone(e) || (!e.voided && !isCheckEditable(e)))
               .map((e) => (
                 <p key={e.id} className="text-xs text-[var(--text-muted)]">
-                  {nameOf(e)}: {e.close_reason ? "เบิกซ้ำแล้ว แก้ไขได้ที่รายการล่าสุด" : "รับคืนแล้ว แก้ไขได้ที่แท็บ รับ"}
+                  {nameOf(e)}: {isGone(e) ? "รายการเปลี่ยนไปแล้ว" : e.close_reason ? "เบิกซ้ำแล้ว แก้ไขได้ที่รายการล่าสุด" : "รับคืนแล้ว แก้ไขได้ที่แท็บ รับ"}
                 </p>
               ))}
           </>
@@ -273,7 +288,7 @@ export function MonitorJobDialog({ events, title, onClose, onEditChecks, onFinis
           <>
             <p className="text-sm font-medium">เลือกเครื่องที่ผิด</p>
             {editable.map((e) => (
-              <button key={e.id} type="button" disabled={busy} onClick={() => void openChange(e)} className={`${BUTTON} text-left`}>
+              <button key={e.id} type="button" disabled={busy || unread !== null} onClick={() => void openChange(e)} className={`${BUTTON} text-left`}>
                 {nameOf(e)}
               </button>
             ))}
@@ -283,7 +298,7 @@ export function MonitorJobDialog({ events, title, onClose, onEditChecks, onFinis
         {!success && action === "add" && (
           <>
             <EquipmentAutocomplete label="เครื่องที่จะเพิ่ม" value={addEquipment} onChange={setAddEquipment} />
-            <button type="button" disabled={!addEquipment || busy} onClick={() => void addDevice()} className={PRIMARY}>
+            <button type="button" disabled={!addEquipment || busy || unread !== null} onClick={() => void addDevice()} className={PRIMARY}>
               {busy ? "กำลังบันทึก..." : "เพิ่มเข้าชุด"}
             </button>
           </>
@@ -411,6 +426,7 @@ export function MonitorJobDialog({ events, title, onClose, onEditChecks, onFinis
               disabled={
                 !reasonOk ||
                 busy ||
+                unread !== null ||
                 targets.length === 0 ||
                 (action === "move" && !wardId) ||
                 (action === "switch" &&
@@ -422,6 +438,16 @@ export function MonitorJobDialog({ events, title, onClose, onEditChecks, onFinis
               {busy ? "กำลังบันทึก..." : `ยืนยัน${action === "move" ? "ย้าย" : action === "void" ? "ยกเลิก" : "สลับ"} (${count})`}
             </button>
           </>
+        )}
+
+        {unread === "loading" && !success && <p className="text-sm text-[var(--text-muted)]">กำลังโหลดรายการล่าสุด...</p>}
+        {unread === "failed" && !success && (
+          <div role="alert" className="flex flex-col items-start gap-2 text-sm text-status-repair">
+            <p>ยังโหลดรายการล่าสุดไม่ได้ จึงยังแก้ต่อไม่ได้ (รายการอาจถูกบันทึกไปแล้ว)</p>
+            <button type="button" onClick={() => void finish(null)} className={BUTTON}>
+              โหลดใหม่
+            </button>
+          </div>
         )}
 
         {error && (

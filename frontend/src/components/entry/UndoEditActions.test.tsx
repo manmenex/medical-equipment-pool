@@ -94,7 +94,7 @@ describe("UndoEditActions", () => {
     await screen.findByText("BCM-NEW");
     await user.click(screen.getByRole("button", { name: "ผิดเครื่อง" }));
     await user.click(screen.getByRole("button", { name: "ยืนยัน" }));
-    await waitFor(() => expect(changeTransactionDevice).toHaveBeenCalledWith("a", { reason: "ผิดเครื่อง", equipment_id: "eq-new" }));
+    await waitFor(() => expect(changeTransactionDevice).toHaveBeenCalledWith("a", { reason: "ผิดเครื่อง", event: "dispatch", equipment_id: "eq-new" }));
     await waitFor(() => expect(onEdited).toHaveBeenCalledWith("เปลี่ยนเครื่องแล้ว"));
   });
 

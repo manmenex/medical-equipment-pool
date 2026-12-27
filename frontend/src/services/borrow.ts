@@ -292,8 +292,8 @@ export async function undoTransaction(transactionId: string): Promise<Correction
   return data;
 }
 
-export async function voidTransaction(transactionId: string, reason: string): Promise<CorrectionOut> {
-  const data = (await api.post<CorrectionOut>(`/transactions/${transactionId}/void`, { reason })).data;
+export async function voidTransaction(transactionId: string, reason: string, event?: "dispatch" | "receipt"): Promise<CorrectionOut> {
+  const data = (await api.post<CorrectionOut>(`/transactions/${transactionId}/void`, { reason, ...(event ? { event } : {}) })).data;
   noteCorrection(data);
   void invalidateOperationalData();
   return data;
@@ -313,7 +313,7 @@ export async function editTransactionChecks(
 
 export async function changeTransactionDevice(
   transactionId: string,
-  payload: { reason: string; equipment_id: string; acknowledge_status_warning?: boolean }
+  payload: { reason: string; event?: "dispatch" | "receipt"; equipment_id: string; acknowledge_status_warning?: boolean }
 ): Promise<CorrectionOut> {
   const data = (await api.post<CorrectionOut>(`/transactions/${transactionId}/change-device`, payload)).data;
   noteCorrection(data);
@@ -323,7 +323,7 @@ export async function changeTransactionDevice(
 
 export async function switchTransactionAction(
   transactionId: string,
-  payload: { reason: string; outcome?: ReceiptOutcome; defect_reason?: string; ward_id?: string }
+  payload: { reason: string; event?: "dispatch" | "receipt"; outcome?: ReceiptOutcome; defect_reason?: string; ward_id?: string }
 ): Promise<CorrectionOut> {
   const data = (await api.post<CorrectionOut>(`/transactions/${transactionId}/switch-action`, payload)).data;
   noteCorrection(data);

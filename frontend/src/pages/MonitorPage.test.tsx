@@ -397,7 +397,7 @@ describe("Monitor row actions", () => {
     await user.click(screen.getByRole("checkbox", { name: /BCM-1/ }));
     await user.click(screen.getByRole("button", { name: "คีย์ผิด" }));
     await user.click(screen.getByRole("button", { name: /ยืนยันยกเลิก/ }));
-    await waitFor(() => expect(voidTransaction).toHaveBeenCalledWith("1", "คีย์ผิด"));
+    await waitFor(() => expect(voidTransaction).toHaveBeenCalledWith("1", "คีย์ผิด", "dispatch"));
     await waitFor(() => expect(invalidateOperationalData).toHaveBeenCalled());
   });
 
@@ -432,7 +432,7 @@ describe("Monitor row actions", () => {
     await user.click(screen.getByRole("button", { name: "ใช้งานได้" }));
     await user.click(screen.getByRole("button", { name: "ผิดเครื่อง" }));
     await user.click(screen.getByRole("button", { name: /ยืนยันสลับ/ }));
-    await waitFor(() => expect(switchTransactionAction).toHaveBeenCalledWith("1", { reason: "ผิดเครื่อง", outcome: "usable" }));
+    await waitFor(() => expect(switchTransactionAction).toHaveBeenCalledWith("1", { reason: "ผิดเครื่อง", event: "dispatch", outcome: "usable" }));
     await user.click(await screen.findByRole("button", { name: "ปิด" }));
     await waitFor(() => expect(screen.getByRole("tab", { name: /^รับ/ })).toHaveAttribute("aria-selected", "true"));
     await waitFor(() => expect(document.getElementById("monitor-tx-R1")).toHaveAttribute("data-highlight", "true"));

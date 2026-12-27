@@ -919,7 +919,7 @@ def _snapshot(tx: BorrowTransaction) -> dict:
 
 
 async def _prepare_correction(
-    db: AsyncSession, *, transaction_id: uuid.UUID, user, undo: bool
+    db: AsyncSession, *, transaction_id: uuid.UUID, user, undo: bool, expected_event: str | None = None
 ) -> _CorrectionTarget:
     role = await db.get(Role, user.role_id)
     role_name = role.name if role is not None else ""
@@ -938,6 +938,8 @@ async def _prepare_correction(
     else:
         # Closed by D8 re-dispatch with no receipt: a later dispatch exists.
         raise CorrectionNotLatestError("Only the device's latest transaction can be corrected.")
+    if expected_event is not None and expected_event != event:
+        raise CorrectionNotLatestError("The entry changed after it was shown. Refresh and retry.")
 
     operator_id = tx.borrower_user_id if event == EVENT_KIND_DISPATCH else tx.received_by_user_id
     now = datetime.now(timezone.utc)
@@ -1132,12 +1134,13 @@ async def undo(db: AsyncSession, *, transaction_id: uuid.UUID, user, request: Re
 
 
 async def void(
-    db: AsyncSession, *, transaction_id: uuid.UUID, user, reason: str, request: Request | None = None
+    db: AsyncSession, *, transaction_id: uuid.UUID, user, reason: str, expected_event: str | None = None,
+    request: Request | None = None
 ) -> BorrowTransaction:
     """D28 Layer 3 "Void (ยกเลิกรายการ)": mandatory reason, latest transaction
     only, state guard, role/shift permission, one atomic audit entry."""
     reason = _clean_reason(reason)
-    target = await _prepare_correction(db, transaction_id=transaction_id, user=user, undo=False)
+    target = await _prepare_correction(db, transaction_id=transaction_id, user=user, undo=False, expected_event=expected_event)
     before = _snapshot(target.tx)
     after = await _void_event(db, target, user=user, reason=reason)
     await _audit(db, user=user, action=AUDIT_ACTION_VOID, tx=target.tx, before=before, after=after, request=request)
@@ -1222,6 +1225,7 @@ async def change_device(
     user,
     reason: str,
     acknowledge_status_warning: bool = False,
+    expected_event: str | None = None,
     request: Request | None = None,
 ) -> tuple[BorrowTransaction, BorrowTransaction]:
     """D28 "Change device (เปลี่ยนเครื่อง)": voids the event on the wrong device
@@ -1232,7 +1236,7 @@ async def change_device(
     the voided row. Returns (transaction on the wrong device, new transaction)."""
     reason = _clean_reason(reason)
     ip, ua = _client_meta(request)
-    target = await _prepare_correction(db, transaction_id=transaction_id, user=user, undo=False)
+    target = await _prepare_correction(db, transaction_id=transaction_id, user=user, undo=False, expected_event=expected_event)
     tx = target.tx
     new_equipment = await equipment_crud.get_by_id(db, parse_uuid(new_equipment_id, "equipment_id"))
     if new_equipment is None:
@@ -1352,6 +1356,7 @@ async def switch_action(
     outcome: ReceiptOutcome = ReceiptOutcome.USABLE,
     defect_reason: str | None = None,
     ward_id: str | None = None,
+    expected_event: str | None = None,
     request: Request | None = None,
 ) -> tuple[BorrowTransaction, BorrowTransaction]:
     """D28 "Switch action (สลับงาน)", one database transaction.
@@ -1370,7 +1375,7 @@ async def switch_action(
     over. Accessory checks are not carried (they belong to the other action)."""
     reason = _clean_reason(reason)
     ip, ua = _client_meta(request)
-    target = await _prepare_correction(db, transaction_id=transaction_id, user=user, undo=False)
+    target = await _prepare_correction(db, transaction_id=transaction_id, user=user, undo=False, expected_event=expected_event)
     tx = target.tx
     before = _snapshot(tx)
     old_borrowed_at, old_returned_at = tx.borrowed_at, tx.returned_at

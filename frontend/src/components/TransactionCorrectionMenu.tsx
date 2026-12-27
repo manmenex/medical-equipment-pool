@@ -133,6 +133,7 @@ export function CorrectionDialog({
   const panelRef = useRef<HTMLFormElement>(null);
   useModalPanel(panelRef);
   const dispatch = isDispatchEvent(transaction);
+  const event = dispatch ? "dispatch" : "receipt";
   const { reasons } = useQuickPresets();
   const [preset, setPreset] = useState<string | null>(null);
   const [other, setOther] = useState("");
@@ -195,14 +196,14 @@ export function CorrectionDialog({
     setError(null);
     try {
       let result: CorrectionOut;
-      if (mode === "void") result = await voidTransaction(transaction.id, trimmed);
-      else if (mode === "change") result = await changeTransactionDevice(transaction.id, { reason: trimmed, equipment_id: target!.id });
+      if (mode === "void") result = await voidTransaction(transaction.id, trimmed, event);
+      else if (mode === "change") result = await changeTransactionDevice(transaction.id, { reason: trimmed, event, equipment_id: target!.id });
       else
         result = await switchTransactionAction(
           transaction.id,
           dispatch
-            ? { reason: trimmed, outcome, ...(outcome === "defective" ? { defect_reason: defectReason.trim() } : {}) }
-            : { reason: trimmed, ward_id: wardId },
+            ? { reason: trimmed, event, outcome, ...(outcome === "defective" ? { defect_reason: defectReason.trim() } : {}) }
+            : { reason: trimmed, event, ward_id: wardId },
         );
       onDone(DONE[mode], result);
     } catch (err) {

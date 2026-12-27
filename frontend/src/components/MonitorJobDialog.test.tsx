@@ -27,7 +27,7 @@ describe("MonitorJobDialog on open", () => {
     const qc = new QueryClient();
     const { unmount } = render(
       <QueryClientProvider client={qc}>
-        <MonitorJobDialog events={[event]} title="ICU" onClose={() => {}} onEditChecks={() => {}} onFinished={() => {}} />
+        <MonitorJobDialog events={[event]} title="ICU" onClose={() => {}} onEditChecks={() => {}} onFinished={async () => true} />
       </QueryClientProvider>,
     );
     const panel = screen.getByRole("dialog", { name: "แก้ไขงาน" });

@@ -292,6 +292,10 @@ export function MonitorPage() {
     [allItems],
   );
   const groups = useMemo(() => groupEvents(loadedItems), [loadedItems]);
+  const jobGone = useMemo(
+    () => (job?.events ?? []).filter((e) => !loadedItems.some((x) => x.id === e.id && x.kind === e.kind)).map((e) => e.id),
+    [job, loadedItems],
+  );
   const jobEvents = useMemo(
     () => (job?.events ?? []).map((e) => loadedItems.find((x) => x.id === e.id && x.kind === e.kind) ?? e),
     [job, loadedItems],
@@ -653,12 +657,14 @@ export function MonitorPage() {
           {job && (
             <MonitorJobDialog
               events={jobEvents}
+              goneIds={jobGone}
               title={`${job.ward} · ${job.time}`}
               onEditChecks={() => {
                 const now = groups
                   .flatMap((g) => g.submissions)
                   .find((x) => x.events.some((e) => job.events.some((j) => j.id === e.id)));
                 setJob(null);
+                jobFocus.current = null;
                 if (now) setChecksEdit({ jobKey: now.key });
               }}
               onClose={() => {
@@ -671,9 +677,10 @@ export function MonitorPage() {
                   setKind(f.kind);
                 }
               }}
-              onFinished={(f) => {
-                void invalidateOperationalData();
+              onFinished={async (f) => {
                 if (f) jobFocus.current = f;
+                void invalidateOperationalData();
+                return !(await active.refetch()).isError;
               }}
             />
           )}

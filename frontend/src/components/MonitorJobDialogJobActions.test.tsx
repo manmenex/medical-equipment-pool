@@ -39,7 +39,7 @@ function ev(id: string, over: Partial<MonitorEvent> = {}): MonitorEvent {
   } as MonitorEvent;
 }
 
-function mount(events: MonitorEvent[], action?: string, onFinished = vi.fn()) {
+function mount(events: MonitorEvent[], action?: string, onFinished = vi.fn(async () => true)) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MonitorJobDialog events={events} title="ICU" onClose={() => {}} onEditChecks={() => {}} onFinished={onFinished} />
