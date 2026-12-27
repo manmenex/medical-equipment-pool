@@ -221,10 +221,13 @@ describe("receipt screen", () => {
     expect(within(panel).queryByText(/มีรายการไม่ปกติ/)).not.toBeInTheDocument();
 
     await user.click(within(panel).getByLabelText("Pole Clamp ไม่แตกหัก"));
-    expect(within(panel).getByRole("alert")).toHaveTextContent('มีรายการไม่ปกติ – จะเปลี่ยนผลเป็น "เสีย" ไหม?');
+    expect(within(panel).getByRole("status")).toHaveTextContent("มีรายการไม่ปกติ ถ้าเครื่องเสียให้กด เสีย");
+    // The hint replaces the label and marks the existing button: nothing is added that pushes the page down.
+    expect(within(panel).queryByRole("alert")).not.toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "เสีย" }).className).toMatch(/!border-status-repair/);
     expect(within(panel).getByRole("button", { name: "ใช้งานได้" })).toHaveAttribute("aria-pressed", "true"); // not auto-changed
 
-    await user.click(within(panel).getByRole("button", { name: 'เปลี่ยนเป็น "เสีย"' }));
+    await user.click(within(panel).getByRole("button", { name: "เสีย" }));
     expect(within(panel).getByRole("button", { name: "เสีย" })).toHaveAttribute("aria-pressed", "true");
     expect(within(panel).queryByText(/มีรายการไม่ปกติ/)).not.toBeInTheDocument();
     await user.click(within(panel).getByRole("button", { name: "เสร็จ" }));
