@@ -164,7 +164,10 @@ api.interceptors.response.use(
       }
       return Promise.reject(error);
     }
-    if (error.response?.status === 401 && original && !(original as { _retry?: boolean })._retry && sentByCurrentUser(original)) {
+    // A wrong password is also a 401, but says nothing about the session: repeating it would
+    // count as a second failed attempt towards the account lock.
+    const wrongPassword = error.response?.data?.code === "INVALID_CREDENTIALS";
+    if (error.response?.status === 401 && !wrongPassword && original && !(original as { _retry?: boolean })._retry && sentByCurrentUser(original)) {
       (original as { _retry?: boolean })._retry = true;
       const outcome = await singleFlightRefresh();
       if (outcome.kind === "token" && sentByCurrentUser(original)) {

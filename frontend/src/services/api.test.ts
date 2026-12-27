@@ -218,6 +218,18 @@ describe("a refused request belongs to the session it was sent with (2026-12-27)
     expect(useAuthStore.getState().accessToken).toBeNull();
   });
 
+  it("a wrong current password is sent once, not twice towards the account lock", async () => {
+    useAuthStore.setState({ accessToken: token("u1"), user: user("u1"), sessionExpiredAt: null });
+    const refresh = vi.spyOn(axios, "post").mockResolvedValue({ data: { access_token: token("u1") } });
+    const adapter = vi.fn<AxiosAdapter>((config) =>
+      Promise.reject({ isAxiosError: true, config, response: { status: 401, data: { code: "INVALID_CREDENTIALS" }, config, headers: {} } }),
+    );
+    await expect(api.post("/auth/change-password", {}, { adapter })).rejects.toBeTruthy();
+    expect(adapter).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().user).not.toBeNull();
+  });
+
   it("the same user's request is still renewed and repeated", async () => {
     useAuthStore.setState({ accessToken: token("u1"), user: user("u1"), sessionExpiredAt: null });
     vi.spyOn(axios, "post").mockResolvedValue({ data: { access_token: token("u1") } });
