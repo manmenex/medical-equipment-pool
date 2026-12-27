@@ -691,4 +691,28 @@ describe("scanning while a save is running (2026-12-22)", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "แก้ไข BCM001" })).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: "แก้ไข BCM002" })).toBeInTheDocument();
   });
+
+  it("locks a device while it is being saved, not one scanned later, and unlocks it if the save fails", async () => {
+    let refuse!: (e: unknown) => void;
+    receiptBatch.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
+    const user = userEvent.setup();
+    renderPage();
+    await addBcm(user, "BCM001");
+    const row1 = await screen.findByRole("button", { name: "แก้ไข BCM001" });
+    await completeReceiptForm(user);
+    await user.click(row1);
+    await user.click(screen.getByRole("button", { name: "ยืนยันการรับคืน (1 เครื่อง)" }));
+    await waitFor(() => expect(receiptBatch).toHaveBeenCalledTimes(1));
+    const panel1 = screen.getByRole("group", { name: "แก้ไข BCM001" });
+    expect(within(panel1).getByRole("button", { name: "ลบออก" })).toBeDisabled();
+    expect(within(panel1).getByRole("button", { name: "เสีย" })).toBeDisabled();
+    expect(screen.getByLabelText("หมายเหตุ (ไม่บังคับ)")).toBeDisabled();
+    await addBcm(user, "BCM002");
+    await user.click(await screen.findByRole("button", { name: "แก้ไข BCM002" }));
+    expect(within(screen.getByRole("group", { name: "แก้ไข BCM002" })).getByRole("button", { name: "ลบออก" })).toBeEnabled();
+    refuse(new Error("x"));
+    await waitFor(() => expect(screen.getByLabelText("หมายเหตุ (ไม่บังคับ)")).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "แก้ไข BCM001" }));
+    expect(within(screen.getByRole("group", { name: "แก้ไข BCM001" })).getByRole("button", { name: "ลบออก" })).toBeEnabled();
+  });
 });

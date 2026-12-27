@@ -116,6 +116,8 @@ export function ReturnPage() {
   const [done, setDone] = useState<{ id?: string; bcm: string; ref: string }[]>([]);
   const [queuedCount, setQueuedCount] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  // Devices in the running save. Ones scanned after confirm are not in it and stay editable.
+  const [savingIds, setSavingIds] = useState<string[]>([]);
   const [adding, setAdding] = useState(false);
   const [showOpen, setShowOpen] = useState(false);
   // A scanned device that is already at the pool is flagged "อยู่ในคลัง" (no switch-to-dispatch suggestion).
@@ -386,6 +388,7 @@ export function ReturnPage() {
     setBlocked(null);
     submittingRef.current = true;
     setSubmitting(true);
+    setSavingIds(items.map((i) => i.transactionId));
     setNotice(null);
     const sent = items;
     const contactName = contact.trim() || null;
@@ -468,6 +471,7 @@ export function ReturnPage() {
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
+      setSavingIds([]);
     }
   };
 
@@ -606,6 +610,7 @@ export function ReturnPage() {
                         statusLine={it.kind === "cryo_cuff" ? "Cryo-Cuff" : undefined}
                         onRemove={() => remove(it.transactionId)}
                         onDone={() => setEditing(null)}
+                locked={savingIds.includes(it.transactionId)}
                       >
                         <ChecksEditor
                           compact
@@ -667,6 +672,7 @@ export function ReturnPage() {
             placeholder="หมายเหตุ (ไม่บังคับ)"
             value={note}
             onChange={(e) => setNote(e.target.value)}
+            disabled={submitting}
             className="h-10 w-full rounded-lg border border-[var(--border)] bg-transparent px-3 text-sm"
           />
 

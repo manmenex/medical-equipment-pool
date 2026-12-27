@@ -108,6 +108,8 @@ export function BorrowPage() {
   const [done, setDone] = useState<{ id?: string; bcm: string; ref: string }[]>([]);
   const [queuedCount, setQueuedCount] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  // Devices in the running save. Ones scanned after confirm are not in it and stay editable.
+  const [savingIds, setSavingIds] = useState<string[]>([]);
   const [adding, setAdding] = useState(false);
   // Inline "รับคืนแทน" modal target (equipment id) and its success line.
   const [receiptFor, setReceiptFor] = useState<string | null>(null);
@@ -317,6 +319,7 @@ export function BorrowPage() {
     if (!wardId || items.length === 0 || submittingRef.current) return;
     submittingRef.current = true;
     setSubmitting(true);
+    setSavingIds(items.map((i) => i.equipmentId));
     setNotice(null);
     const atConfirm = items;
     let sent = items;
@@ -444,6 +447,7 @@ export function BorrowPage() {
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
+      setSavingIds([]);
     }
   };
 
@@ -515,6 +519,7 @@ export function BorrowPage() {
                     }
                     onRemove={() => remove(it.equipmentId)}
                     onDone={() => setEditing(null)}
+            locked={savingIds.includes(it.equipmentId)}
                     extraSlot={<HnField value={it.hn} onChange={(hn) => patch(it.equipmentId, { hn })} />}
                   >
                     <ChecksEditor compact checks={it.checks} onChange={(c) => patch(it.equipmentId, { checks: c })} />
@@ -525,6 +530,7 @@ export function BorrowPage() {
                     <span className="min-w-0 flex-1">เครื่องนี้อยู่ที่ {it.check.current_ward_name ?? "-"} — รับคืนแทน?</span>
                     <button
                       type="button"
+                      disabled={savingIds.includes(it.equipmentId)}
                       onClick={() => setReceiptFor(it.equipmentId)}
                       className="min-h-11 whitespace-nowrap rounded-md bg-status-available px-3 text-xs font-medium text-white"
                     >
@@ -551,6 +557,7 @@ export function BorrowPage() {
         placeholder="หมายเหตุ (ไม่บังคับ)"
         value={note}
         onChange={(e) => setNote(e.target.value)}
+        disabled={submitting}
         className="h-10 w-full rounded-lg border border-[var(--border)] bg-transparent px-3 text-sm"
       />
 

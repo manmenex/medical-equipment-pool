@@ -132,6 +132,18 @@ function singleFlightRefresh(): Promise<RefreshOutcome> {
   return refreshPromise;
 }
 
+/**
+ * Only the session a request was sent with may be renewed for it. A late 401 must not
+ * repeat one user's save under the next user's sign-in, and a refused sign-in (sent
+ * without a token) must not bring back the session of whoever used this device before.
+ */
+function sentByCurrentUser(config: { headers?: { Authorization?: unknown } }): boolean {
+  const sent = config.headers?.Authorization;
+  const current = useAuthStore.getState().accessToken;
+  if (typeof sent !== "string" || !current) return false;
+  return tokenUserId(sent.replace(/^Bearer /, "")) === tokenUserId(current);
+}
+
 api.interceptors.response.use(
   (response) => {
     setMarkedOffline(false);
@@ -152,10 +164,10 @@ api.interceptors.response.use(
       }
       return Promise.reject(error);
     }
-    if (error.response?.status === 401 && original && !(original as { _retry?: boolean })._retry) {
+    if (error.response?.status === 401 && original && !(original as { _retry?: boolean })._retry && sentByCurrentUser(original)) {
       (original as { _retry?: boolean })._retry = true;
       const outcome = await singleFlightRefresh();
-      if (outcome.kind === "token") {
+      if (outcome.kind === "token" && sentByCurrentUser(original)) {
         original.headers = original.headers ?? {};
         original.headers.Authorization = `Bearer ${outcome.token}`;
         return api.request(original);
