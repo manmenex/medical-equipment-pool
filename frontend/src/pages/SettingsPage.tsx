@@ -3,9 +3,6 @@ import { Link } from "react-router-dom";
 
 import {
   canManageEquipmentMasterData,
-  canManageLegacyImport,
-  canReviewCutoverReadiness,
-  canReviewReconciliation,
   canReviewSyncConflicts,
   roleLabel,
   useAuth,
@@ -62,6 +59,8 @@ export function SettingsPage() {
     retry: false,
   }).data?.total;
 
+  // The pages for moving from the old system (/imports, /reconciliation, /cutover-readiness)
+  // are no longer listed (Owner 2026-12-27); they still open by address.
   const dataCards: HubCard[] = [
     ...(canManageEquipmentMasterData(user)
       ? [
@@ -73,9 +72,6 @@ export function SettingsPage() {
           },
         ]
       : []),
-    ...(canManageLegacyImport(user)
-      ? [{ to: "/imports", icon: "📥", title: "นำเข้าข้อมูลเดิม", description: "ข้อมูลจากระบบเดิม" }]
-      : []),
     ...(reviewAllowed
       ? [
           {
@@ -84,29 +80,6 @@ export function SettingsPage() {
             title: "ตรวจสอบรายการออฟไลน์",
             description: "รายการออฟไลน์ที่ส่งไม่สำเร็จ",
             badge: reviewCount,
-          },
-        ]
-      : []),
-  ];
-
-  const migrationCards: HubCard[] = [
-    ...(canReviewReconciliation(user)
-      ? [
-          {
-            to: "/reconciliation",
-            icon: "🔎",
-            title: "ตรวจสอบข้อมูลย้อนหลัง",
-            description: "เทียบข้อมูลระบบเดิมกับระบบนี้",
-          },
-        ]
-      : []),
-    ...(canReviewCutoverReadiness(user)
-      ? [
-          {
-            to: "/cutover-readiness",
-            icon: "🚦",
-            title: "ความพร้อมก่อนเปลี่ยนระบบ",
-            description: "เช็กลิสต์ก่อนเลิกใช้ระบบเดิม",
           },
         ]
       : []),
@@ -141,23 +114,9 @@ export function SettingsPage() {
       <ExportKeysSection />
 
       {dataCards.length > 0 && (
-        <CollapsibleSection id="data-mgmt" title="การจัดการข้อมูล" hint="จัดการระบบ นำเข้าข้อมูล ตรวจรายการออฟไลน์">
+        <CollapsibleSection id="data-mgmt" title="การจัดการข้อมูล" hint="จัดการระบบ ตรวจรายการออฟไลน์">
           <div className="grid gap-2 sm:grid-cols-2">
             {dataCards.map((c) => (
-              <HubCardLink key={c.to} card={c} />
-            ))}
-          </div>
-        </CollapsibleSection>
-      )}
-
-      {migrationCards.length > 0 && (
-        <CollapsibleSection
-          id="migration"
-          title="ขั้นสูง / การย้ายระบบ (ใช้ช่วงเปลี่ยนจาก Google Sheet)"
-          hint="ตรวจสอบข้อมูลย้อนหลังและความพร้อมก่อนเปลี่ยนระบบ"
-        >
-          <div className="grid gap-2 sm:grid-cols-2">
-            {migrationCards.map((c) => (
               <HubCardLink key={c.to} card={c} />
             ))}
           </div>
@@ -167,10 +126,6 @@ export function SettingsPage() {
       <PerfSection />
 
       <VersionCard />
-
-      <div className="surface rounded-xl border p-4 text-sm text-[var(--text-muted)]">
-        Medical Equipment Pool v1.0 · Offline-ready PWA
-      </div>
 
       <SystemUpdateCard />
     </div>
