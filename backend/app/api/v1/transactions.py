@@ -313,7 +313,7 @@ async def void_transaction(
 ):
     """D28 Layer 3: void the latest transaction's dispatch or receipt."""
     tx = await borrow_service.void(
-        db, transaction_id=transaction_id, user=user, reason=payload.reason, request=request
+        db, transaction_id=transaction_id, user=user, reason=payload.reason, expected_event=payload.event, request=request
     )
     return CorrectionOut(transaction=tx)
 
@@ -353,7 +353,7 @@ async def change_transaction_device(
         user=user,
         reason=payload.reason,
         acknowledge_status_warning=payload.acknowledge_status_warning,
-        request=request,
+        expected_event=payload.event, request=request,
     )
     return CorrectionOut(transaction=voided, new_transaction=new)
 
@@ -376,6 +376,6 @@ async def switch_transaction_action(
         outcome=payload.outcome,
         defect_reason=payload.defect_reason,
         ward_id=str(payload.ward_id) if payload.ward_id else None,
-        request=request,
+        expected_event=payload.event, request=request,
     )
     return CorrectionOut(transaction=voided, new_transaction=new)

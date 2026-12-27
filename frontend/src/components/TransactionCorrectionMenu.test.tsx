@@ -95,7 +95,7 @@ describe("TransactionCorrectionMenu (D28 layer 3)", () => {
     expect(screen.getByRole("button", { name: "ยืนยัน" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "คีย์ผิด" }));
     await user.click(screen.getByRole("button", { name: "ยืนยัน" }));
-    await waitFor(() => expect(voidTransaction).toHaveBeenCalledWith("tx1", "คีย์ผิด"));
+    await waitFor(() => expect(voidTransaction).toHaveBeenCalledWith("tx1", "คีย์ผิด", "dispatch"));
     expect(onCorrected).toHaveBeenCalledWith("ยกเลิกรายการแล้ว", expect.objectContaining({ mode: "void" }));
   });
 
@@ -131,7 +131,7 @@ describe("TransactionCorrectionMenu (D28 layer 3)", () => {
     await screen.findByText("BCM777");
     await user.click(screen.getByRole("button", { name: "ยืนยัน" }));
     await waitFor(() =>
-      expect(changeTransactionDevice).toHaveBeenCalledWith("tx1", { reason: "สแกนผิด", equipment_id: "e-new" }),
+      expect(changeTransactionDevice).toHaveBeenCalledWith("tx1", { reason: "สแกนผิด", event: "dispatch", equipment_id: "e-new" }),
     );
   });
 
@@ -148,7 +148,7 @@ describe("TransactionCorrectionMenu (D28 layer 3)", () => {
     await user.click(screen.getByRole("button", { name: "ยืนยัน" }));
     await waitFor(() =>
       expect(switchTransactionAction).toHaveBeenCalledWith("tx1", {
-        reason: "ที่จริงคือรับคืน",
+        reason: "ที่จริงคือรับคืน", event: "dispatch",
         outcome: "defective",
         defect_reason: "Alarm/Error",
       }),
@@ -164,7 +164,7 @@ describe("TransactionCorrectionMenu (D28 layer 3)", () => {
     await user.selectOptions(await screen.findByLabelText(/หอผู้ป่วย/), "w1");
     await user.click(screen.getByRole("button", { name: "ยืนยัน" }));
     await waitFor(() =>
-      expect(switchTransactionAction).toHaveBeenCalledWith("tx1", { reason: "ที่จริงคือเบิก", ward_id: "w1" }),
+      expect(switchTransactionAction).toHaveBeenCalledWith("tx1", { reason: "ที่จริงคือเบิก", event: "receipt", ward_id: "w1" }),
     );
   });
 
@@ -179,7 +179,7 @@ describe("TransactionCorrectionMenu (D28 layer 3)", () => {
     expect(confirm).toBeEnabled();
     await user.type(screen.getByLabelText("อื่นๆ (ระบุ)"), "ลงผิดตัว");
     await user.click(confirm);
-    await waitFor(() => expect(voidTransaction).toHaveBeenCalledWith("tx1", "ผิดเครื่อง ลงผิดตัว"));
+    await waitFor(() => expect(voidTransaction).toHaveBeenCalledWith("tx1", "ผิดเครื่อง ลงผิดตัว", "dispatch"));
   });
 
   it("passes the correction result to onCorrected", async () => {
@@ -207,7 +207,7 @@ describe("TransactionCorrectionMenu (D28 layer 3)", () => {
     expect(screen.queryByRole("button", { name: "คีย์ผิด" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "ส่งซ่อม" }));
     await user.click(screen.getByRole("button", { name: "ยืนยัน" }));
-    await waitFor(() => expect(voidTransaction).toHaveBeenCalledWith("tx1", "ส่งซ่อม"));
+    await waitFor(() => expect(voidTransaction).toHaveBeenCalledWith("tx1", "ส่งซ่อม", "dispatch"));
   });
 
   it("admin + edits reasons; non-admin has no +", async () => {

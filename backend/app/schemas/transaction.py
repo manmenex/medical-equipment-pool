@@ -223,6 +223,10 @@ class CorrectionReasonMixin(BaseModel):
 
 
 class VoidRequest(CorrectionReasonMixin):
+    # The event the user saw. A receipt and its dispatch share one transaction id, so after
+    # a receipt is voided a repeated request would hit the dispatch: refused (409) instead.
+    event: Literal["dispatch", "receipt"] | None = None
+
     model_config = {"extra": "forbid"}
 
 
@@ -238,6 +242,8 @@ class EditChecksRequest(CorrectionReasonMixin):
 
 
 class ChangeDeviceRequest(CorrectionReasonMixin):
+    # See VoidRequest.event.
+    event: Literal["dispatch", "receipt"] | None = None
     equipment_id: UUID
     # Same meaning as on a dispatch: confirms the D8 warning when the correct
     # device is already out or marked defective.
@@ -247,6 +253,8 @@ class ChangeDeviceRequest(CorrectionReasonMixin):
 
 
 class SwitchActionRequest(CorrectionReasonMixin):
+    # See VoidRequest.event.
+    event: Literal["dispatch", "receipt"] | None = None
     # dispatch -> receipt: the receipt outcome (default usable).
     outcome: ReceiptOutcome = ReceiptOutcome.USABLE
     # D41: required when the outcome is defective.

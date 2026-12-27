@@ -247,3 +247,5 @@ Format per entry: **Symptom** → **Cause** → **Fix** (PR) → **Prevent**.
   - Stop criterion (proposed): at most 5 silences a day, none longer than 5 minutes.
   - Finding: over both days 23 of 54 silences began 1 to 2 minutes after a quarter hour (about 7 expected by chance), so something runs every 15 minutes. The hourly backup at :15 explains only part. The job is not identified yet.
   - Lesson: a first comparison was worthless because the program thought to be closed was running; verify the change before measuring, and count minutes, not only cases.
+
+- **A repeated receipt void could void the dispatch below it (found in review, 2026-12-27; possible since D28).** A receipt and its dispatch share one transaction id, and the server chose the event from the current state. If the answer to the first void was lost, pressing again voided the dispatch. Fix: the app says which event it means (`event`) and the server refuses any other (409); the edit window also waits for a fresh list before a retry. Lesson: a correction must name what the operator saw, not only the id.
