@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -14,6 +14,7 @@ const switchTransactionAction = vi.fn();
 const changeTransactionDevice = vi.fn();
 const moveJobWard = vi.fn();
 let role = "administrator";
+let client: QueryClient; // a save really refreshes the list, as in the app
 vi.mock("@/services/borrow", () => ({
   getTransaction: (...a: unknown[]) => getTransaction(...a),
   voidTransaction: (...a: unknown[]) => voidTransaction(...a),
@@ -25,7 +26,7 @@ vi.mock("@/services/borrow", () => ({
   addHn: vi.fn(),
   revealHn: vi.fn(),
 }));
-vi.mock("@/lib/invalidateOperationalData", () => ({ invalidateOperationalData: () => Promise.resolve([]) }));
+vi.mock("@/lib/invalidateOperationalData", () => ({ invalidateOperationalData: () => client.invalidateQueries() }));
 vi.mock("@/hooks/useAuth", async () => {
   const actual = await vi.importActual<typeof import("@/hooks/useAuth")>("@/hooks/useAuth");
   return {
@@ -72,6 +73,7 @@ function setup(items: MonitorEvent[]) {
   }));
   voidTransaction.mockResolvedValue({});
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = qc;
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter>
@@ -215,8 +217,9 @@ describe("several devices", () => {
     expect(await within(dlg).findByText(/สำเร็จ 1 จาก 2 เครื่อง · ไม่สำเร็จ 1/)).toBeInTheDocument();
     expect(within(screen.getByTestId("job-item-2")).getByRole("alert")).toHaveTextContent("สถานะเปลี่ยนแล้ว");
     expect(within(screen.getByTestId("job-item-1")).getByText("สำเร็จ")).toBeInTheDocument();
-    expect(within(dlg).getByRole("button", { name: "ยืนยันยกเลิก (1 เครื่อง)" })).toBeDisabled(); // until the list refreshes
     expect(voidTransaction).toHaveBeenCalledTimes(2);
+    await user.click(within(dlg).getByRole("button", { name: "ยืนยันยกเลิก (1 เครื่อง)" }));
+    await waitFor(() => expect(voidTransaction.mock.calls.map((c) => c[0])).toEqual(["1", "2", "2"]));
   });
 
   it("switch needs an explicit outcome and a defect reason, and sends them for the ticked device", async () => {
@@ -280,5 +283,91 @@ describe("devices whose latest event is elsewhere", () => {
     const dlg = await openEdit(userEvent.setup());
     expect(within(dlg).queryByRole("listitem")).not.toBeInTheDocument();
     expect(within(dlg).getByText(/แก้ไขได้ที่แท็บ รับ/)).toBeInTheDocument();
+  });
+});
+
+describe("the list refreshes while the window is open", () => {
+  const listNow = (items: MonitorEvent[]) => {
+    fetchMonitorEvents.mockResolvedValue({ items, next_cursor: null, total: items.length });
+    return act(() => client.invalidateQueries());
+  };
+  const elsewhere = { ward: { id: "w9", name: "CCU" } };
+
+  it("a ticked device moved to another ward stays the target; the other one never takes its place", async () => {
+    setup([ev("1"), ev("2")]);
+    const user = userEvent.setup();
+    const dlg = await openAction(user, "ยกเลิกรายการ");
+    await user.click(within(dlg).getByRole("checkbox", { name: /BCM-1/ }));
+    await user.click(within(dlg).getByRole("button", { name: "คีย์ผิด" }));
+    await listNow([ev("1", elsewhere), ev("2")]);
+    expect(within(dlg).getByRole("checkbox", { name: /BCM-1/ })).toBeChecked();
+    await user.click(within(dlg).getByRole("button", { name: "ยืนยันยกเลิก (1 เครื่อง)" }));
+    await waitFor(() => expect(voidTransaction.mock.calls).toEqual([["1", "คีย์ผิด"]]));
+  });
+
+  it("a ticked device returned meanwhile is no longer a target", async () => {
+    setup([ev("1"), ev("2")]);
+    const user = userEvent.setup();
+    const dlg = await openAction(user, "ยกเลิกรายการ");
+    await user.click(within(dlg).getByRole("checkbox", { name: /BCM-1/ }));
+    await user.click(within(dlg).getByRole("button", { name: "คีย์ผิด" }));
+    await listNow([ev("1", { is_open: false }), ev("2")]);
+    expect(await within(dlg).findByRole("button", { name: "ยืนยันยกเลิก (0 เครื่อง)" })).toBeDisabled();
+  });
+
+  it("one device: a failed save can be retried at once although the list did not change", async () => {
+    setup([ev("1")]);
+    voidTransaction.mockRejectedValueOnce(new Error("Network Error"));
+    const user = userEvent.setup();
+    const dlg = await openAction(user, "ยกเลิกรายการ");
+    await user.click(within(dlg).getByRole("button", { name: "คีย์ผิด" }));
+    await user.click(within(dlg).getByRole("button", { name: /ยืนยันยกเลิก/ }));
+    expect((await within(dlg).findAllByRole("alert")).length).toBeGreaterThan(0);
+    await user.click(within(dlg).getByRole("button", { name: /ยืนยันยกเลิก/ }));
+    expect(await within(dlg).findByRole("status")).toHaveTextContent("ยกเลิกแล้ว 1 เครื่อง");
+  });
+
+  it("a partly failed switch shows the failure; the tab changes on closing and the window does not reopen", async () => {
+    setup([ev("1"), ev("2")]);
+    switchTransactionAction.mockImplementation(async (id: string) => {
+      if (id === "2") throw new Error("x");
+      return { transaction: {}, new_transaction: { id: "R1" } };
+    });
+    const user = userEvent.setup();
+    const dlg = await openAction(user, "สลับเป็นรับคืน");
+    await user.click(within(dlg).getByRole("checkbox", { name: /ทั้งงาน/ }));
+    await user.click(within(dlg).getByRole("button", { name: "ใช้งานได้" }));
+    await user.click(within(dlg).getByRole("button", { name: "คีย์ผิด" }));
+    await user.click(within(dlg).getByRole("button", { name: /ยืนยันสลับ/ }));
+    expect(await within(dlg).findByText(/ไม่สำเร็จ 1 เครื่อง/)).toBeInTheDocument();
+    await user.click(within(dlg).getByRole("button", { name: "ปิด" }));
+    expect(screen.getByRole("tab", { name: /^รับ/ })).toHaveAttribute("aria-selected", "true");
+    await user.click(screen.getByRole("tab", { name: /^จ่าย/ }));
+    await screen.findByRole("button", { name: "แก้ไข" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("the result of moving the whole job stays on screen after the list regroups", async () => {
+    setup([ev("1")]);
+    moveJobWard.mockImplementation(async () => {
+      fetchMonitorEvents.mockResolvedValue({ items: [ev("1", elsewhere)], next_cursor: null, total: 1 });
+      return [];
+    });
+    const user = userEvent.setup();
+    const dlg = await openAction(user, "ย้ายไปหอผู้ป่วยอื่น");
+    await user.selectOptions(within(dlg).getByLabelText("หอผู้ป่วยใหม่"), "w1");
+    await user.click(within(dlg).getByRole("button", { name: "คีย์ผิด" }));
+    await user.click(within(dlg).getByRole("button", { name: /ยืนยันย้าย/ }));
+    await screen.findByRole("button", { name: /CCU/, hidden: true });
+    expect(within(dlg).getByRole("status")).toHaveTextContent("ย้าย 1 เครื่องไปหอผู้ป่วยใหม่แล้ว");
+  });
+
+  it("keeps the focus inside the window on every step", async () => {
+    setup([ev("1"), ev("2")]);
+    const user = userEvent.setup();
+    const dlg = await openAction(user, "ยกเลิกรายการ");
+    expect(document.activeElement).toBe(dlg);
+    await user.click(within(dlg).getByRole("button", { name: /กลับ/ }));
+    expect(document.activeElement).toBe(dlg);
   });
 });

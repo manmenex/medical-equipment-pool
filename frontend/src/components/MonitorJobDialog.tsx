@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { DefectReasonField } from "@/components/DefectReasonField";
 import { isCheckEditable } from "@/components/EditJobChecksModal";
@@ -30,12 +30,13 @@ type Action = "change" | "move" | "add" | "switch" | "void";
 type Progress = { state: "running" | "ok" | "error"; message?: string };
 
 interface Props {
+  /** The devices the window was opened for, always the same set; their state may refresh. */
   events: MonitorEvent[];
   title: string;
   onClose: () => void;
   /** Opens the accessory-ticks editor for this job. */
   onEditChecks: () => void;
-  /** Called after a change; `focus` is the resulting transaction to show, if any. */
+  /** Called after a change; `focus` is the resulting transaction to show once the window closes. */
   onFinished: (focus: { id: string; kind: MonitorKind } | null) => void;
 }
 
@@ -51,7 +52,7 @@ export function MonitorJobDialog({ events, title, onClose, onEditChecks, onFinis
   // Only a device's latest event can be corrected. A dispatch that was received is corrected
   // on the receipt tab: from here the server would correct the receipt instead.
   const editable = events.filter(isCheckEditable);
-  const single = editable.length === 1 && events.length === 1;
+  const single = events.length === 1;
 
   const { reasons } = useQuickPresets();
   const [action, setAction] = useState<Action | null>(null);
@@ -66,18 +67,18 @@ export function MonitorJobDialog({ events, title, onClose, onEditChecks, onFinis
   const [changing, setChanging] = useState<TransactionOut | null>(null);
   const [busy, setBusy] = useState(false);
   const running = useRef(false); // synchronous guard against a fast double tap
-  // Locked after a run until the events refresh (a new array); succeeded devices are never resent.
-  const [lockedFor, setLockedFor] = useState<MonitorEvent[] | null>(null);
+  // Succeeded devices are never sent again; failed ones can be retried at once.
   const [progress, setProgress] = useState<Record<string, Progress>>({});
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   useModalPanel(panelRef);
+  // Each step replaces the button that was pressed: keep keyboard and screen reader in the window.
+  useEffect(() => panelRef.current?.focus({ preventScroll: true }), [action, changing, success]);
   const { data: wards } = useQuery({ queryKey: ["wards"], queryFn: listWards });
 
   const reason = composeReason(preset, other);
   const reasonOk = reason.length > 0 && reason.length <= WARD_CORRECTION_REASON_MAX_LENGTH;
-  const locked = lockedFor === events;
   const remaining = editable.filter((e) => progress[e.id]?.state !== "ok");
   const targets = single ? remaining : remaining.filter((e) => picked.includes(e.id));
   const allPicked = remaining.length > 0 && targets.length === remaining.length;
@@ -152,7 +153,6 @@ export function MonitorJobDialog({ events, title, onClose, onEditChecks, onFinis
         }
         setProgress({ ...next });
       }
-      setLockedFor(events);
       const verb = what === "void" ? "ยกเลิก" : `สลับเป็น${switchTo}`;
       if (failed === 0) setSuccess(`${verb}แล้ว ${count}`);
       else setError(`${verb}สำเร็จ ${targets.length - failed} จาก ${count} · ไม่สำเร็จ ${failed} เครื่อง (เครื่องอื่นไม่ได้รับผลกระทบ)`);
@@ -168,8 +168,9 @@ export function MonitorJobDialog({ events, title, onClose, onEditChecks, onFinis
         onClose={() => setChanging(null)}
         onDone={(_, result) => {
           const id = result?.new_transaction?.id;
+          setChanging(null);
+          setSuccess("เปลี่ยนเครื่องแล้ว");
           onFinished(id ? { id, kind } : null);
-          onClose();
         }}
       />
     );
@@ -227,7 +228,7 @@ export function MonitorJobDialog({ events, title, onClose, onEditChecks, onFinis
         <h2 className="text-base font-semibold">{heading}</h2>
         <p className="text-sm text-[var(--text-muted)]">
           {title} · {kind === "dispatch" ? "เบิก" : "รับคืน"} ·{" "}
-          {single ? nameOf(editable[0]) : `${events.filter((e) => !e.voided).length} เครื่อง`}
+          {single ? nameOf(events[0]) : `${events.filter((e) => !e.voided).length} เครื่อง`}
         </p>
 
         {success && (
@@ -330,7 +331,7 @@ export function MonitorJobDialog({ events, title, onClose, onEditChecks, onFinis
                 })}
               </fieldset>
             )}
-            {single && deviceState(editable[0])}
+            {single && deviceState(events[0])}
 
             {action === "move" && (
               <div>
@@ -410,7 +411,6 @@ export function MonitorJobDialog({ events, title, onClose, onEditChecks, onFinis
               disabled={
                 !reasonOk ||
                 busy ||
-                locked ||
                 targets.length === 0 ||
                 (action === "move" && !wardId) ||
                 (action === "switch" &&

@@ -433,6 +433,7 @@ describe("Monitor row actions", () => {
     await user.click(screen.getByRole("button", { name: "ผิดเครื่อง" }));
     await user.click(screen.getByRole("button", { name: /ยืนยันสลับ/ }));
     await waitFor(() => expect(switchTransactionAction).toHaveBeenCalledWith("1", { reason: "ผิดเครื่อง", outcome: "usable" }));
+    await user.click(await screen.findByRole("button", { name: "ปิด" }));
     await waitFor(() => expect(screen.getByRole("tab", { name: /^รับ/ })).toHaveAttribute("aria-selected", "true"));
     await waitFor(() => expect(document.getElementById("monitor-tx-R1")).toHaveAttribute("data-highlight", "true"));
     expect(invalidateOperationalData).toHaveBeenCalled();

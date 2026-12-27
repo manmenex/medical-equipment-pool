@@ -198,7 +198,10 @@ export function MonitorPage() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  const [jobKey, setJobKey] = useState<string | null>(null);
+  // The card whose edit window is open, as it was when opened: a refresh may regroup the list
+  // (another ward, another key), which must not swap devices or close the window.
+  const [job, setJob] = useState<Submission | null>(null);
+  const jobFocus = useRef<{ id: string; kind: MonitorKind } | null>(null);
   const [checksEdit, setChecksEdit] = useState<{ jobKey: string } | null>(null);
   const [focus, setFocus] = useState<{ id: string; kind: MonitorKind } | null>(null);
   const [choice, setChoice] = useState<MonitorRangeChoice>(() => loadChoice());
@@ -289,6 +292,10 @@ export function MonitorPage() {
     [allItems],
   );
   const groups = useMemo(() => groupEvents(loadedItems), [loadedItems]);
+  const jobEvents = useMemo(
+    () => (job?.events ?? []).map((e) => loadedItems.find((x) => x.id === e.id && x.kind === e.kind) ?? e),
+    [job, loadedItems],
+  );
   // Badges only render inside an expanded submission, so look up just those rows.
   const keyingIds = useMemo(
     () =>
@@ -568,7 +575,7 @@ export function MonitorPage() {
                       <div className="ml-auto flex shrink-0 flex-wrap justify-end gap-2 px-2 pb-2 sm:pb-0">
                         <button
                           type="button"
-                          onClick={() => setJobKey(s.key)}
+                          onClick={() => setJob(s)}
                           className="min-h-11 whitespace-nowrap rounded-lg border border-[var(--border)] px-3 text-xs font-medium"
                         >
                           แก้ไข
@@ -643,27 +650,33 @@ export function MonitorPage() {
               })}
             </section>
           ))}
-          {(() => {
-            const job = groups.flatMap((g) => g.submissions).find((x) => x.key === jobKey);
-            return job ? (
-              <MonitorJobDialog
-                events={job.events}
-                title={`${job.ward} · ${job.time}`}
-                onEditChecks={() => {
-                  setJobKey(null);
-                  setChecksEdit({ jobKey: job.key });
-                }}
-                onClose={() => setJobKey(null)}
-                onFinished={(f) => {
-                  void invalidateOperationalData();
-                  if (f) {
-                    setFocus(f);
-                    setKind(f.kind);
-                  }
-                }}
-              />
-            ) : null;
-          })()}
+          {job && (
+            <MonitorJobDialog
+              events={jobEvents}
+              title={`${job.ward} · ${job.time}`}
+              onEditChecks={() => {
+                const now = groups
+                  .flatMap((g) => g.submissions)
+                  .find((x) => x.events.some((e) => job.events.some((j) => j.id === e.id)));
+                setJob(null);
+                if (now) setChecksEdit({ jobKey: now.key });
+              }}
+              onClose={() => {
+                setJob(null);
+                // Only now: changing the tab earlier would hide the result, failures included.
+                const f = jobFocus.current;
+                jobFocus.current = null;
+                if (f) {
+                  setFocus(f);
+                  setKind(f.kind);
+                }
+              }}
+              onFinished={(f) => {
+                void invalidateOperationalData();
+                if (f) jobFocus.current = f;
+              }}
+            />
+          )}
           {checksEdit && (
             <EditJobChecksModal
               jobs={groups.flatMap((g) => g.submissions).map((x) => ({ key: x.key, label: `${x.ward} · ${x.time}`, events: x.events }))}
