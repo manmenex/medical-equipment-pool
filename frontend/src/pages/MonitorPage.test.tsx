@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CorrectionNotes, MonitorPage, correctionFocus, groupEvents } from "@/pages/MonitorPage";
+import { CorrectionNotes, MonitorPage, groupEvents } from "@/pages/MonitorPage";
 import type { MonitorEvent } from "@/services/monitor";
 
 const fetchMonitorEvents = vi.fn();
@@ -71,6 +71,7 @@ function ev(id: string, over: Partial<MonitorEvent> = {}): MonitorEvent {
     equipment: { id: `e${id}`, bcm_code: `BCM-${id}`, name: "Pump", category: null },
     receipt_outcome: null,
     close_reason: null,
+    is_open: true,
     ...over,
   };
 }
@@ -388,25 +389,15 @@ describe("Monitor row actions", () => {
     expect(link).toHaveAttribute("href", "/equipment/e1");
   });
 
-  it("opens the correction menu and refreshes operational data after a void", async () => {
-    getTransaction.mockResolvedValue({
-      id: "1", transaction_no: "TX-1",
-      equipment: { id: "e1", asset_number: null, equipment_name: "Pump", status: "issued_to_ward" },
-      quantity: 1, borrowed_at: "2026-07-28T03:00:10Z", returned_at: null, borrower_name: null, ward_id: "w1",
-      dispatch_type: null, routine_round: null, phone_number: null, receipt_outcome: null,
-      legacy_condition_on_return: null, status: "open", notes: null,
-    });
+  it("refreshes operational data after a void from the card's edit window", async () => {
     voidTransaction.mockResolvedValue({ message: "ยกเลิกแล้ว" });
     const user = await expandFirst();
-    await user.click(within(document.getElementById("monitor-tx-1")!).getByRole("button", { name: "แก้ไข" }));
-    expect(getTransaction).toHaveBeenCalledWith("1");
-    await user.click(await screen.findByRole("menuitem", { name: "ยกเลิกรายการ" }));
-    await screen.findByRole("dialog");
+    await user.click(screen.getAllByRole("button", { name: "แก้ไข" })[0]);
+    await user.click(await screen.findByRole("button", { name: "ยกเลิกรายการ" }));
+    await user.click(screen.getByRole("checkbox", { name: /BCM-1/ }));
     await user.click(screen.getByRole("button", { name: "คีย์ผิด" }));
-    const confirm = screen.getAllByRole("button").find((b) => /ยืนยัน/.test(b.textContent ?? ""));
-    expect(confirm).toBeDefined();
-    await user.click(confirm!);
-    await waitFor(() => expect(voidTransaction).toHaveBeenCalled());
+    await user.click(screen.getByRole("button", { name: /ยืนยันยกเลิก/ }));
+    await waitFor(() => expect(voidTransaction).toHaveBeenCalledWith("1", "คีย์ผิด"));
     await waitFor(() => expect(invalidateOperationalData).toHaveBeenCalled());
   });
 
@@ -433,20 +424,14 @@ describe("Monitor row actions", () => {
   });
 
   it("switch action flips to the other tab and highlights the resulting transaction", async () => {
-    getTransaction.mockResolvedValue({
-      id: "1", transaction_no: "TX-1",
-      equipment: { id: "e1", asset_number: null, equipment_name: "Pump", status: "issued_to_ward" },
-      quantity: 1, borrowed_at: "2026-07-28T03:00:10Z", returned_at: null, borrower_name: null, ward_id: "w1",
-      dispatch_type: null, routine_round: null, phone_number: null, receipt_outcome: null,
-      legacy_condition_on_return: null, status: "open", notes: null,
-    });
     switchTransactionAction.mockResolvedValue({ transaction: {}, new_transaction: { id: "R1" } });
     const user = await expandFirst();
-    await user.click(within(document.getElementById("monitor-tx-1")!).getByRole("button", { name: "แก้ไข" }));
-    await user.click(await screen.findByRole("menuitem", { name: "สลับงาน" }));
-    await screen.findByRole("dialog");
+    await user.click(screen.getAllByRole("button", { name: "แก้ไข" })[0]);
+    await user.click(await screen.findByRole("button", { name: "สลับเป็นรับคืน" }));
+    await user.click(screen.getByRole("checkbox", { name: /BCM-1/ }));
+    await user.click(screen.getByRole("button", { name: "ใช้งานได้" }));
     await user.click(screen.getByRole("button", { name: "ผิดเครื่อง" }));
-    await user.click(screen.getByRole("button", { name: "ยืนยัน" }));
+    await user.click(screen.getByRole("button", { name: /ยืนยันสลับ/ }));
     await waitFor(() => expect(switchTransactionAction).toHaveBeenCalledWith("1", { reason: "ผิดเครื่อง", outcome: "usable" }));
     await waitFor(() => expect(screen.getByRole("tab", { name: /^รับ/ })).toHaveAttribute("aria-selected", "true"));
     await waitFor(() => expect(document.getElementById("monitor-tx-R1")).toHaveAttribute("data-highlight", "true"));
@@ -476,14 +461,6 @@ describe("correction display helpers", () => {
       </MemoryRouter>,
     );
     expect(screen.getByTestId("corrected-to")).toHaveTextContent("สลับเป็นรับคืน");
-  });
-
-  it("correctionFocus: switch flips the tab, change keeps it, void has none", () => {
-    const res = { transaction: {}, new_transaction: { id: "n" } } as never;
-    expect(correctionFocus("switch", "dispatch", res)).toEqual({ id: "n", kind: "receipt" });
-    expect(correctionFocus("switch", "receipt", res)).toEqual({ id: "n", kind: "dispatch" });
-    expect(correctionFocus("change", "dispatch", res)).toEqual({ id: "n", kind: "dispatch" });
-    expect(correctionFocus("void", "dispatch", res)).toBeNull();
   });
 
   it("range chips: 2 วัน is the default; picking 7 วัน refetches a wider window and is remembered", async () => {

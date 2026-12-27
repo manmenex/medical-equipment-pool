@@ -11,13 +11,11 @@ import {
 import { AddHnAction } from "@/components/entry/AddHnAction";
 import { HnReveal } from "@/components/entry/HnField";
 import { SourceBadge } from "@/components/SourceBadge";
-import { EditJobChecksModal, isCheckEditable } from "@/components/EditJobChecksModal";
+import { EditJobChecksModal } from "@/components/EditJobChecksModal";
 import { MonitorJobDialog } from "@/components/MonitorJobDialog";
 import { KeyingBadge, useKeyingStatus } from "@/components/KeyingBadge";
-import { TransactionCorrectionMenu, type CorrectionMode } from "@/components/TransactionCorrectionMenu";
 import { invalidateOperationalData } from "@/lib/invalidateOperationalData";
-import { getTransaction } from "@/services/borrow";
-import type { CorrectionOut } from "@/types";
+import { canCorrectTransactionWard, useAuth } from "@/hooks/useAuth";
 import { useDebounce } from "@/hooks/useDebounce";
 import { CheckGlyphs } from "@/components/entry/ItemEditPanel";
 import { totalCuffs } from "@/services/checks";
@@ -151,17 +149,6 @@ export function ChecksSummary({ e }: { e: MonitorEvent }) {
 
 /** Where the page should go after a correction: the resulting transaction, on
  *  the tab it lives in (switch action flips the side; change device keeps it). */
-export function correctionFocus(
-  mode: CorrectionMode,
-  currentKind: MonitorKind,
-  result?: CorrectionOut,
-): { id: string; kind: MonitorKind } | null {
-  const id = result?.new_transaction?.id;
-  if (!id || mode === "void") return null;
-  if (mode === "switch") return { id, kind: currentKind === "dispatch" ? "receipt" : "dispatch" };
-  return { id, kind: currentKind };
-}
-
 /** D28 correction details of one row, from the monitor API's read-only fields. */
 export function CorrectionNotes({ e }: { e: MonitorEvent }) {
   const eqLink = (l: MonitorCorrectionLink) => (
@@ -202,65 +189,8 @@ export function CorrectionNotes({ e }: { e: MonitorEvent }) {
   );
 }
 
-/** Opens the existing D28 correction menu for one transaction. The full
- *  transaction is fetched on demand; corrections go through the existing
- *  dispatch/receipt correction services only. */
-function MonitorCorrection({
-  transactionId,
-  label = "แก้ไข",
-  onEditChecks,
-  onResult,
-}: {
-  transactionId: string;
-  label?: string;
-  /** When set, the menu gains an "แก้ไขเครื่องมือเสริม" item (only passed if isCheckEditable). */
-  onEditChecks?: () => void;
-  onResult: (mode: CorrectionMode, outcome?: CorrectionOut) => void;
-}) {
-  const [requested, setRequested] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  // Cached by React Query: re-opening (or re-expanding the card) does not refetch.
-  const tx = useQuery({
-    queryKey: ["transactions", "monitor-correction", transactionId],
-    queryFn: () => getTransaction(transactionId),
-    enabled: requested,
-    staleTime: 60_000,
-  });
-  const [notice, setNotice] = useState<string | null>(null);
-  return (
-    <span className="ml-2 inline-flex flex-wrap items-center gap-2">
-      <button
-        type="button"
-        disabled={requested && tx.isLoading}
-        onClick={() => {
-          setRequested(true);
-          setMenuOpen(true);
-        }}
-        className="min-h-11 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium"
-      >
-        {label}
-      </button>
-      {requested && tx.isLoading && <span className="text-xs">กำลังโหลด...</span>}
-      {requested && tx.isError && <span role="alert" className="text-xs">โหลดรายการไม่สำเร็จ</span>}
-      {tx.data && (
-        <TransactionCorrectionMenu
-          transaction={tx.data}
-          onEditChecks={onEditChecks}
-          open={menuOpen}
-          onClose={() => setMenuOpen(false)}
-          onCorrected={(message, result) => {
-            setNotice(message);
-            void invalidateOperationalData();
-            if (result) onResult(result.mode, result.outcome);
-          }}
-        />
-      )}
-      {notice && <span role="status" className="text-xs">{notice}</span>}
-    </span>
-  );
-}
-
 export function MonitorPage() {
+  const canEdit = canCorrectTransactionWard(useAuth().user);
   const [kind, setKind] = useState<MonitorKind>("dispatch");
   const [view, setView] = useState<"events" | "cuffs">("events");
   const [wardId, setWardId] = useState<string | null>(null);
@@ -269,7 +199,7 @@ export function MonitorPage() {
   const [category, setCategory] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [jobKey, setJobKey] = useState<string | null>(null);
-  const [checksEdit, setChecksEdit] = useState<{ jobKey: string; eventId?: string } | null>(null);
+  const [checksEdit, setChecksEdit] = useState<{ jobKey: string } | null>(null);
   const [focus, setFocus] = useState<{ id: string; kind: MonitorKind } | null>(null);
   const [choice, setChoice] = useState<MonitorRangeChoice>(() => loadChoice());
   const q = useDebounce(search.trim(), 300);
@@ -634,7 +564,7 @@ export function MonitorPage() {
                         </span>
                       </span>
                     </button>
-                    {s.events.some((e) => !e.voided) && (
+                    {canEdit && s.events.some((e) => !e.voided) && (
                       <div className="ml-auto flex shrink-0 flex-wrap justify-end gap-2 px-2 pb-2 sm:pb-0">
                         <button
                           type="button"
@@ -684,21 +614,9 @@ export function MonitorPage() {
                             {!e.voided && e.kind === "dispatch" && !e.is_open && (
                               <span className="ml-2 text-xs text-[var(--text-muted)]" data-testid="checks-locked">
                                 {e.close_reason
-                                  ? "เบิกซ้ำแล้ว · แก้ไขเครื่องมือเสริมได้ที่รายการล่าสุด"
-                                  : "รับคืนแล้ว · แก้ไขเครื่องมือเสริมได้ที่แท็บ รับ"}
+                                  ? "เบิกซ้ำแล้ว · แก้ไขได้ที่รายการล่าสุด"
+                                  : "รับคืนแล้ว · แก้ไขได้ที่แท็บ รับ"}
                               </span>
-                            )}
-                            {!e.voided && (
-                              <MonitorCorrection
-                                transactionId={e.id}
-                                onEditChecks={isCheckEditable(e) ? () => setChecksEdit({ jobKey: s.key, eventId: e.id }) : undefined}
-                                onResult={(mode, outcome) => {
-                                  const f = correctionFocus(mode, e.kind, outcome);
-                                  if (!f) return;
-                                  setFocus(f);
-                                  setKind(f.kind);
-                                }}
-                              />
                             )}
                             {!e.voided && e.cuffs_outstanding &&
                               Object.values(e.cuffs_outstanding).some(
@@ -731,27 +649,10 @@ export function MonitorPage() {
               <MonitorJobDialog
                 events={job.events}
                 title={`${job.ward} · ${job.time}`}
-                onEditChecks={
-                  job.events.some(isCheckEditable)
-                    ? () => {
-                        setJobKey(null);
-                        setChecksEdit({ jobKey: job.key });
-                      }
-                    : undefined
-                }
-                renderDevice={(e) => (
-                  <MonitorCorrection
-                    transactionId={e.id}
-                    label="แก้ไขรายการ"
-                    onResult={(mode, outcome) => {
-                      const f = correctionFocus(mode, e.kind, outcome);
-                      if (!f) return;
-                      setFocus(f);
-                      setKind(f.kind);
-                      setJobKey(null);
-                    }}
-                  />
-                )}
+                onEditChecks={() => {
+                  setJobKey(null);
+                  setChecksEdit({ jobKey: job.key });
+                }}
                 onClose={() => setJobKey(null)}
                 onFinished={(f) => {
                   void invalidateOperationalData();
@@ -767,7 +668,6 @@ export function MonitorPage() {
             <EditJobChecksModal
               jobs={groups.flatMap((g) => g.submissions).map((x) => ({ key: x.key, label: `${x.ward} · ${x.time}`, events: x.events }))}
               initialJobKey={checksEdit.jobKey}
-              initialEventId={checksEdit.eventId}
               onClose={() => setChecksEdit(null)}
               onSaved={() => void invalidateOperationalData()}
             />

@@ -48,70 +48,43 @@ export function isCorrectableShape(tx: TransactionOut): boolean {
 
 interface Props {
   transaction: TransactionOut;
-  /** Controlled mode: no trigger button; the options open as a modal while `open`. */
-  open?: boolean;
-  onClose?: () => void;
-  /** Adds an "แก้ไขเครื่องมือเสริม" item (caller passes it only when the accessory ticks are editable). */
-  onEditChecks?: () => void;
   onCorrected: (message: string, result?: { mode: CorrectionMode; transaction: TransactionOut; outcome?: CorrectionOut }) => void;
 }
 
-export function TransactionCorrectionMenu({ transaction, onCorrected, open, onClose, onEditChecks }: Props) {
-  const controlled = open !== undefined;
+export function TransactionCorrectionMenu({ transaction, onCorrected }: Props) {
   const { user } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [mode, setMode] = useState<Mode | null>(null);
 
   const canCorrect = canCorrectTransactionWard(user) && isCorrectableShape(transaction);
-  if (!canCorrect && !onEditChecks) return null;
+  if (!canCorrect) return null;
 
   const pick = (m: Mode) => {
     setMenuOpen(false);
     setMode(m);
   };
-  const showMenu = controlled ? open && !mode : menuOpen;
 
   return (
-    <div className={controlled ? undefined : "relative inline-block"}>
-      {!controlled && (
-        <button
-          type="button"
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((o) => !o)}
-          className="min-h-11 rounded-lg border border-[var(--border)] px-3 py-2 text-sm font-medium"
-        >
-          แก้ไขรายการ
-        </button>
-      )}
-      {showMenu && ((node) => (controlled ? <ModalBackdrop onClick={() => onClose?.()}>{node}</ModalBackdrop> : node))(
+    <div className="relative inline-block">
+      <button
+        type="button"
+        aria-expanded={menuOpen}
+        onClick={() => setMenuOpen((o) => !o)}
+        className="min-h-11 rounded-lg border border-[var(--border)] px-3 py-2 text-sm font-medium"
+      >
+        แก้ไขรายการ
+      </button>
+      {menuOpen && (
         <ul
           role="menu"
-          onClick={(e) => e.stopPropagation()}
-          className={`surface flex w-52 flex-col rounded-lg border p-1 shadow-lg ${controlled ? "" : "absolute left-0 z-20 mt-1"}`}
+          className="surface absolute left-0 z-20 mt-1 flex w-52 flex-col rounded-lg border p-1 shadow-lg"
         >
-          {onEditChecks && (
-            <li role="none">
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onClose?.();
-                  onEditChecks();
-                }}
-                className="min-h-11 w-full rounded-md px-3 text-left text-sm"
-              >
-                แก้ไขเครื่องมือเสริม
-              </button>
-            </li>
-          )}
-          {(canCorrect
-            ? ([
-                ["void", "ยกเลิกรายการ"],
-                ["change", "เปลี่ยนเครื่อง"],
-                ["switch", "สลับงาน"],
-              ] as const)
-            : []
+          {(
+            [
+              ["void", "ยกเลิกรายการ"],
+              ["change", "เปลี่ยนเครื่อง"],
+              ["switch", "สลับงาน"],
+            ] as const
           ).map(([m, label]) => (
             <li key={m} role="none">
               <button type="button" role="menuitem" onClick={() => pick(m)} className="min-h-11 w-full rounded-md px-3 text-left text-sm">
@@ -119,28 +92,17 @@ export function TransactionCorrectionMenu({ transaction, onCorrected, open, onCl
               </button>
             </li>
           ))}
-          {controlled && (
-            <li role="none">
-              <button type="button" onClick={() => onClose?.()} className="min-h-11 w-full rounded-md px-3 text-left text-sm">
-                ปิด
-              </button>
-            </li>
-          )}
-        </ul>,
+        </ul>
       )}
       {mode && (
         <CorrectionDialog
           mode={mode}
           transaction={transaction}
           onEditInstead={() => setMode("change")}
-          onClose={() => {
-            setMode(null);
-            if (controlled) onClose?.();
-          }}
+          onClose={() => setMode(null)}
           onDone={(msg, outcome) => {
             const done = mode;
             setMode(null);
-            if (controlled) onClose?.();
             onCorrected(msg, outcome && done ? { mode: done, transaction: transaction, outcome } : undefined);
           }}
         />

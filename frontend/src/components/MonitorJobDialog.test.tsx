@@ -19,7 +19,7 @@ const event = {
   id: "1", kind: "dispatch", event_at: "2026-07-28T03:00:10Z", business_date: "2026-07-28", shift: "day",
   ward: { id: "w1", name: "ICU" }, operator: { id: "u1", full_name: "S" },
   equipment: { id: "e1", bcm_code: "BCM-1", name: "Pump", category: null },
-  receipt_outcome: null, close_reason: null,
+  receipt_outcome: null, close_reason: null, is_open: true,
 } as MonitorEvent;
 
 describe("MonitorJobDialog on open", () => {
@@ -27,11 +27,11 @@ describe("MonitorJobDialog on open", () => {
     const qc = new QueryClient();
     const { unmount } = render(
       <QueryClientProvider client={qc}>
-        <MonitorJobDialog events={[event]} title="ICU" renderDevice={() => null} onClose={() => {}} onFinished={() => {}} />
+        <MonitorJobDialog events={[event]} title="ICU" onClose={() => {}} onEditChecks={() => {}} onFinished={() => {}} />
       </QueryClientProvider>,
     );
-    const panel = screen.getByRole("dialog", { name: "แก้ไขงานนี้" });
-    expect(screen.getByRole("heading", { name: "แก้ไขงานนี้" })).toBeInTheDocument();
+    const panel = screen.getByRole("dialog", { name: "แก้ไขงาน" });
+    expect(screen.getByRole("heading", { name: "แก้ไข" })).toBeInTheDocument();
     expect(document.activeElement).toBe(panel);
     expect(panel.scrollTop).toBe(0);
     expect(panel.className).toMatch(/overflow-y-auto/);
