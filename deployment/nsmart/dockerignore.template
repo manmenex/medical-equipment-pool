@@ -1,0 +1,17 @@
+# Copy next to the tool's Dockerfile as `.dockerignore`.
+# The image is built from `requirements.txt` and `src/` only (see Dockerfile);
+# everything below must never even reach the Docker build context.
+config/
+data/
+logs/
+output/
+tests/
+.git/
+*.key
+*.db
+*.db-wal
+*.db-shm
+*.xlsx
+*.json
+*.log
+**/__pycache__/
