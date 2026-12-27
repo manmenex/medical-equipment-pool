@@ -55,11 +55,31 @@ Owner request
    transaction safety, test quality, and conformance to the business rules
    and guardrails. A process or governance change is reviewed in the same
    PR as the work it serves; no separate Governance PR is needed.
-6. **Merge.** On approval, the orchestrator squash-merges against the
+6. **Merge.** Ask the Owner before every release (Owner 2026-12-22): a merge
+   publishes a version that the department host downloads. Finished work waits
+   in open PRs and is released together at the time the Owner names; urgent
+   fixes are asked about too. Then the orchestrator squash-merges against the
    reviewed head SHA, re-verified immediately beforehand.
 7. **Report.** The Owner is told, for every merged PR: what changed, the
    test and CI results, and anything still unproven or risky. The Owner
    decides what to do next.
+
+## Improvement cycle (Owner 2026-12-25)
+
+For performance and reliability problems whose cause is not proven:
+
+1. **Baseline.** Measure first, and write down the numbers and the period.
+2. **Stop criterion.** Agree with the Owner what "good enough" means before
+   changing anything.
+3. **One change.** Change only the most likely cause; keep everything else as is.
+4. **Measure again** over the same hours of a comparable day. First check that
+   the change is really in place. Compare count, total time and longest case.
+5. **Keep or revert,** and record the result in `knowledge/BUG_LESSONS.md`,
+   also when the guess was wrong.
+6. Criterion met: report to the Owner. Not met: back to step 1.
+
+Unattended agents that find and fix bugs by themselves are not used: the system
+is in daily hospital use, and the Owner approves each release.
 
 ## The agent team
 
