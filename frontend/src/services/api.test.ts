@@ -173,3 +173,72 @@ describe("request time limits (Owner 2026-12-22)", () => {
     expect(saveErrorMessage({ isAxiosError: true, response: { status: 409, data: { detail: "busy" } } }, "x")).toBe("busy");
   });
 });
+
+describe("a refused request belongs to the session it was sent with (2026-12-27)", () => {
+  const token = (sub: string) => `h.${btoa(JSON.stringify({ sub }))}.s`;
+  const user = (id: string) => ({ id, role: "equipment_pool_staff" }) as never;
+  const refused = (config: unknown) => ({ isAxiosError: true, config, response: { status: 401, data: {}, config, headers: {} } });
+
+  beforeEach(() => {
+    resetRefreshState();
+    setMarkedOffline(false);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    useAuthStore.setState({ accessToken: null, user: null, sessionExpiredAt: null });
+  });
+
+  it.each(["signed in as u2", "signed out"])("a late 401 never repeats u1's save once the device is %s", async (now) => {
+    useAuthStore.setState({ accessToken: token("u1"), user: user("u1"), sessionExpiredAt: null });
+    const refresh = vi.spyOn(axios, "post").mockResolvedValue({ data: { access_token: token("u2") } });
+    let refuse!: () => void;
+    const adapter = vi.fn<AxiosAdapter>((config) => new Promise((_, reject) => (refuse = () => reject(refused(config)))));
+    const save = api.post("/transactions/dispatch-batch", {}, { adapter }).catch(() => "refused");
+    await vi.waitFor(() => expect(adapter).toHaveBeenCalledTimes(1));
+    useAuthStore.getState().logout();
+    if (now !== "signed out") {
+      useAuthStore.getState().setAccessToken(token("u2"));
+      useAuthStore.getState().setUser(user("u2"));
+    }
+    const before = useAuthStore.getState().accessToken;
+    refuse();
+    expect(await save).toBe("refused");
+    expect(adapter).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().accessToken).toBe(before);
+  });
+
+  it("a wrong password does not bring back the previous user's session, and is tried once", async () => {
+    useAuthStore.setState({ accessToken: null, user: null, sessionExpiredAt: null });
+    const refresh = vi.spyOn(axios, "post").mockResolvedValue({ data: { access_token: token("u1") } });
+    const adapter = vi.fn<AxiosAdapter>((config) => Promise.reject(refused(config)));
+    await expect(api.post("/auth/login", {}, { adapter })).rejects.toBeTruthy();
+    expect(adapter).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().accessToken).toBeNull();
+  });
+
+  it("a wrong current password is sent once, not twice towards the account lock", async () => {
+    useAuthStore.setState({ accessToken: token("u1"), user: user("u1"), sessionExpiredAt: null });
+    const refresh = vi.spyOn(axios, "post").mockResolvedValue({ data: { access_token: token("u1") } });
+    const adapter = vi.fn<AxiosAdapter>((config) =>
+      Promise.reject({ isAxiosError: true, config, response: { status: 401, data: { code: "INVALID_CREDENTIALS" }, config, headers: {} } }),
+    );
+    await expect(api.post("/auth/change-password", {}, { adapter })).rejects.toBeTruthy();
+    expect(adapter).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().user).not.toBeNull();
+  });
+
+  it("the same user's request is still renewed and repeated", async () => {
+    useAuthStore.setState({ accessToken: token("u1"), user: user("u1"), sessionExpiredAt: null });
+    vi.spyOn(axios, "post").mockResolvedValue({ data: { access_token: token("u1") } });
+    let calls = 0;
+    const adapter = vi.fn<AxiosAdapter>((config) =>
+      ++calls === 1
+        ? Promise.reject(refused(config))
+        : Promise.resolve({ data: 1, status: 200, statusText: "", headers: {}, config }),
+    );
+    expect((await api.get("/equipment", { adapter })).data).toBe(1);
+  });
+});

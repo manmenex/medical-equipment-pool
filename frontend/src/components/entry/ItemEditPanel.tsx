@@ -33,14 +33,17 @@ interface ItemEditPanelProps {
    * goes here on the dispatch screen only; the receipt screen leaves it empty.
    */
   extraSlot?: ReactNode;
+  /** This device is being saved: a change now would not be part of the save. */
+  locked?: boolean;
 }
 
 // Inline panel under its DeviceRow, shared by the dispatch and receipt screens. The row
 // above stays put and folds it, so the panel does not repeat the code and name.
-export function ItemEditPanel({ bcm, statusLine, onRemove, onDone, children, extraSlot }: ItemEditPanelProps) {
+export function ItemEditPanel({ bcm, statusLine, onRemove, onDone, children, extraSlot, locked = false }: ItemEditPanelProps) {
   return (
-    <div role="group" aria-label={`แก้ไข ${bcm}`} className="surface flex flex-col gap-2 rounded-lg border-2 border-status-borrowed p-2">
+    <fieldset disabled={locked} aria-label={`แก้ไข ${bcm}`} className="surface flex min-w-0 flex-col gap-2 rounded-lg border-2 border-status-borrowed p-2">
       {statusLine && <div className="text-xs">{statusLine}</div>}
+      {locked && <p role="status" className="text-xs text-amber-400">กำลังบันทึกเครื่องนี้ แก้ไขได้เมื่อบันทึกเสร็จ</p>}
       {children}
       {extraSlot}
       <div className="flex gap-2">
@@ -55,6 +58,6 @@ export function ItemEditPanel({ bcm, statusLine, onRemove, onDone, children, ext
           เสร็จ
         </button>
       </div>
-    </div>
+    </fieldset>
   );
 }
