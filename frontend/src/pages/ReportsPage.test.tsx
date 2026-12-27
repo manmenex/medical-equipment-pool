@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -125,23 +125,28 @@ describe("ReportsPage actions", () => {
     renderPage();
 
     await user.click(screen.getByRole("button", { name: /พิมพ์ฟอร์มประจำกะ/ }));
-    await user.click(screen.getByRole("button", { name: "พิมพ์ใบส่ง" }));
+    await user.click(screen.getByRole("button", { name: /^พิมพ์ใบส่ง/ }));
     expect(printDailyForm).toHaveBeenLastCalledWith(expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), "dispatch", 60, "day");
     await user.click(screen.getByRole("radio", { name: "กะกลางคืน" }));
-    await user.click(screen.getByRole("button", { name: "พิมพ์ใบรับ" }));
+    // The shift choice belongs to the single forms, and their buttons name it.
+    const single = screen.getByRole("group", { name: /พิมพ์แยกใบ/ });
+    expect(within(single).getAllByRole("radio")).toHaveLength(3);
+    expect(within(single).getByRole("button", { name: "พิมพ์ใบส่ง กะกลางคืน" })).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: /สรุปจบกะ/ })).queryByRole("radio")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^พิมพ์ใบรับ/ }));
     expect(printDailyForm).toHaveBeenLastCalledWith(expect.any(String), "receipt", 60, "night");
     await user.click(screen.getByRole("radio", { name: "ทั้งสองกะ" }));
-    await user.click(screen.getByRole("button", { name: "พิมพ์ใบส่ง" }));
+    await user.click(screen.getByRole("button", { name: /^พิมพ์ใบส่ง/ }));
     expect(printDailyForm).toHaveBeenLastCalledWith(expect.any(String), "dispatch", 60, "both");
-    await user.click(screen.getByRole("button", { name: "สรุปรวมยอด" }));
+    await user.click(screen.getByRole("button", { name: /^สรุปรวมยอด/ }));
     await waitFor(() => expect(printDailyForm).toHaveBeenLastCalledWith(expect.any(String), "both", 60, "day"));
     expect(downloadDailySummary).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByRole("button", { name: "สรุปกะกลางคืน" }));
+    await user.click(screen.getByRole("button", { name: /^สรุปกะกลางคืน/ }));
     await waitFor(() => expect(printDailyForm).toHaveBeenLastCalledWith(expect.any(String), "both", 60, "night"));
     expect(downloadDailySummary).toHaveBeenCalledTimes(1);
-    const summaryBtn = screen.getByRole("button", { name: "สรุปรวมยอด" });
-    const nightBtn = screen.getByRole("button", { name: "สรุปกะกลางคืน" });
-    const plain = screen.getByRole("button", { name: "พิมพ์ใบส่ง" });
+    const summaryBtn = screen.getByRole("button", { name: /^สรุปรวมยอด/ });
+    const nightBtn = screen.getByRole("button", { name: /^สรุปกะกลางคืน/ });
+    const plain = screen.getByRole("button", { name: /^พิมพ์ใบส่ง/ });
     expect(summaryBtn.className).toContain("bg-status-borrowed");
     expect(nightBtn.className).toContain("bg-slate-700");
     expect(plain.className).not.toContain("bg-status");
@@ -185,7 +190,7 @@ describe("ReportsPage actions", () => {
 
       await user.click(screen.getByRole("button", { name: /พิมพ์ฟอร์มประจำกะ/ }));
       expect(screen.getByLabelText("วันที่ (ฟอร์มประจำกะ)")).toHaveValue("2026-11-24");
-      await user.click(screen.getByRole("button", { name: "พิมพ์ใบส่ง" }));
+      await user.click(screen.getByRole("button", { name: /^พิมพ์ใบส่ง/ }));
       expect(printDailyForm).toHaveBeenLastCalledWith("2026-11-24", "dispatch", 60, "day");
     } finally {
       vi.useRealTimers();
@@ -203,7 +208,7 @@ describe("ReportsPage actions", () => {
     expect(screen.getByRole("button", { name: "ดาวน์โหลด" })).toBeDisabled();
 
     await user.click(screen.getByRole("button", { name: /พิมพ์ฟอร์มประจำกะ/ }));
-    for (const name of ["พิมพ์ใบส่ง", "พิมพ์ใบรับ", "สรุปรวมยอด", "สรุปกะกลางคืน"]) {
+    for (const name of [/^พิมพ์ใบส่ง/, /^พิมพ์ใบรับ/, /^สรุปรวมยอด/, /^สรุปกะกลางคืน/]) {
       expect(screen.getByRole("button", { name })).toBeDisabled();
     }
   });
