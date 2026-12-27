@@ -102,19 +102,17 @@ describe("SettingsPage hub", () => {
     mockUser = makeUser("administrator");
     renderPage();
     await expand(/การจัดการข้อมูล/);
-    await expand(/ขั้นสูง \/ การย้ายระบบ/);
     const hrefs: Record<string, string> = {
       "จัดการระบบ": "/admin",
-      "นำเข้าข้อมูลเดิม": "/imports",
       "ตรวจสอบรายการออฟไลน์": "/sync-review",
-      "ตรวจสอบข้อมูลย้อนหลัง": "/reconciliation",
-      "ความพร้อมก่อนเปลี่ยนระบบ": "/cutover-readiness",
     };
     for (const [name, href] of Object.entries(hrefs)) {
       expect(screen.getByRole("link", { name: new RegExp(name) })).toHaveAttribute("href", href);
     }
-    expect(screen.getByText("เทียบข้อมูลระบบเดิมกับระบบนี้")).toBeInTheDocument();
-    expect(screen.getByText("เช็กลิสต์ก่อนเลิกใช้ระบบเดิม")).toBeInTheDocument();
+    for (const gone of [/นำเข้าข้อมูลเดิม/, /ตรวจสอบข้อมูลย้อนหลัง/, /ความพร้อมก่อนเปลี่ยนระบบ/]) {
+      expect(screen.queryByRole("link", { name: gone })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByText(/การย้ายระบบ/)).not.toBeInTheDocument();
     expect(await screen.findByLabelText("รอตรวจสอบ 4 รายการ")).toBeInTheDocument();
   });
 
@@ -122,21 +120,15 @@ describe("SettingsPage hub", () => {
     mockUser = makeUser("equipment_pool_staff");
     renderPage();
     await expand(/การจัดการข้อมูล/);
-    await expand(/ขั้นสูง \/ การย้ายระบบ/);
     expect(screen.queryByRole("link", { name: /จัดการระบบ/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /นำเข้าข้อมูลเดิม/ })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /ตรวจสอบรายการออฟไลน์/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /ตรวจสอบข้อมูลย้อนหลัง/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /ความพร้อมก่อนเปลี่ยนระบบ/ })).toBeInTheDocument();
   });
 
   it("shows no offline review card and makes no request for read-only users", async () => {
     mockUser = makeUser("read_only");
     renderPage();
-    await expand(/ขั้นสูง \/ การย้ายระบบ/);
     expect(screen.queryByRole("link", { name: /ตรวจสอบรายการออฟไลน์/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /จัดการระบบ/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /ตรวจสอบข้อมูลย้อนหลัง/ })).toBeInTheDocument();
     expect(fetchSyncConflicts).not.toHaveBeenCalled();
   });
 
