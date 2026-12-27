@@ -96,7 +96,8 @@ export function ShiftFormsPanel({ grace, graceValid }: GraceProps) {
           </button>
           <button className={nightButtonClass} disabled={!canRun} onClick={() => run("night", night)}>
             สรุปกะกลางคืน
-            <span className="block text-xs font-normal">พิมพ์ใบส่ง/ใบรับ 20:00 ของวันที่เลือก ถึง 08:00 วันถัดไป</span>
+            <span className="block text-xs font-normal">พิมพ์ใบส่ง/ใบรับกะกลางคืน</span>
+            <span className="block text-xs font-normal">20:00 ของวันที่เลือก ถึง 08:00 วันถัดไป</span>
           </button>
         </div>
       </div>
